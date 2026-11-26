@@ -366,7 +366,10 @@ RANK_SKIP = {"GP", "MIN", "AVG_REB_DIST", "*_OPP_FGA",
 # 每天拿全隊逐場 bundle 加總，和整季快照「場均 × 場數」比；只比全隊（球員有季中轉隊、場數定義不同等雜訊）。
 # rel／abs：落差比例與總數差同時超過才算異常（快照場均四捨五入，總數差至少 abs 才不誤報）
 # suspect_ratio：異常欄位裡低於本季中位數這個比例的場次列為可疑；min_games：本季少於幾場不比（中位數不穩）
-CONSISTENCY_RULES = {"rel": 0.03, "abs": 3, "suspect_ratio": 0.7, "min_games": 5}
+# suspect_min_median：本季中位數低於這個值的欄位不找可疑場次（一場 1～2 次的欄位，0 和 1 分不出是少抓還是真的沒有）
+# 2026-11-26 起只有「有可疑場次」才通知；逐場少但找不到偏低場次的放 info.drift 只記 log
+# （11/25～26 前場地板球 −11.8%、干擾兩分 −3.5% 誤報：NBA 重查 11/21 前場地板球確實 0，落差是賽後修正與整季兜不攏，重抓補不回來）
+CONSISTENCY_RULES = {"rel": 0.03, "abs": 3, "suspect_ratio": 0.7, "suspect_min_median": 5, "min_games": 5}
 # 不能加總比對的欄位（平均型、場數、勝負）
 CONSISTENCY_SKIP = {"GP", "W", "L", "MIN", "AVG_REB_DIST", "PTS_PER_TOUCH", "D_GP"}
 # 通知用的中文名（沒列的直接用欄名）
@@ -393,15 +396,16 @@ def consistency_issues(team_snapshot, bundle_games, rules=None):
     """全隊逐場加總 vs 整季快照（純函式，0 request）。
     team_snapshot：每日全隊快照文件（含 base／tracking／defense）；bundle_games：wolves_games_bundle 的 games[]。
     只比快照已涵蓋的場次＝依日期排序的前 base.GP 場（昨晚剛抓、快照還沒算進去的場次不比）。
-    **只把「逐場比快照少」（少抓）當異常**；逐場比快照多的放 info.over 只記 log——2026-11-15～16 卡位逐場多 3 次（+4.8%）
-    連報兩天，那是 NBA 整季與單場兜不攏，不是少抓，看了也沒得處理。
-    回傳 (issues, info)：issues＝[{cat, key, label, bundle_sum, snap_total, pct, suspects[(date, value)]}]（落差大的在前）；
-    info＝{n_games, n_fields, skipped（逐場沒有這欄或缺場）, over（逐場多出來的，格式同 issues、沒有 suspects）, reason（沒比的原因）}"""
+    **只把「逐場比快照少、而且找得到偏低場次」（少抓）當異常**：逐場比快照多的放 info.over——2026-11-15～16 卡位逐場多 3 次（+4.8%）
+    連報兩天，那是 NBA 整季與單場兜不攏；逐場少但沒有偏低場次的放 info.drift——2026-11-25～26 前場地板球、干擾兩分誤報，
+    是 NBA 賽後小幅修正（每場 ±1），重抓也補不回來。兩者都只記 log、不通知。
+    回傳 (issues, info)：issues＝[{cat, key, label, bundle_sum, snap_total, pct, suspects[(date, value)]}]（落差大的在前，suspects 一定非空）；
+    info＝{n_games, n_fields, skipped（逐場沒有這欄或缺場）, over／drift（格式同 issues、沒有 suspects）, reason（沒比的原因）}"""
     r = dict(CONSISTENCY_RULES, **(rules or {}))
     base = (team_snapshot or {}).get("base") or {}
     n = int(base.get("GP") or 0)
     games = sorted(bundle_games or [], key=lambda g: g.get("date", ""))
-    info = {"n_games": n, "n_fields": 0, "skipped": [], "over": [], "reason": ""}
+    info = {"n_games": n, "n_fields": 0, "skipped": [], "over": [], "drift": [], "reason": ""}
     if n < r["min_games"]:
         info["reason"] = f"本季只有 {n} 場，少於 {r['min_games']} 場不比"
         return [], info
@@ -423,15 +427,18 @@ def consistency_issues(team_snapshot, bundle_games, rules=None):
         diff = total - expect
         if abs(diff) < r["abs"] or not expect or abs(diff) / abs(expect) < r["rel"]:
             continue
+        item = {"cat": cat, "key": key, "label": CONSISTENCY_LABELS.get(key, key),
+                "bundle_sum": round(total, 1), "snap_total": round(expect, 1), "pct": round(100 * diff / expect, 1)}
         if diff > 0:   # 逐場比快照多：不是少抓，只記下來
-            info["over"].append({"cat": cat, "key": key, "label": CONSISTENCY_LABELS.get(key, key),
-                                 "bundle_sum": round(total, 1), "snap_total": round(expect, 1), "pct": round(100 * diff / expect, 1)})
+            info["over"].append(item)
             continue
         med = sorted(vals)[len(vals) // 2]
-        suspects = [(g["date"], v) for g, v in zip(games, vals) if diff < 0 and v < med * r["suspect_ratio"]]
-        issues.append({"cat": cat, "key": key, "label": CONSISTENCY_LABELS.get(key, key),
-                       "bundle_sum": round(total, 1), "snap_total": round(expect, 1),
-                       "pct": round(100 * diff / expect, 1), "suspects": suspects})
+        suspects = [(g["date"], v) for g, v in zip(games, vals) if v < med * r["suspect_ratio"]] \
+            if med >= r["suspect_min_median"] else []
+        if not suspects:   # 逐場少但沒有偏低場次：NBA 賽後修正等小落差，只記下來
+            info["drift"].append(item)
+            continue
+        issues.append(dict(item, suspects=suspects))
     issues.sort(key=lambda x: -abs(x["pct"]))
     return issues, info
 

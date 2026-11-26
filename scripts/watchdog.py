@@ -236,7 +236,7 @@ def label(game):
 
 
 def check_data(dry_run=False):
-    """逐場對帳（0 NBA request）：全隊逐場 bundle 加總 vs 最新全隊快照，有落差才通知（見 nba_common.CONSISTENCY_RULES）。
+    """逐場對帳（0 NBA request）：全隊逐場 bundle 加總 vs 最新全隊快照，逐場少而且有偏低場次才通知（見 nba_common.CONSISTENCY_RULES）。
     出錯只記 log，不影響看門狗的補抓結果"""
     try:
         season_type_api, season_type_label = get_season_type()
@@ -266,23 +266,26 @@ def check_data(dry_run=False):
         if info["reason"]:
             log(f"逐場對帳：{info['reason']}")
             return
-        over = "；".join(f"{it['label']} {it['bundle_sum']:g} vs {it['snap_total']:g}（{it['pct']:+g}%）" for it in info.get("over") or [])
-        over_note = f"；逐場比快照多（不通知）：{over}" if over else ""
+        def fmt(items):
+            return "；".join(f"{it['label']} {it['bundle_sum']:g} vs {it['snap_total']:g}（{it['pct']:+g}%）" for it in items or [])
+        over, drift = fmt(info.get("over")), fmt(info.get("drift"))
+        # 不通知的兩種落差：逐場多（整季與單場兜不攏）、逐場少但沒有偏低場次（NBA 賽後小幅修正，重抓補不回來）
+        notes = (f"；逐場比快照多（不通知）：{over}" if over else "") + \
+                (f"；逐場比快照少但沒有偏低場次（不通知）：{drift}" if drift else "")
         if not issues:
-            log(f"逐場對帳正常（快照 {snap_id}，比了 {info['n_fields']} 欄 × {info['n_games']} 場）{over_note}")
+            log(f"逐場對帳正常（快照 {snap_id}，比了 {info['n_fields']} 欄 × {info['n_games']} 場）{notes}")
             return
-        if over:
-            log(f"逐場對帳：逐場比快照多（不通知）：{over}")
+        if notes:
+            log(f"逐場對帳{notes}")
         dates = sorted({d for it in issues for d, _ in it["suspects"]})
         for it in issues:
-            sus = "、".join(f"{d[5:]}（{v:g}）" for d, v in it["suspects"]) or "無明顯偏低場次"
+            sus = "、".join(f"{d[5:]}（{v:g}）" for d, v in it["suspects"])
             log(f"⚠️ 逐場對帳：{it['label']}（{it['cat']}.{it['key']}）逐場加總 {it['bundle_sum']:g} vs 快照推算 {it['snap_total']:g}"
                 f"（{it['pct']:+g}%）；可疑：{sus}")
-        if dates:
-            log(f"   重抓：python scripts/backfill_games.py --type {type_key} --dates {','.join(dates)}"
-                f" → build_bundles.py --season {season} --type {type_key} → build_insights.py → 前端 cache.js 的 CACHE_NS.gc.ver +1")
+        log(f"   重抓：python scripts/backfill_games.py --type {type_key} --dates {','.join(dates)}"
+            f" → build_bundles.py --season {season} --type {type_key} → build_insights.py → 前端 cache.js 的 CACHE_NS.gc.ver +1")
         body = "；".join(f"{it['label']} {it['pct']:+g}%" for it in issues[:3]) + (f" 等 {len(issues)} 項" if len(issues) > 3 else "")
-        body += f"。可疑日期：{'、'.join(d[5:] for d in dates)}" if dates else "。沒有明顯偏低的場次，請看 watchdog_log.txt"
+        body += f"。可疑日期：{'、'.join(d[5:] for d in dates)}"
         if not dry_run:
             notify("Wolves Tracker：逐場資料可能少抓", body + "（重抓指令在 watchdog_log.txt）")
     except Exception as e:
