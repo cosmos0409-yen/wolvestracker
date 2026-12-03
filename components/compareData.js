@@ -22,6 +22,20 @@ window.Compare = (function () {
             { id: 'defense', title: '防守與拼勁', en: 'Defense', metrics: defense.flatMap(d => d.metrics) },
         ].map(g => ({ ...g, metrics: g.metrics.filter((m, i, a) => a.findIndex(x => x.key === m.key) === i) }));
     };
+    // 細項對照的子題（每張卡片一組）：直接用 defs 的分組與標題「中文 (English)」；投籃分區只有一組
+    // 回傳 [{ id, title, en, metrics }]，metrics 與 groups() 同一批（已去重）
+    const subgroups = (groupId) => {
+        const g = groups().find(x => x.id === groupId);
+        if (!g) return [];
+        const defs = groupId === 'zones' ? (window.shootingDefs || []).filter(d => d.id === 'ShotZones')
+            : groupId === 'tracking' ? (window.trackingDefs || [])
+            : groupId === 'defense' ? (window.defenseDefs || []).filter(d => (window.GAME_DEFENSE_IDS || []).includes(d.id)) : [];
+        const byKey = Object.fromEntries(g.metrics.map(m => [m.key, m]));
+        return defs.map(d => {
+            const mt = /^(.*?)\s*\((.*)\)\s*$/.exec(d.title || '');
+            return { id: d.id, title: mt ? mt[1] : (d.title || d.id), en: mt ? mt[2] : '', metrics: d.metrics.map(m => byKey[m.key]).filter(Boolean) };
+        }).filter(s => s.metrics.length);
+    };
 
     // 期間：只開放不需要全隊母體的簡單期間（兩人可能是不同賽季，條件與對手不適用）
     const PERIODS = [['all', '全季'], ['last5', '近 5 場'], ['last10', '近 10 場'], ['W', '勝場'], ['L', '敗場'], ['home', '主場'], ['away', '客場']];
@@ -91,5 +105,5 @@ window.Compare = (function () {
         return null;
     };
 
-    return { groups, PERIODS, applyPeriod, summarize, gameValue, winner, biggestGaps, trend, snapName, isRate };
+    return { groups, subgroups, PERIODS, applyPeriod, summarize, gameValue, winner, biggestGaps, trend, snapName, isRate };
 })();

@@ -38,6 +38,7 @@
 //   #cmp=1630183-jaden-mcdaniels~1630228-jonathan-kuminga&sb=2025-26&t=regular&per=36&pd=last10&m=FG3_PCT
 //   cmp 兩位球員「ID-名字」以 ~ 連接（只用 ID 對人；可只帶一位，另一位自動挑上場時間最接近的隊友）；
 //   sa／sb 各自的賽季（省略＝當季）；t 賽別（省略＝依時節）；per=36 每 36 分鐘；pd 期間（last5、last10、W、L、home、away）；m 走勢指標
+//   tab 分頁（detail 細項對照／trend 逐場走勢／pt Playtype，省略＝重點）；g 細項類別（tracking、defense，省略＝投籃分區）
 window.UrlState = (function () {
     const TABS = ['overview', 'splits', 'shooting', 'defense', 'playtype', 'comparison'];
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -45,6 +46,8 @@ window.UrlState = (function () {
     const SEASON_RE = /^\d{4}-\d{2}$/;
     const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
     const CAP_TABS = ['contracts', 'picks', 'rules'];
+    const CMP_TABS = ['detail', 'trend', 'pt'];
+    const CMP_GROUPS = ['tracking', 'defense'];
     const GAME_TABS = ['box', 'compare', 'shots', 'pt'];
     // 球員在網址裡的寫法：ID-名字（沒有 ID 才退回完整名字）；解析只看開頭的 ID，解不出＝舊連結的名字
     const playerToken = (id, name) => (Number(id) > 0 ? [Number(id), window.nameSlug(name || '')].filter(Boolean).join('-') : (name || ''));
@@ -86,6 +89,8 @@ window.UrlState = (function () {
             out.cmpPer = q.get('per') === '36' ? '36' : '';
             out.cmpPd = ['last5', 'last10', 'W', 'L', 'home', 'away'].includes(q.get('pd')) ? q.get('pd') : '';
             out.cmpMetric = METRIC_RE.test(q.get('m') || '') ? q.get('m') : '';
+            out.cmpTab = CMP_TABS.includes(q.get('tab')) ? q.get('tab') : '';     // ''＝重點
+            out.cmpG = CMP_GROUPS.includes(q.get('g')) ? q.get('g') : '';         // 細項對照的類別，''＝投籃分區
             return out;
         }
         // 組合數據：有 lineups 且沒有 v。s/t 是組合頁自己的賽季，不可改動主畫面的賽季／賽別
@@ -164,7 +169,7 @@ window.UrlState = (function () {
         if (st.schedView) return ['schedule', st.schedMonth && `m=${st.schedMonth}`, st.schedFilter && `f=${st.schedFilter}`].filter(Boolean).join('&');
         if (st.cmpView) return [`cmp=${[st.cmpA, st.cmpB].filter(Boolean).map(encodeURIComponent).join('~')}`,
             st.cmpSa && `sa=${st.cmpSa}`, st.cmpSb && `sb=${st.cmpSb}`, st.cmpType && `t=${st.cmpType}`, st.cmpPer === '36' && 'per=36',
-            st.cmpPd && `pd=${st.cmpPd}`, st.cmpMetric && `m=${st.cmpMetric}`].filter(Boolean).join('&');
+            st.cmpPd && `pd=${st.cmpPd}`, st.cmpMetric && `m=${st.cmpMetric}`, st.cmpTab && `tab=${st.cmpTab}`, st.cmpG && `g=${st.cmpG}`].filter(Boolean).join('&');
         if (st.luView) return ['lineups', st.luN && st.luN !== 2 && `n=${st.luN}`,
             st.luPicks && st.luPicks.length && `p=${st.luPicks.map(encodeURIComponent).join('~')}`,
             st.luMin != null && `min=${st.luMin}`, st.luN === 2 && st.luView2 === 'mx' && 'view=mx',
@@ -201,7 +206,7 @@ window.UrlState = (function () {
 
     // 比較頁：o＝{ a, b（「ID-名字」）, sa, sb, type, per, pd, metric }，全部可省略
     const compareHref = (o = {}) => '#' + serialize({ cmpView: true, cmpA: o.a || '', cmpB: o.b || '', cmpSa: o.sa || '', cmpSb: o.sb || '',
-        cmpType: o.type || '', cmpPer: o.per || '', cmpPd: o.pd || '', cmpMetric: o.metric || '' });
+        cmpType: o.type || '', cmpPer: o.per || '', cmpPd: o.pd || '', cmpMetric: o.metric || '', cmpTab: o.tab || '', cmpG: o.g || '' });
 
     return { parse, serialize, gameHref, capHref, schedHref, vsHref, lineupsHref, compareHref, playerToken, tokenPlayerId, TABS };
 })();

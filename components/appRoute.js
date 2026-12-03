@@ -8,7 +8,7 @@
 (function () {
     const { useState, useEffect } = React;
     const luOf = (st) => ({ n: st.luN || 2, picks: st.luPicks || [], min: st.luMin == null ? null : st.luMin, view: st.luView2 || '', season: st.luSeason || '', type: st.luType || '' });
-    const cmpOf = (st) => ({ a: st.cmpA || '', b: st.cmpB || '', sa: st.cmpSa || '', sb: st.cmpSb || '', type: st.cmpType || '', per: st.cmpPer || '', pd: st.cmpPd || '', metric: st.cmpMetric || '' });
+    const cmpOf = (st) => ({ a: st.cmpA || '', b: st.cmpB || '', sa: st.cmpSa || '', sb: st.cmpSb || '', type: st.cmpType || '', per: st.cmpPer || '', pd: st.cmpPd || '', metric: st.cmpMetric || '', tab: st.cmpTab || '', g: st.cmpG || '' });
     const vsOf = (st) => ({ team: st.vsTeam || '', range: st.vsRange || '', type: st.vsType || '', metric: st.vsMetric || '' });
     const hrefBody = (h) => h.slice(1);
     const go = (h) => { window.location.hash = hrefBody(h); };
@@ -33,7 +33,7 @@
         const [sched, setSched] = useState(() => urlInit.schedView ? { month: urlInit.schedMonth || '', filter: urlInit.schedFilter || '' } : null);
         // 組合（#lineups）：n 人數、picks「ID-名字」、min（null＝該人數預設）、view（''／'mx'）、season（''＝當季）、type（''＝依時節）
         const [lu, setLu] = useState(() => urlInit.luView ? luOf(urlInit) : null);
-        // 球員比較（#cmp）：a／b「ID-名字」、sa／sb 賽季（''＝當季）、type、per（''／'36'）、pd、metric
+        // 球員比較（#cmp）：a／b「ID-名字」、sa／sb 賽季（''＝當季）、type、per（''／'36'）、pd、metric、tab（''＝重點）、g（細項類別）
         const [cmp, setCmp] = useState(() => urlInit.cmpView ? cmpOf(urlInit) : null);
 
         // 首頁：當季最新一場；當季還沒比賽（開季後到首戰前）退到上一季最後一場（休賽期 CURRENT_SEASON 仍是剛打完那季）

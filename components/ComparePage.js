@@ -1,12 +1,14 @@
-// 球員比較頁（#cmp=ID-名字~ID-名字[&sa=賽季][&sb=賽季][&t=賽別][&per=36][&pd=期間][&m=走勢指標]，獨立整頁）：版型見 _mockup/compare.html
+// 球員比較頁（#cmp=ID-名字~ID-名字[&sa=賽季][&sb=賽季][&t=賽別][&per=36][&pd=期間][&m=走勢指標][&tab=分頁][&g=細項類別]，獨立整頁）
 // 只比兩位灰狼球員；計算全在 compareData.js 的 window.Compare
 // 資料：逐場 bundle（數值只算灰狼場次）＋該季快照（Playtype、全季的在場／不在場；整季合併，季中轉隊者含他隊）＋組合文件（兩人同場、球員名單）
 //   篩選期間時另讀全隊逐場 bundle：在場／不在場依全隊場次重算（GameAgg.onOff，同總覽）
 // 兩人可各選賽季（sa／sb），賽別共用（t）；不同賽季時「兩人同場」不適用，走勢以「出賽第 N 場」對齊
-// props：a、b（「ID-名字」，同網址）、sa、sb（''＝當季）、type（''＝依時節）、per（''／'36'）、pd（期間 kind）、metric、onChange(patch)、loadSnap(season, type)
+// props：a、b（「ID-名字」，同網址）、sa、sb（''＝當季）、type（''＝依時節）、per（''／'36'）、pd（期間 kind）、metric、tab、g、onChange(patch)、loadSnap(season, type)
+// 版面（2026-12-03 起，_mockup/compare-v2.html）：球員卡＋數值／期間常駐，下方四個分頁
+//   重點（差距最大、基本數據、在場／不在場、兩人同場）／細項對照（投籃分區、持球與傳導、防守與拼勁，一次一類，子題卡片）／逐場走勢／Playtype
 const CMP_COLORS = { a: '#12A150', b: '#60a5fa' };
 
-const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd = '', metric = '', onChange, loadSnap }) => {
+const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd = '', metric = '', tab = '', g = '', onChange, loadSnap }) => {
     const { useState, useEffect, useMemo } = React;
     const UI = window.UI, C = window.Compare;
     const tokId = (t) => window.UrlState.tokenPlayerId(t);
@@ -231,6 +233,14 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         </div>
     );
 
+    // ── 分頁（tab：''＝重點）與細項類別（g：''＝投籃分區）──
+    const CMP_TABS = [{ key: 'key', label: '重點' }, { key: 'detail', label: '細項對照' }, { key: 'trend', label: '逐場走勢' }, { key: 'pt', label: 'Playtype' }];
+    const tabKey = CMP_TABS.some(t => t.key === tab) ? tab : 'key';
+    const DETAIL_GROUPS = ['zones', 'tracking', 'defense'];
+    const detailId = DETAIL_GROUPS.includes(g) ? g : 'zones';
+    const baseRows = ((C.groups().find(x => x.id === 'base') || {}).metrics || []).map(row).filter(Boolean);
+    const detailCount = C.groups().filter(x => DETAIL_GROUPS.includes(x.id)).reduce((n, x) => n + x.metrics.length, 0);
+
     const sameHref = window.UrlState.lineupsHref({ n: 3, picks: [tokenOf(pA), tokenOf(pB)], season: sameSeason && seasonA !== window.CURRENT_SEASON ? seasonA : '', type: type || '' });
     return (
         <div className="pb-10">
@@ -256,113 +266,140 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
             {!ready ? <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入逐場資料…</div> : (gA.length === 0 || gB.length === 0) ? (
                 <div className="mt-4"><UI.Note>{gA.length === 0 ? pA.short : pB.short} 在這個期間沒有比賽。</UI.Note></div>
             ) : (<>
-                <UI.Section className="mt-8" title="差距最大的五項" en="Biggest Gaps" accent="green"
-                    sub="依「差距 ÷ 兩人逐場波動」排序，不是看絕對差多少；次數類（觸球、切入次數）不列入">
-                    {gaps.length === 0 ? <UI.Note>沒有足夠的逐場資料排出差距（每人每項至少 3 場）。</UI.Note> : (
-                        <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-5">
-                            {/* 只寫事實「誰較高」、顏色代表球員：次數類（急停出手、傳球次數）多不等於好，不下「較佳」的判斷 */}
-                            {gaps.map(g => { const hi = g.a > g.b ? 'a' : 'b'; return (
-                                <div key={g.m.key} className="min-w-0 border-r border-b border-white/[0.08] px-3 pt-2.5 pb-3">
-                                    <div className="truncate text-[11px] text-slate-300">{g.m.longLabel || g.m.label}</div>
-                                    <div className="mt-1.5 whitespace-nowrap font-display text-[24px] font-semibold leading-none tabular-nums">
-                                        <span className={hi === 'a' ? 'text-[#34D399]' : 'text-slate-400'}>{fmt(g.m, g.a)}</span>
-                                        <span className="mx-1 text-[14px] text-slate-600">:</span>
-                                        <span className={hi === 'b' ? 'text-[#60a5fa]' : 'text-slate-400'}>{fmt(g.m, g.b)}</span>
+                <UI.TabBar ariaLabel="比較頁分頁" tabs={CMP_TABS} value={tabKey} onChange={(k) => onChange({ tab: k === 'key' ? '' : k })} bleed className="mt-6 mb-4" />
+                {tabKey === 'key' && (<>
+                    <UI.Section className="mt-2" title="差距最大的五項" en="Biggest Gaps" accent="green"
+                        sub="依「差距 ÷ 兩人逐場波動」排序，不是看絕對差多少；次數類（觸球、切入次數）不列入">
+                        {gaps.length === 0 ? <UI.Note>沒有足夠的逐場資料排出差距（每人每項至少 3 場）。</UI.Note> : (
+                            <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-5">
+                                {/* 只寫事實「誰較高」、顏色代表球員：次數類（急停出手、傳球次數）多不等於好，不下「較佳」的判斷 */}
+                                {gaps.map(g => { const hi = g.a > g.b ? 'a' : 'b'; return (
+                                    <div key={g.m.key} className="min-w-0 border-r border-b border-white/[0.08] px-3 pt-2.5 pb-3">
+                                        <div className="truncate text-[11px] text-slate-300">{g.m.longLabel || g.m.label}</div>
+                                        <div className="mt-1.5 whitespace-nowrap font-display text-[24px] font-semibold leading-none tabular-nums">
+                                            <span className={hi === 'a' ? 'text-[#34D399]' : 'text-slate-400'}>{fmt(g.m, g.a)}</span>
+                                            <span className="mx-1 text-[14px] text-slate-600">:</span>
+                                            <span className={hi === 'b' ? 'text-[#60a5fa]' : 'text-slate-400'}>{fmt(g.m, g.b)}</span>
+                                        </div>
+                                        <div className={`mt-1 whitespace-nowrap text-[11px] ${hi === 'a' ? 'text-[#34D399]' : 'text-[#60a5fa]'}`}>{(hi === 'a' ? pA : pB).short} 較高</div>
                                     </div>
-                                    <div className={`mt-1 whitespace-nowrap text-[11px] ${hi === 'a' ? 'text-[#34D399]' : 'text-[#60a5fa]'}`}>{(hi === 'a' ? pA : pB).short} 較高</div>
+                                ); })}
+                            </div>
+                        )}
+                    </UI.Section>
+
+                    <UI.Section className="mt-8" title="基本數據" en="Traditional" accent="green"
+                        sub={`${periodLabel} · 較好的一側上色；小字是成對的出手數（${pA.short}／${pB.short}）· 命中率與效率不受「每 36 分鐘」影響 · 其餘 ${detailCount} 項在「細項對照」`}>
+                        <div className="grid gap-x-10 lg:grid-cols-2">
+                            <div>{baseRows.slice(0, Math.ceil(baseRows.length / 2))}</div>
+                            <div>{baseRows.slice(Math.ceil(baseRows.length / 2))}</div>
+                        </div>
+                    </UI.Section>
+
+                    <UI.Section className="mt-8" title="在場 / 不在場" en="On/Off Court" accent="blue"
+                        sub={kind === 'all'
+                            ? '球隊在該球員上場 / 下場時的每 100 回合效率與節奏（整季快照，含季中轉隊前）· 大字＝在場 − 離場 · 節奏＝每 48 分鐘回合（快慢，不分好壞）· 不受每 36 分鐘影響'
+                            : [`${periodLabel}（依全隊場次，離場含沒上場的場次）`, '≈ 離場效率為單場官方值加權', '大字＝在場 − 離場', '節奏＝每 48 分鐘回合（快慢，不分好壞）'].join(' · ')}>
+                        {ooA === undefined || ooB === undefined ? <div className="py-6 text-center text-sm text-slate-500 animate-pulse">載入全隊逐場資料…</div> : (<>
+                            <div className="grid grid-cols-2 gap-x-2.5 border-b border-white/[0.08] pb-1 text-[11px] sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
+                                <span className="max-sm:hidden text-slate-500">指標</span>
+                                {[[pA, ooA, 'a'], [pB, ooB, 'b']].map(([p, oo, side]) => (
+                                    <span key={side} className={`truncate ${side === 'b' ? 'max-sm:text-right' : ''}`}>
+                                        <span style={{ color: CMP_COLORS[side] }}>● {p.short}</span>
+                                        {ooGp(oo) && <span className="ml-1.5 font-mono text-[10px] text-slate-500 max-sm:ml-0 max-sm:block">{ooGp(oo)}</span>}
+                                    </span>
+                                ))}
+                            </div>
+                            {ooRows.map(m => (
+                                <div key={m.on} className="grid grid-cols-2 items-center gap-x-2.5 gap-y-0.5 border-b border-white/[0.05] py-2 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
+                                    <div className="col-span-2 flex items-baseline justify-between gap-2 sm:col-span-1 sm:block">
+                                        <span className="flex items-center text-[13px] text-slate-200">{m.label}{kind !== 'all' && !m.exact && <UI.ApproxMark />}</span>
+                                        <span className="block font-mono text-[10px] text-slate-500">{m.en} · 在場 − 離場</span>
+                                    </div>
+                                    {ooCell(ooA, m, false)}{ooCell(ooB, m, true)}
                                 </div>
+                            ))}
+                            {[[pA, ooA, ooRawA, seasonA, 'a'], [pB, ooB, ooRawB, seasonB, 'b']].filter(([, oo]) => !oo).map(([p, , raw, season, side]) => (
+                                <p key={side} className="mt-2 text-[12px] text-slate-500">{noGameOO(raw)
+                                    ? `${p.short}：${season} 沒有單場在場／不在場資料，篩選期間無法計算（切回「全季」看整季快照）。`
+                                    : `${p.short} 沒有在場／不在場資料（該季不在灰狼，或快照未收錄）。`}</p>
+                            ))}
+                        </>)}
+                    </UI.Section>
+
+                    <UI.Section className="mt-8" title="兩人同場" en="Together" accent="blue"
+                        sub={sameSeason ? '兩人同時在場上時球隊的表現（整季，不受上方期間與每 36 分鐘影響）' : '兩人不同賽季，沒有同場資料'}
+                        right={sameSeason && pair ? <a href={sameHref} className="inline-flex min-h-[24px] items-center whitespace-nowrap text-[12px] text-slate-300 hover:text-slate-50">含這兩人的所有組合 →</a> : null}>
+                        {!sameSeason ? null : !pair ? <UI.Note>這兩位在 {seasonA} {typ === 'playoffs' ? '季後賽' : '例行賽'}沒有同場紀錄{luDoc ? '' : '（這季沒有組合資料）'}。</UI.Note> : (
+                            <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-4">
+                                {cellBox('同場分鐘', Math.round(pair.min), `${pair.gp} 場 · 整季總分鐘`)}
+                                {cellBox('同場進攻效率', window.fix1(pair.off), '每 100 回合得分')}
+                                {cellBox('同場防守效率', window.fix1(pair.def), '每 100 回合失分')}
+                                {cellBox('同場淨效率', sg(pair.net), `TS% ${typeof pair.ts === 'number' ? pair.ts.toFixed(1) : '—'}`, tone(pair.net))}
+                            </div>
+                        )}
+                    </UI.Section>
+                </>)}
+                {tabKey === 'detail' && (
+                    <div className="mt-2">
+                        <div className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]" role="group" aria-label="細項類別">
+                            {DETAIL_GROUPS.map(id => { const gg = C.groups().find(x => x.id === id); return (
+                                <UI.Chip key={id} active={detailId === id} onClick={() => onChange({ g: id === 'zones' ? '' : id })}>
+                                    {gg.title}<span className="ml-1.5 font-mono text-[10.5px] text-slate-500">{gg.metrics.length}</span>
+                                </UI.Chip>
                             ); })}
                         </div>
-                    )}
-                </UI.Section>
-
-                <UI.Section className="mt-8" title="逐項對照" en="Side by Side" accent="green"
-                    sub={`${periodLabel} · 較好的一側上色；小字是成對的出手數（${pA.short}／${pB.short}）· 命中率與效率不受「每 36 分鐘」影響`}>
-                    <div className="grid gap-x-10 lg:grid-cols-2">
-                        {C.groups().map(g => {
-                            const rows = g.metrics.map(row).filter(Boolean);
-                            return rows.length ? (
-                                <div key={g.id}>
-                                    <div className="mt-3 mb-1 flex items-baseline justify-between text-[13px] text-slate-300"><span>{g.title}</span><span className="font-mono text-[10.5px] text-slate-500">{g.en}</span></div>
-                                    {rows}
-                                </div>
-                            ) : null;
-                        })}
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-400">
+                            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: CMP_COLORS.a }} aria-hidden="true"></span>{pA.short}</span>
+                            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: CMP_COLORS.b }} aria-hidden="true"></span>{pB.short}</span>
+                            <span className="text-slate-500">{periodLabel} · 較好的一側上色 · 小字是成對的出手數 · 命中率與效率不受「每 36 分鐘」影響</span>
+                        </div>
+                        {/* 子題卡片：CSS 多欄（桌機兩欄、順序由上而下），一張卡片不拆到兩欄 */}
+                        <div className={`mt-4 gap-x-6 ${C.subgroups(detailId).length > 1 ? 'lg:columns-2' : ''}`}>
+                            {C.subgroups(detailId).map(sgp => { const rows = sgp.metrics.map(row).filter(Boolean); return rows.length ? (
+                                <section key={sgp.id} aria-label={sgp.title} className="mb-4 break-inside-avoid border border-white/[0.08] bg-white/[0.015]">
+                                    <h3 className="flex items-baseline justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[14px] font-medium text-slate-100">
+                                        <span className="truncate">{sgp.title}</span>
+                                        <span className="shrink-0 whitespace-nowrap font-mono text-[10.5px] font-normal text-slate-500">{sgp.en ? `${sgp.en} · ` : ''}{rows.length} 項</span>
+                                    </h3>
+                                    <div className="px-3 pb-1">{rows}</div>
+                                </section>
+                            ) : null; })}
+                        </div>
                     </div>
-                </UI.Section>
-
-                <UI.Section className="mt-8" title="在場 / 不在場" en="On/Off Court" accent="blue"
-                    sub={kind === 'all'
-                        ? '球隊在該球員上場 / 下場時的每 100 回合效率與節奏（整季快照，含季中轉隊前）· 大字＝在場 − 離場 · 節奏＝每 48 分鐘回合（快慢，不分好壞）· 不受每 36 分鐘影響'
-                        : [`${periodLabel}（依全隊場次，離場含沒上場的場次）`, '≈ 離場效率為單場官方值加權', '大字＝在場 − 離場', '節奏＝每 48 分鐘回合（快慢，不分好壞）'].join(' · ')}>
-                    {ooA === undefined || ooB === undefined ? <div className="py-6 text-center text-sm text-slate-500 animate-pulse">載入全隊逐場資料…</div> : (<>
-                        <div className="grid grid-cols-2 gap-x-2.5 border-b border-white/[0.08] pb-1 text-[11px] sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
-                            <span className="max-sm:hidden text-slate-500">指標</span>
-                            {[[pA, ooA, 'a'], [pB, ooB, 'b']].map(([p, oo, side]) => (
-                                <span key={side} className={`truncate ${side === 'b' ? 'max-sm:text-right' : ''}`}>
-                                    <span style={{ color: CMP_COLORS[side] }}>● {p.short}</span>
-                                    {ooGp(oo) && <span className="ml-1.5 font-mono text-[10px] text-slate-500 max-sm:ml-0 max-sm:block">{ooGp(oo)}</span>}
-                                </span>
-                            ))}
-                        </div>
-                        {ooRows.map(m => (
-                            <div key={m.on} className="grid grid-cols-2 items-center gap-x-2.5 gap-y-0.5 border-b border-white/[0.05] py-2 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
-                                <div className="col-span-2 flex items-baseline justify-between gap-2 sm:col-span-1 sm:block">
-                                    <span className="flex items-center text-[13px] text-slate-200">{m.label}{kind !== 'all' && !m.exact && <UI.ApproxMark />}</span>
-                                    <span className="block font-mono text-[10px] text-slate-500">{m.en} · 在場 − 離場</span>
+                )}
+                {tabKey === 'trend' && (
+                    <UI.Section className="mt-2" title="逐場走勢" en="Game by Game" accent="green"
+                        sub={sameSeason ? `${periodLabel} · 以比賽日期對齊（沒上場的日子留空）` : `${periodLabel} · 兩人不同賽季，以「出賽第 N 場」對齊`}
+                        right={<>
+                            <label className="sr-only" htmlFor="cmp-metric">走勢指標</label>
+                            <select id="cmp-metric" value={trendKey} onChange={(e) => onChange({ metric: e.target.value })} className={UI.selectClass(true)}>
+                                {C.groups().map(g => <optgroup key={g.id} label={g.title}>{g.metrics.map(m => <option key={m.key} value={m.key}>{m.longLabel || m.label}</option>)}</optgroup>)}
+                            </select>
+                        </>}>
+                        {window.LineOverlay && tr && (
+                            <window.LineOverlay xs={tr.xs} unit={trendDef.unit === '%' ? '%' : ''} height={260} ariaLabel={`${trendDef.label}逐場走勢`}
+                                series={[{ key: 'a', label: pA.short, color: CMP_COLORS.a, values: tr.a, width: 2.2 }, { key: 'b', label: pB.short, color: CMP_COLORS.b, values: tr.b, width: 2.2 }]} />
+                        )}
+                    </UI.Section>
+                )}
+                {tabKey === 'pt' && (<>
+                    {kind !== 'all' && <div className="mt-2"><UI.Note tone="warn">Playtype 是整季快照，不受上方期間（{periodLabel}）與「每 36 分鐘」影響。</UI.Note></div>}
+                    <UI.Section className="mt-4" title="Playtype" en="Synergy · 進攻端" accent="green"
+                        sub="整季快照（含季中轉隊前在他隊的比賽；不受上方期間影響）· 場均次數／每回合得分 · 橫條＝聯盟百分位">
+                        {ptTypes.length === 0 ? <UI.Note>{(keyA in snaps) && (keyB in snaps) ? '沒有 Playtype 資料' : '載入快照中…'}</UI.Note> : (<>
+                            <div className="hidden grid-cols-[130px_minmax(0,1fr)_minmax(0,1fr)] gap-5 border-b border-white/[0.08] pb-1 text-[11px] text-slate-500 sm:grid">
+                                <span>類型</span><span style={{ color: CMP_COLORS.a }}>{pA.short}</span><span style={{ color: CMP_COLORS.b }}>{pB.short}</span>
+                            </div>
+                            {ptTypes.map(t => (
+                                <div key={t} className="grid grid-cols-1 items-center gap-1 border-b border-white/[0.05] py-2 sm:grid-cols-[130px_minmax(0,1fr)_minmax(0,1fr)] sm:gap-5">
+                                    <div className="text-[13px] text-slate-200">{window.ptName(t)}</div>
+                                    {ptCell(ptA[t], 'a')}{ptCell(ptB[t], 'b')}
                                 </div>
-                                {ooCell(ooA, m, false)}{ooCell(ooB, m, true)}
-                            </div>
-                        ))}
-                        {[[pA, ooA, ooRawA, seasonA, 'a'], [pB, ooB, ooRawB, seasonB, 'b']].filter(([, oo]) => !oo).map(([p, , raw, season, side]) => (
-                            <p key={side} className="mt-2 text-[12px] text-slate-500">{noGameOO(raw)
-                                ? `${p.short}：${season} 沒有單場在場／不在場資料，篩選期間無法計算（切回「全季」看整季快照）。`
-                                : `${p.short} 沒有在場／不在場資料（該季不在灰狼，或快照未收錄）。`}</p>
-                        ))}
-                    </>)}
-                </UI.Section>
-
-                <UI.Section className="mt-8" title="兩人同場" en="Together" accent="blue"
-                    sub={sameSeason ? '兩人同時在場上時球隊的表現（整季，不受上方期間與每 36 分鐘影響）' : '兩人不同賽季，沒有同場資料'}
-                    right={sameSeason && pair ? <a href={sameHref} className="inline-flex min-h-[24px] items-center whitespace-nowrap text-[12px] text-slate-300 hover:text-slate-50">含這兩人的所有組合 →</a> : null}>
-                    {!sameSeason ? null : !pair ? <UI.Note>這兩位在 {seasonA} {typ === 'playoffs' ? '季後賽' : '例行賽'}沒有同場紀錄{luDoc ? '' : '（這季沒有組合資料）'}。</UI.Note> : (
-                        <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-4">
-                            {cellBox('同場分鐘', Math.round(pair.min), `${pair.gp} 場 · 整季總分鐘`)}
-                            {cellBox('同場進攻效率', window.fix1(pair.off), '每 100 回合得分')}
-                            {cellBox('同場防守效率', window.fix1(pair.def), '每 100 回合失分')}
-                            {cellBox('同場淨效率', sg(pair.net), `TS% ${typeof pair.ts === 'number' ? pair.ts.toFixed(1) : '—'}`, tone(pair.net))}
-                        </div>
-                    )}
-                </UI.Section>
-
-                <UI.Section className="mt-8" title="逐場走勢" en="Game by Game" accent="green"
-                    sub={sameSeason ? `${periodLabel} · 以比賽日期對齊（沒上場的日子留空）` : `${periodLabel} · 兩人不同賽季，以「出賽第 N 場」對齊`}
-                    right={<>
-                        <label className="sr-only" htmlFor="cmp-metric">走勢指標</label>
-                        <select id="cmp-metric" value={trendKey} onChange={(e) => onChange({ metric: e.target.value })} className={UI.selectClass(true)}>
-                            {C.groups().map(g => <optgroup key={g.id} label={g.title}>{g.metrics.map(m => <option key={m.key} value={m.key}>{m.longLabel || m.label}</option>)}</optgroup>)}
-                        </select>
-                    </>}>
-                    {window.LineOverlay && tr && (
-                        <window.LineOverlay xs={tr.xs} unit={trendDef.unit === '%' ? '%' : ''} height={260} ariaLabel={`${trendDef.label}逐場走勢`}
-                            series={[{ key: 'a', label: pA.short, color: CMP_COLORS.a, values: tr.a, width: 2.2 }, { key: 'b', label: pB.short, color: CMP_COLORS.b, values: tr.b, width: 2.2 }]} />
-                    )}
-                </UI.Section>
-
-                <UI.Section className="mt-8" title="Playtype" en="Synergy · 進攻端" accent="green"
-                    sub="整季快照（含季中轉隊前在他隊的比賽；不受上方期間影響）· 場均次數／每回合得分 · 橫條＝聯盟百分位">
-                    {ptTypes.length === 0 ? <UI.Note>{(keyA in snaps) && (keyB in snaps) ? '沒有 Playtype 資料' : '載入快照中…'}</UI.Note> : (<>
-                        <div className="hidden grid-cols-[130px_minmax(0,1fr)_minmax(0,1fr)] gap-5 border-b border-white/[0.08] pb-1 text-[11px] text-slate-500 sm:grid">
-                            <span>類型</span><span style={{ color: CMP_COLORS.a }}>{pA.short}</span><span style={{ color: CMP_COLORS.b }}>{pB.short}</span>
-                        </div>
-                        {ptTypes.map(t => (
-                            <div key={t} className="grid grid-cols-1 items-center gap-1 border-b border-white/[0.05] py-2 sm:grid-cols-[130px_minmax(0,1fr)_minmax(0,1fr)] sm:gap-5">
-                                <div className="text-[13px] text-slate-200">{window.ptName(t)}</div>
-                                {ptCell(ptA[t], 'a')}{ptCell(ptB[t], 'b')}
-                            </div>
-                        ))}
-                    </>)}
-                </UI.Section>
+                            ))}
+                        </>)}
+                    </UI.Section>
+                </>)}
                 <p className="mt-6 text-[12px] leading-relaxed text-slate-500">資料來源：NBA.com Stats。逐項對照與走勢只算灰狼場次（逐場加總，命中率以 Σ命中 ÷ Σ出手 重算）；在場／不在場全季讀快照、篩選期間依全隊場次逐場重算；兩人同場、Playtype 為整季數字。</p>
             </>)}
         </div>

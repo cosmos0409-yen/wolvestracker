@@ -707,7 +707,7 @@ const App = () => {
                 <main className="max-w-7xl mx-auto px-4 md:px-6 pt-4">
                     {backBtn('← 回主畫面', leaveGame)}
                     {window.ComparePage && isCloud
-                        ? <window.ComparePage a={cmp.a} b={cmp.b} sa={cmp.sa} sb={cmp.sb} type={cmp.type} per={cmp.per} pd={cmp.pd} metric={cmp.metric}
+                        ? <window.ComparePage a={cmp.a} b={cmp.b} sa={cmp.sa} sb={cmp.sb} type={cmp.type} per={cmp.per} pd={cmp.pd} metric={cmp.metric} tab={cmp.tab} g={cmp.g}
                             onChange={changeCmp} loadSnap={loadCompareSnap} />
                         : <div className="py-16 text-center text-sm text-slate-500 animate-pulse">連線中…</div>}
                 </main>
