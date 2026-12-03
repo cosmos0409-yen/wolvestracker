@@ -608,6 +608,10 @@ const App = () => {
             vals: Object.assign({}, ...['base', 'tracking', 'shooting', 'defense', 'advanced', 'scoring'].map(c => ((rankDoc[c] || {})[selectedPlayer]) || {})),
         } : null;
 
+    // 開比較頁：球員視角帶入目前球員（歷史賽季帶該季），另一位由比較頁自動挑上場時間最接近的隊友
+    const openCompareHere = () => openCompare(viewMode === 'PLAYER' && currentPlayerId
+        ? { a: window.UrlState.playerToken(currentPlayerId, selectedPlayer), sa: isHistoryMode ? (curOpt?.season || '') : '', type: viewType } : {});
+
     // 搜尋面板項目（依群組排列，群組名也可被搜尋）
     const paletteBase = [
         { id: 'team', group: '球隊／球員', label: '全隊', hint: 'Timberwolves', run: () => setViewMode('TEAM') },
@@ -630,17 +634,29 @@ const App = () => {
         { id: 'cap', group: '薪資', label: '薪資與奢侈稅', hint: 'Cap Sheet', run: openCap },
         { id: 'vs', group: '對戰', label: '對戰分析', hint: '對各隊表現、勁敵／順手／棘手', run: () => openVs() },
         { id: 'lineups', group: '組合', label: '組合數據', hint: '二人／三人／五人組合 · Lineups', run: () => openLineups() },
-        { id: 'compare', group: '比較', label: '球員比較', hint: '兩位球員並排對照 · Compare',
-            run: () => openCompare(viewMode === 'PLAYER' && currentPlayerId ? { a: window.UrlState.playerToken(currentPlayerId, selectedPlayer), sa: isHistoryMode ? (curOpt?.season || '') : '', type: viewType } : {}) },
+        { id: 'compare', group: '比較', label: '球員比較', hint: '兩位球員並排對照 · Compare', run: openCompareHere },
         ...Object.keys(window.NBA_TEAM_NAMES || {}).filter(a => a !== window.TEAM_ABBR)
             .map(a => ({ id: 'vs_' + a, group: '對戰', label: `對戰 ${a} ${window.teamName(a)}`, run: () => openVs(a) })),
     ];
 
     // 雷達 + 疊加比較（原左側欄）→ 移入總覽章節
+    // 疊加了同季隊友 → 每位給一個「完整並排比較」連結（直接帶兩人進 #cmp）；名字縮寫 A. Edwards
+    const abbrName = (n) => { const p = String(n || '').trim().split(/\s+/); return p.length < 2 ? n : `${p[0][0]}. ${p.slice(1).join(' ')}`; };
+    const cmpMates = viewMode === 'PLAYER' && !isHistoryMode && currentPlayerId
+        ? comparePlayers.filter(n => n !== selectedPlayer && availablePlayers.includes(n) && playerIdOf(n)) : [];
     const radarSlot = (viewMode === 'PLAYER' && currentStats?.length > 0 && window.RadarPanel) ? (
         <section aria-label="雷達與疊加比較" className="grid gap-6 lg:grid-cols-2 items-start">
             <window.RadarPanel series={radarSeries} viewSide={viewSide} />
-            <div>{compareChipsUI}</div>
+            <div>{compareChipsUI}
+                {cmpMates.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-x-4">
+                        {cmpMates.map(n => (
+                            <a key={n} href={window.UrlState.compareHref({ a: window.UrlState.playerToken(currentPlayerId, selectedPlayer), b: window.UrlState.playerToken(playerIdOf(n), n), type: viewType })}
+                                className="inline-flex min-h-[24px] items-center whitespace-nowrap text-[12px] text-slate-300 hover:text-slate-50">和 {abbrName(n)} 完整並排比較 →</a>
+                        ))}
+                    </div>
+                )}
+            </div>
         </section>
     ) : null;
 
@@ -657,7 +673,7 @@ const App = () => {
                 playoffsAvailable={isHistoryMode || !teamHistory.length || teamHistory.some(d => d.seasonType === '季後賽')}
                 inCap={capView} onCap={openCap} inVs={!!vs} onVs={() => openVs()}
                 inSched={!!sched} onFullSchedule={canSchedule ? openSchedule : null}
-                inLineups={!!lu} onLineups={() => openLineups()} inCompare={!!cmp} />
+                inLineups={!!lu} onLineups={() => openLineups()} inCompare={!!cmp} onCompare={openCompareHere} />
 
             {/* 休賽期 / 陳舊資料提示（細條） */}
             {seasonStatus && (
@@ -740,7 +756,7 @@ const App = () => {
                 <window.IdentityBar viewMode={viewMode} playerName={selectedPlayer} playerId={currentPlayerId} tag={selTag}
                     games={seasonGames} untilDate={untilDateForAvg} base={currentBase} seasonLabel={seasonDisplay} playin={playinSummary}
                     salary={identitySalary} onSalary={openSalary} periodSlot={periodPill(false)}
-                    onCompare={viewMode === 'PLAYER' && currentPlayerId ? () => openCompare({ a: window.UrlState.playerToken(currentPlayerId, selectedPlayer), sa: isHistoryMode ? (curOpt?.season || '') : '', type: viewType }) : null}
+                    onCompare={viewMode === 'PLAYER' && currentPlayerId ? openCompareHere : null}
                     asOf={isHistoryMode ? null : {
                         value: effectiveDate, max: latestDate || undefined, onChange: setSelectedDate,
                         min: (snapFull ? (teamSeq[teamSeq.length - 1] || playerSeq[playerSeq.length - 1] || {}).date : window.SNAPSHOT_SINCE) || undefined,

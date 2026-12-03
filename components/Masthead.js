@@ -1,7 +1,7 @@
 // 刊頭（2026-11-19 改版，方案 A）：左＝「看哪份資料」、右＝「去哪裡」
 //   字標＋期別行（主畫面只寫站名與連線狀態；獨立整頁寫頁名）
 //   資料群組：賽季下拉（只列年份）＋例行／季後（常駐，歷史賽季也能切）——只在主畫面；身分列另有季別標籤標示目前範圍
-//   頁面入口：賽程月曆（GameCalendar）・對戰・組合・薪資｜搜尋（/）
+//   頁面入口：賽程月曆（GameCalendar）・對戰・組合・比較（桌機限定）・薪資｜搜尋（/）
 //   「複製連結」按鈕已移除：網址列本來就記住目前畫面，引用籃的引用也會附網址
 // 時光機（截至日期）與期間仍在身分列／章節列（影響所有章節，放每章都看得到的地方）
 // 單場頁／薪資頁／對戰等獨立整頁：隱藏資料群組（避免刊頭寫的賽季和內容對不上）
@@ -10,7 +10,7 @@ const Masthead = ({
     yearOptions, viewYear, onYearChange, isHistoryMode, historyLoading,
     viewType, onTypeChange,
     issueSeason, status, onStatusClick, onSearch,
-    schedule, scheduleSeason, onPickGame, inGame, gameDate, inCap, onCap, inVs, onVs, inSched, onFullSchedule, inLineups, onLineups, inCompare, playoffsAvailable = true,
+    schedule, scheduleSeason, onPickGame, inGame, gameDate, inCap, onCap, inVs, onVs, inSched, onFullSchedule, inLineups, onLineups, inCompare, onCompare, playoffsAvailable = true,
 }) => {
     const UI = window.UI;
     const ownPage = inCap || inGame || inVs || inSched || inLineups || inCompare;   // 獨立整頁：不顯示主畫面的賽季／賽別
@@ -72,6 +72,9 @@ const Masthead = ({
                         className={navCls(inVs)}>對戰</button>
                     <button type="button" onClick={onLineups} aria-pressed={!!inLineups} title="二人／三人／五人組合的上場時間與效率（Lineups）"
                         className={navCls(inLineups)}>組合</button>
+                    {/* 比較：只在桌機（lg 以上）顯示；手機一排四格不加，入口走身分列「比較」與搜尋 */}
+                    {onCompare && <button type="button" onClick={onCompare} aria-pressed={!!inCompare} title="兩位球員並排比較（Compare）"
+                        className={`max-lg:hidden ${navCls(inCompare)}`}>比較</button>}
                     <button type="button" onClick={onCap} aria-pressed={!!inCap} title="薪資結構、奢侈稅與門檻（Cap Sheet）"
                         className={navCls(inCap)}>薪資</button>
                     <span aria-hidden="true" className="hidden lg:block h-5 w-px bg-white/15" />
