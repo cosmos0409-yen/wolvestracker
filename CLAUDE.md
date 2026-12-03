@@ -61,7 +61,7 @@
 | 薪資 | `#cap[&s=][&tab=contracts\|picks\|rules]` | `CapPage.js` |
 | 對戰 | `#vs[=三碼][&r=][&t=][&m=]` | `MatchupHome.js`、`MatchupPage.js` |
 | 組合 | `#lineups[&n=2\|3\|5][&p=][&min=][&view=mx][&s=][&t=]` | `LineupsPage.js` |
-| 比較 | `#cmp=ID-名字~ID-名字[&sa=][&sb=][&per=36][&pd=][&m=]` | `ComparePage.js` |
+| 比較 | `#cmp=ID-名字~ID-名字[&sa=][&sb=][&per=36][&pd=][&m=][&tab=detail\|trend\|pt][&g=]` | `ComparePage.js`、`compareData.js` |
 | 完整賽程 | `#schedule[&m=YYYY-MM][&f=home\|away]` | `SchedulePage.js` |
 
 ## 規格文件

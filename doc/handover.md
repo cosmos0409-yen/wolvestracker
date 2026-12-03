@@ -1,6 +1,7 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-11-21（期間篩選停用區塊恢復：防守章節、得分組成跟著期間、在場／不在場加節奏、單場不在場節奏補存 `--onoff-only`；引用籃合成比較與併一行規則修正。同日另有單場 Playtype 分頁 `tab=pt`、Playtype 用詞改為「回合數／每回合得分」）
+> 最後更新：2026-12-03（球員比較頁改版：在場／不在場、四個分頁＋細項子題卡片、桌機刊頭「比較」、雷達疊加隊友可開並排比較）
+> 前一次：2026-11-21（期間篩選停用區塊恢復：防守章節、得分組成跟著期間、在場／不在場加節奏、單場不在場節奏補存 `--onoff-only`；引用籃合成比較與併一行規則修正。同日另有單場 Playtype 分頁 `tab=pt`、Playtype 用詞改為「回合數／每回合得分」）
 
 ## 文件地圖與維護方式
 
@@ -40,7 +41,7 @@
 | 聯盟名次（全隊、球員） | `nba_common.py`（`split_league`、`player_league_ranks`）、`constants.js` | FAQ「想新增數據」 | 2026-10-28 聯盟名次與引用籃；2026-11-13 球員聯盟名次 |
 | 複製引用、引用籃 | `ui.js`、`quoteFormat.js`、`QuoteBasket.js` | 寫作工具 | 2026-10-28 聯盟名次與引用籃；2026-11-05 戰報引用；2026-11-18 引用籃格式對齊貼文；2026-11-21 期間篩選停用區塊恢復（合成比較） |
 | 條件戰績 | `splitConditions.js`、`PeriodControl.js` | FAQ「條件戰績」 | 2026-11-04 條件戰績 |
-| 組合、全域期間、球員比較 | `LineupsPage.js`、`periodFilter.js`、`PeriodControl.js`、`compareData.js`、`ComparePage.js` | FAQ「組合頁」「期間篩選」「比較頁」 | 2026-11-12 組合數據、全域期間篩選、球員比較 |
+| 組合、全域期間、球員比較 | `LineupsPage.js`、`periodFilter.js`、`PeriodControl.js`、`compareData.js`、`ComparePage.js` | FAQ「組合頁」「期間篩選」「比較頁」 | 2026-11-12 組合數據、全域期間篩選、球員比較；2026-12-03 比較頁改版 |
 | 防守（最近防守者、護框、Hustle） | `nba_common.py`（`MATCHUP_*`、`HUSTLE_FIELDS`）、`constants.js`（`defenseDefs`） | 防守數據：Hustle 欄位與全隊最近防守者 | 2026-11-12 護框與兩分／三分防守 |
 | 個人效率、得分組成 | `nba_common.py`（`PLAYER_ADVANCED_FIELDS`、`SCORING_FIELDS`） | 指標命名對照 | 2026-11-12 個人效率、得分組成與抓取對帳 |
 | 期間篩選的區間重算（總覽全隊效率／個人效率／在場不在場＋節奏、防守章節、得分組成）、總覽攻守切換 | `gameAggregates.js`（`teamAdvanced`／`playerAdvanced`／`onOff`）、`OverviewTab.js`、`nba_common.py`（`box_team_adv`／`box_player_adv`）、`build_bundles.py` | 各章節、單場數據（bundle 的 `adv`）、FAQ「期間篩選」 | 2026-11-20 總覽期間篩選擴大與攻守切換移位 |
@@ -111,7 +112,10 @@
 - 薪資頁 `CapPage`（`#cap[&s=賽季][&tab=contracts|picks|rules]`，獨立整頁）：四分頁＋分頁列上唯一的賽季選單（刊頭在薪資頁隱藏賽季／賽別／日期）；狀態資訊用狀態列＋色點，膠囊只給可點控制項；縮寫金額要能懸停看完整金額；球員對應一律用 `playerId`；薪資×表現可用 Sheet `settings.show_value` 關閉、公式常駐
 - 條件戰績（全域期間面板的「條件」，編輯器在 `PeriodControl.js`；符合／其他／全季戰績摘要在 Splits）：計算在 `splitConditions.js` 的 `window.SplitCond`（以全隊逐場為母體篩選、未出賽只算在隊期間＝從第一次出賽起，當季仍在名冊上的算到最新一場、歷史賽季最後一次出賽在交易截止日後的才算到季末），門檻在 `constants.js` 的 `CONDITION_RULES`；跟著所選賽季、最多 2 個條件；當季名冊由 App 以 `periodCtx.rosterIds` 傳入
 - 組合數據 `LineupsPage`（`#lineups[&n=2|3|5][&p=ID-名字~…][&min=][&view=mx][&s=][&t=]`，獨立整頁）：只讀組合文件（`gamesData.loadLineups`，歷史賽季快取 `Cache` 的 `lu`）；時光機管不到、頁首自己寫截至日；最少分鐘預設二人／三人 50、五人 10（`LINEUP_MIN_DEFAULT`）
-- 球員比較 `ComparePage`（`#cmp=ID-名字~ID-名字[&sa=][&sb=][&t=][&per=36][&pd=][&m=]`，獨立整頁）：計算全在 `compareData.js` 的 `window.Compare`（數值只算灰狼場次；每 36 分鐘只換算次數類；差距最大＝差距 ÷ 兩人逐場波動、只寫「較高」）；兩人可各選賽季，球員名單取該季組合文件；入口身分列「比較」與搜尋
+- 球員比較 `ComparePage`（`#cmp=ID-名字~ID-名字[&sa=][&sb=][&t=][&per=36][&pd=][&m=][&tab=detail|trend|pt][&g=tracking|defense]`，獨立整頁）：計算全在 `compareData.js` 的 `window.Compare`（數值只算灰狼場次；每 36 分鐘只換算次數類；差距最大＝差距 ÷ 兩人逐場波動、只寫「較高」）；兩人可各選賽季，球員名單取該季組合文件
+  - 版面（2026-12-03）：球員卡＋數值／期間常駐，下方 `UI.TabBar` 四分頁——重點（差距最大、基本數據 14 項、在場／不在場、兩人同場）／細項對照（投籃分區、持球與傳導、防守與拼勁一次一類；子題卡片＝`Compare.subgroups()`，直接用 defs 的分組與「中文 (English)」標題，桌機 `lg:columns-2`）／逐場走勢／Playtype（整季快照，選了期間時上方黃色提醒）。`tab` 省略＝重點、`g` 省略＝投籃分區
+  - 在場／不在場：全季讀快照 `onoff`（同總覽，含季中轉隊前）；選了期間另讀全隊逐場 bundle，`GameAgg.onOff(球員逐場, 期間套在全隊場次)`——場次範圍依全隊（近 10 場＝全隊最近 10 場，離場含沒上場的場次），離場效率標 ≈、節奏不標；舊賽季沒有單場 On/Off（`missing`＝全隊場數）→ 顯示「篩選期間無法計算」，不顯示只有離場的半套數字。不受每 36 分鐘影響
+  - 入口：身分列「比較」、搜尋、**桌機**刊頭導覽「比較」（`max-lg:hidden`，在比較頁亮起；手機刊頭維持四格）、總覽雷達疊加同季隊友後的「和 X 完整並排比較 →」；三處共用 App 的 `openCompareHere`
 - 完整賽程 `SchedulePage`（`#schedule[&m=YYYY-MM][&f=home|away]`，獨立整頁，只有當季）：只讀預覽文件；桌面月曆格、手機清單；入口在小月曆底部、單場頁返回列右側、搜尋（App `canSchedule`＝有預覽文件才出現）；隊徽 `window.teamLogo`，不用 lazy
 - **日期規則**：資料、網址、月曆、月份分組一律**美東**（前端 `window.etParts()`＝Intl America/New_York 含夏令，與後端 `nc.now_east()` 同規則；`seasonForDate`／`capSeasonForDate`／`getSeasonPhase`／`etToday` 都走它）；開賽時間一律經 `window.kickoffTPE`（「台北隔日 09:30」，依 utc 實算、不寫死＋1 天），美東今天用 `window.etToday()`，不要自己加減時區
 - 對戰分析（`#vs` 首頁 `MatchupHome`／`#vs=三碼` 單隊頁 `MatchupPage`，獨立整頁）：計算全在 `matchupData.js` 的 `window.Matchup`（只讀既有逐場 bundle＋交手場次單場文件）；範圍預設近三季（當季例行賽未滿 41 場多含一季）、`r=`／`t=` 不影響主畫面賽季；排序上色看偏離程度 z（差距 ÷ 逐場標準差/√n）；門檻全在 `constants.js` 的 `MATCHUP_RULES`；每節分差／對手 box 只有 2025-26 起的場次
@@ -151,7 +155,7 @@ wolvestracker/
 │   ├── gameAggregates.js / gamesData.js ← GameAgg 逐場重算、bundle／索引／單場文件（loadGameDocs）／賽前預覽（loadPreview）載入
 │   ├── splitConditions.js           ← 條件戰績資料層 window.SplitCond（條件篩選、在隊期間、戰績摘要、網址 c=）
 │   ├── periodFilter.js              ← 全域期間 window.Period（apply、網址 pd=／c=、條件需要的逐場）
-│   ├── compareData.js               ← 球員比較計算 window.Compare（分組、每 36 分鐘、差距最大、走勢）
+│   ├── compareData.js               ← 球員比較計算 window.Compare（分組、細項子題、每 36 分鐘、差距最大、走勢）
 │   ├── matchupData.js               ← 對戰分析資料層 window.Matchup（範圍、對手彙整、偏離程度 z、標籤、勝負關鍵因子）
 │   ├── SingleGamePanel.js / Highlights.js ← 單場面板、近期異動
 │   ├── GamePage.js                  ← 單場比賽頁（#game=日期[&tab=]，單場分頁；未開打場次改畫 PreviewPanel）
@@ -159,7 +163,7 @@ wolvestracker/
 │   ├── PreviewPanel.js              ← 賽前預覽模式（看板、雙方對照、交手、近況）
 │   ├── SchedulePage.js              ← 完整賽程（#schedule：桌面月曆格／手機清單）
 │   ├── LineupsPage.js               ← 組合數據（#lineups：二人／三人／五人、含球員篩選、矩陣）
-│   ├── ComparePage.js               ← 球員比較（#cmp：差距最大、逐項對照、兩人同場、走勢、Playtype）
+│   ├── ComparePage.js               ← 球員比較（#cmp：重點／細項對照／逐場走勢／Playtype 四分頁）
 │   ├── CapPage.js                   ← 薪資頁（#cap）：CapCalc 計算、loadCapDoc／loadCapContrib 載入、各分頁區塊
 │   ├── MatchupHome.js / MatchupPage.js ← 對戰首頁（#vs）、單隊對戰頁（#vs=三碼）
 │   ├── OverviewTab.js / SplitsTab.js / ShootingTab.js / ComparisonTab.js / RadarPanel.js / HistoryModal.js
@@ -795,6 +799,8 @@ Firestore Rules 沒涵蓋 history collections。貼上本文件「Firestore 安�
 ### Q: 比較頁想多比一項或調規則
 - 在對應的 defs（`constants.js`）加指標，比較頁自動出現；次數類記得標 `neutral: true`（不列入差距最大、不上色）
 - 差距最大的門檻（每人至少幾場、列幾項）在 `compareData.js` 的 `biggestGaps`；可選期間在 `PERIODS`
+- 細項對照的卡片跟著 defs 的分組（`trackingDefs`、`GAME_DEFENSE_IDS` 內的 `defenseDefs`），新 def 會自動多一張卡；「重點」只放 `base` 一組，其他組都在細項
+- 想加新的整季快照區塊：放在對應分頁，選了期間時要提醒（Playtype 的做法），不可默默顯示沒篩選的數字
 
 ### Q: 歷史定位的門檻想調整
 - **格子標籤**（本場 vs 季平均）：改 `nba_common.INSIGHT_MARK_RULES`（top、max_ties、min_n、min_att）或 `INSIGHT_MARK_METRICS`（要和 `GamePage.js` 的 `VS_KEYS` 對應）→ `build_insights.py --dry-run --date …` → 重算 → 視需要 `CACHE_NS.gc.ver` +1
