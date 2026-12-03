@@ -1,6 +1,7 @@
 // 球員比較頁（#cmp=ID-名字~ID-名字[&sa=賽季][&sb=賽季][&t=賽別][&per=36][&pd=期間][&m=走勢指標]，獨立整頁）：版型見 _mockup/compare.html
 // 只比兩位灰狼球員；計算全在 compareData.js 的 window.Compare
-// 資料：逐場 bundle（數值只算灰狼場次）＋該季快照（Playtype、在場／不在場；整季合併，季中轉隊者含他隊）＋組合文件（兩人同場、球員名單）
+// 資料：逐場 bundle（數值只算灰狼場次）＋該季快照（Playtype、全季的在場／不在場；整季合併，季中轉隊者含他隊）＋組合文件（兩人同場、球員名單）
+//   篩選期間時另讀全隊逐場 bundle：在場／不在場依全隊場次重算（GameAgg.onOff，同總覽）
 // 兩人可各選賽季（sa／sb），賽別共用（t）；不同賽季時「兩人同場」不適用，走勢以「出賽第 N 場」對齊
 // props：a、b（「ID-名字」，同網址）、sa、sb（''＝當季）、type（''＝依時節）、per（''／'36'）、pd（期間 kind）、metric、onChange(patch)、loadSnap(season, type)
 const CMP_COLORS = { a: '#12A150', b: '#60a5fa' };
@@ -61,6 +62,20 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         });
         return () => { off = true; };
     }, [gKeyA, gKeyB]);
+    // 全隊逐場（只在篩選期間時讀）：在場／不在場的場次範圍依全隊（含該員沒上場的場次），同總覽 GameAgg.onOff
+    const [teamGames, setTeamGames] = useState({}); // { 'season_type': games[] }
+    const needTeam = kind !== 'all';
+    useEffect(() => {
+        if (!needTeam) return;
+        let off = false;
+        [...new Set([keyA, keyB])].forEach(k => {
+            if (k in teamGames) return;
+            const [s, t] = k.split('_');
+            window.loadSeasonGames(s, t, 'TEAM').then(r => { if (!off) setTeamGames(m => ({ ...m, [k]: r.games || [] })); })
+                .catch(() => { if (!off) setTeamGames(m => ({ ...m, [k]: [] })); });
+        });
+        return () => { off = true; };
+    }, [keyA, keyB, needTeam]);
 
     const seasons = [...new Set([window.CURRENT_SEASON, ...(window.HISTORY_SEASONS || [])])];
     const tokenOf = (p) => p ? window.UrlState.playerToken(p.id, p.name) : '';
@@ -161,9 +176,38 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
     // ── 兩人同場（同季才有）──
     const luDoc = lu[keyA];
     const pair = sameSeason && luDoc ? ((luDoc.groups || {})['2'] || []).find(r => r.ids.includes(pA.id) && r.ids.includes(pB.id)) : null;
-    const onoffOf = (k, p) => { const sp = (snaps[k] || {}).player; const n = sp ? C.snapName(sp, p.id) : null; return n && sp.onoff ? sp.onoff[n] || null : null; };
-    const ooA = onoffOf(keyA, pA), ooB = onoffOf(keyB, pB);
     const sg = (v) => (Number.isFinite(v) ? window.fixSigned(v) : '—');
+
+    // ── 在場／不在場：全季＝快照（同總覽；含季中轉隊前）；篩選期間＝全隊場次逐場重算（GameAgg.onOff，離場效率 ≈）──
+    // 不受「每 36 分鐘」影響；兩人各用自己的賽季
+    const onoffOf = (k, p, raw) => {
+        if (kind === 'all') { const sp = (snaps[k] || {}).player; const n = sp ? C.snapName(sp, p.id) : null; return n && sp.onoff ? sp.onoff[n] || null : null; }
+        const tg = teamGames[k];
+        return tg && raw ? window.GameAgg.onOff(raw, C.applyPeriod(tg, kind)) : undefined;   // undefined＝載入中
+    };
+    // 舊賽季沒有單場 On/Off（2026-27 起才有）：篩選期間時整段都缺 → 當作無資料，不顯示只有離場的半套數字
+    const noGameOO = (oo) => kind !== 'all' && !!oo && oo.teamGP > 0 && oo.missing >= oo.teamGP;
+    const ooRawA = onoffOf(keyA, pA, rawA), ooRawB = onoffOf(keyB, pB, rawB);
+    const ooA = noGameOO(ooRawA) ? null : ooRawA, ooB = noGameOO(ooRawB) ? null : ooRawB;
+    const ooRows = [
+        { label: '進攻效率', en: 'OffRtg', on: 'ON_OFF_RATING', off: 'OFF_OFF_RATING', better: 'high' },
+        { label: '防守效率', en: 'DefRtg', on: 'ON_DEF_RATING', off: 'OFF_DEF_RATING', better: 'low' },
+        { label: '淨效率', en: 'NetRtg', on: 'ON_NET_RATING', off: 'OFF_NET_RATING', better: 'high' },
+        // 節奏：快慢不分好壞（不上綠紅）；期間值與快照一致，不標 ≈
+        { label: '節奏', en: 'Pace', on: 'ON_PACE', off: 'OFF_PACE', better: null, exact: true },
+    ];
+    const ooCell = (oo, m, right) => {
+        const on = oo ? oo[m.on] : null, off = oo ? oo[m.off] : null;
+        const d = Number.isFinite(on) && Number.isFinite(off) ? on - off : null;
+        const cls = d == null ? 'text-slate-600' : !m.better ? 'text-slate-50' : (m.better === 'high' ? d > 0 : d < 0) ? 'text-[#12A150]' : 'text-[#EF4444]';
+        return (
+            <div className={`flex min-w-0 items-baseline gap-x-2.5 gap-y-0.5 whitespace-nowrap max-sm:flex-col ${right ? 'max-sm:items-end' : ''}`}>
+                <span className={`min-w-[52px] font-display text-[22px] font-semibold leading-none tabular-nums ${cls}`}>{d == null ? '—' : window.fixSigned(d)}</span>
+                <span className="font-mono text-[11px] tabular-nums text-slate-400">在場 {Number.isFinite(on) ? on.toFixed(1) : '—'}<span className="mx-1 text-slate-600">/</span>離場 {Number.isFinite(off) ? off.toFixed(1) : '—'}</span>
+            </div>
+        );
+    };
+    const ooGp = (oo) => (oo && kind !== 'all' && Number.isFinite(oo.teamGP) ? `出賽 ${oo.GP}／全隊 ${oo.teamGP} 場` : '');
     const tone = (v) => (v > 0 ? 'text-[#34D399]' : v < 0 ? 'text-[#F87171]' : 'text-slate-50');
     const cellBox = (label, value, sub, cls = 'text-slate-50') => (
         <div className="min-w-0 border-r border-b border-white/[0.08] px-3 pt-2.5 pb-3">
@@ -247,8 +291,39 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                     </div>
                 </UI.Section>
 
+                <UI.Section className="mt-8" title="在場 / 不在場" en="On/Off Court" accent="blue"
+                    sub={kind === 'all'
+                        ? '球隊在該球員上場 / 下場時的每 100 回合效率與節奏（整季快照，含季中轉隊前）· 大字＝在場 − 離場 · 節奏＝每 48 分鐘回合（快慢，不分好壞）· 不受每 36 分鐘影響'
+                        : [`${periodLabel}（依全隊場次，離場含沒上場的場次）`, '≈ 離場效率為單場官方值加權', '大字＝在場 − 離場', '節奏＝每 48 分鐘回合（快慢，不分好壞）'].join(' · ')}>
+                    {ooA === undefined || ooB === undefined ? <div className="py-6 text-center text-sm text-slate-500 animate-pulse">載入全隊逐場資料…</div> : (<>
+                        <div className="grid grid-cols-2 gap-x-2.5 border-b border-white/[0.08] pb-1 text-[11px] sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
+                            <span className="max-sm:hidden text-slate-500">指標</span>
+                            {[[pA, ooA, 'a'], [pB, ooB, 'b']].map(([p, oo, side]) => (
+                                <span key={side} className={`truncate ${side === 'b' ? 'max-sm:text-right' : ''}`}>
+                                    <span style={{ color: CMP_COLORS[side] }}>● {p.short}</span>
+                                    {ooGp(oo) && <span className="ml-1.5 font-mono text-[10px] text-slate-500 max-sm:ml-0 max-sm:block">{ooGp(oo)}</span>}
+                                </span>
+                            ))}
+                        </div>
+                        {ooRows.map(m => (
+                            <div key={m.on} className="grid grid-cols-2 items-center gap-x-2.5 gap-y-0.5 border-b border-white/[0.05] py-2 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
+                                <div className="col-span-2 flex items-baseline justify-between gap-2 sm:col-span-1 sm:block">
+                                    <span className="flex items-center text-[13px] text-slate-200">{m.label}{kind !== 'all' && !m.exact && <UI.ApproxMark />}</span>
+                                    <span className="block font-mono text-[10px] text-slate-500">{m.en} · 在場 − 離場</span>
+                                </div>
+                                {ooCell(ooA, m, false)}{ooCell(ooB, m, true)}
+                            </div>
+                        ))}
+                        {[[pA, ooA, ooRawA, seasonA, 'a'], [pB, ooB, ooRawB, seasonB, 'b']].filter(([, oo]) => !oo).map(([p, , raw, season, side]) => (
+                            <p key={side} className="mt-2 text-[12px] text-slate-500">{noGameOO(raw)
+                                ? `${p.short}：${season} 沒有單場在場／不在場資料，篩選期間無法計算（切回「全季」看整季快照）。`
+                                : `${p.short} 沒有在場／不在場資料（該季不在灰狼，或快照未收錄）。`}</p>
+                        ))}
+                    </>)}
+                </UI.Section>
+
                 <UI.Section className="mt-8" title="兩人同場" en="Together" accent="blue"
-                    sub={sameSeason ? '兩人同時在場上時球隊的表現（整季，不受上方期間與每 36 分鐘影響），對照各自在場／不在場' : '兩人不同賽季，沒有同場資料'}
+                    sub={sameSeason ? '兩人同時在場上時球隊的表現（整季，不受上方期間與每 36 分鐘影響）' : '兩人不同賽季，沒有同場資料'}
                     right={sameSeason && pair ? <a href={sameHref} className="inline-flex min-h-[24px] items-center whitespace-nowrap text-[12px] text-slate-300 hover:text-slate-50">含這兩人的所有組合 →</a> : null}>
                     {!sameSeason ? null : !pair ? <UI.Note>這兩位在 {seasonA} {typ === 'playoffs' ? '季後賽' : '例行賽'}沒有同場紀錄{luDoc ? '' : '（這季沒有組合資料）'}。</UI.Note> : (
                         <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-4">
@@ -256,10 +331,6 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                             {cellBox('同場進攻效率', window.fix1(pair.off), '每 100 回合得分')}
                             {cellBox('同場防守效率', window.fix1(pair.def), '每 100 回合失分')}
                             {cellBox('同場淨效率', sg(pair.net), `TS% ${typeof pair.ts === 'number' ? pair.ts.toFixed(1) : '—'}`, tone(pair.net))}
-                            {[[pA, ooA, 'a'], [pB, ooB, 'b']].flatMap(([p, oo, side]) => [
-                                <React.Fragment key={side + 'on'}>{cellBox(<><span style={{ color: CMP_COLORS[side] }}>{p.short}</span> 在場淨效率</>, sg(oo && oo.ON_NET_RATING), oo && oo.ON_MIN ? `${Math.round(oo.ON_MIN)} 分鐘` : '', tone(oo && oo.ON_NET_RATING))}</React.Fragment>,
-                                <React.Fragment key={side + 'off'}>{cellBox(<><span style={{ color: CMP_COLORS[side] }}>{p.short}</span> 不在場</>, sg(oo && oo.OFF_NET_RATING), oo && oo.OFF_MIN ? `${Math.round(oo.OFF_MIN)} 分鐘` : '', tone(oo && oo.OFF_NET_RATING))}</React.Fragment>,
-                            ])}
                         </div>
                     )}
                 </UI.Section>
@@ -292,7 +363,7 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                         ))}
                     </>)}
                 </UI.Section>
-                <p className="mt-6 text-[12px] leading-relaxed text-slate-500">資料來源：NBA.com Stats。逐項對照與走勢只算灰狼場次（逐場加總，命中率以 Σ命中 ÷ Σ出手 重算）；兩人同場、在場／不在場、Playtype 為整季數字。</p>
+                <p className="mt-6 text-[12px] leading-relaxed text-slate-500">資料來源：NBA.com Stats。逐項對照與走勢只算灰狼場次（逐場加總，命中率以 Σ命中 ÷ Σ出手 重算）；在場／不在場全季讀快照、篩選期間依全隊場次逐場重算；兩人同場、Playtype 為整季數字。</p>
             </>)}
         </div>
     );
