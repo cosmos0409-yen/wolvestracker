@@ -49,6 +49,7 @@ const App = () => {
     // 網址帶的日期要等快照載入建立後才套用：載入 effect 換季時會清空 selectedDate（回到最新日）
     const pendingDateRef = useRef(urlInit.selectedDate || null);
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const [statusOpen, setStatusOpen] = useState(false);
     const [selectedCard, setSelectedCard] = useState(null);
     // 賽季不記憶：開站一律看當季，舊賽季只靠網址 s= 打開（舊版存下的 wt_pref_selectedSeasonKey 由 Cache.purge 清掉）
     const [selectedSeasonKey, setSelectedSeasonKey] = useState(() => pick('selectedSeasonKey', 'current'));
@@ -120,35 +121,13 @@ const App = () => {
     const toggleCompareKey = (k) => { if (k !== 'current' && k !== selectedSeasonKey) toggleIn(setCompareKeys, k); };
     const toggleComparePlayer = (name) => { if (name !== selectedPlayer) toggleIn(setComparePlayers, name); };
 
-    const handleStatusClick = () => {
-        if (isCloud) {
-            alert("🔵 連線正常：已成功連線至 Firestore 資料庫，並進入純讀取模式。");
-            return;
-        }
-        const err = window.firebaseError;
-        const dbReady = !!window.db;
-        const modulesReady = !!window.firebaseModules;
-        const lines = [
-            "🔴 連線失敗診斷：",
-            "",
-            "window.db 存在：" + dbReady,
-            "window.firebaseModules 存在：" + modulesReady,
-            "window.isCloudEnabled：" + window.isCloudEnabled,
-            "",
-        ];
-        if (err) {
-            lines.push("Firebase 錯誤：");
-            lines.push("  code: " + (err.code || "(無)"));
-            lines.push("  message: " + (err.message || String(err)));
-        } else {
-            lines.push("尚未收到 Firebase 初始化完成事件。");
-            lines.push("可能原因：");
-            lines.push("  1. 網路阻擋 www.gstatic.com 或 firestore.googleapis.com");
-            lines.push("  2. Firebase SDK 模組載入中或失敗");
-        }
-        alert(lines.join("\n"));
-        console.log("[Firebase 診斷]", { dbReady, modulesReady, err, isCloudEnabled: window.isCloudEnabled });
-    };
+    const handleStatusClick = () => setStatusOpen(true);
+    useEffect(() => {
+        if (!statusOpen) return;
+        const onKey = (e) => { if (e.key === 'Escape') setStatusOpen(false); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [statusOpen]);
 
     // 當季依賽別過濾快照序列（歷史模式為單筆終點快照）；時光機日期＝selectedDate 或該賽別最新一天
     const stTypeLabel = seasonTypeView === 'regular' ? '例行賽' : '季後賽';
@@ -512,14 +491,14 @@ const App = () => {
         const onKey = (e) => {
             const el = e.target || {};
             if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '') || el.isContentEditable) return;
-            if (e.metaKey || e.ctrlKey || e.altKey || paletteOpen || selectedCard) return;
+            if (e.metaKey || e.ctrlKey || e.altKey || paletteOpen || selectedCard || statusOpen) return;
             if (e.key === '/') { e.preventDefault(); setPaletteOpen(true); return; }
             const n = parseInt(e.key, 10);
             if (n >= 1 && n <= keys.length && !ownPageRef.current) setActiveTab(keys[n - 1]);
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [paletteOpen, selectedCard]);
+    }, [paletteOpen, selectedCard, statusOpen]);
 
     // 頭像列用：球員 PlayerID（Synergy → tracking → meta 三層 fallback）與跨隊標示
     const playerIdOf = (name) => {
@@ -558,6 +537,33 @@ const App = () => {
     const playinSummary = pin ? { w: pin.w, l: pin.l, onOpen: () => openGame(pin.lastDate) } : null;
     // 章節列黏頂時左側的季別標籤（「26-27 例行」）：捲到下面也看得到正在看哪一季
     const chapterSeasonTag = `${String((isHistoryMode ? curOpt?.season : window.CURRENT_SEASON) || '').slice(2)} ${viewType === 'playoffs' ? '季後' : '例行'}`;
+
+    // 動態瀏覽器分頁標題：開多分頁查不同球員／場次時一眼分辨
+    useEffect(() => {
+        const SITE = 'Wolves Ledger';
+        let page = '';
+        if (gameDate) {
+            const g = calendarGames.find(x => x.date === gameDate);
+            const md = gameDate.slice(5).replace('-', '/');
+            const mu = g && g.matchup ? String(g.matchup).replace(/^MIN\s*/, '').replace(/^vs\.\s*/, 'vs ').replace(/^@\s*/, '@') : '';
+            page = mu ? `${md} ${mu}` : `單場 ${gameDate}`;
+        } else if (capView) {
+            page = `薪資${capSeason ? ' ' + capSeason : ''}`;
+        } else if (sched) {
+            page = '完整賽程';
+        } else if (lu) {
+            page = `組合數據（${lu.n || 2}人）`;
+        } else if (cmp) {
+            page = '球員比較';
+        } else if (vs) {
+            page = vs.team ? `對戰 ${vs.team}` : '對戰分析';
+        } else {
+            const tabLabel = (TABS.find(t => t.key === activeTab) || {}).label || '總覽';
+            const who = viewMode === 'PLAYER' && selectedPlayer ? selectedPlayer : '灰狼全隊';
+            page = `${who} · ${tabLabel}（${chapterSeasonTag}）`;
+        }
+        document.title = page ? `${page}｜${SITE}` : 'Wolves Ledger｜灰狼數據帳本';
+    }, [gameDate, calendarGames, capView, capSeason, sched, lu, cmp, vs, activeTab, viewMode, selectedPlayer, chapterSeasonTag]);
 
     // ── 全域期間：各章節共用的 ctx 與膠囊顯示（計算在 window.Period）──
     const periodOn = !!(window.Period && window.Period.isActive(period));
@@ -672,7 +678,9 @@ const App = () => {
                 viewType={viewType} onTypeChange={changeType}
                 issueSeason={isHistoryMode ? curOpt?.season : window.CURRENT_SEASON}
                 status={cloudConnecting ? 'connecting' : !isCloud ? 'offline' : seasonStatus?.kind === 'offseason' ? 'offseason' : 'live'}
-                onStatusClick={handleStatusClick} onSearch={() => setPaletteOpen(true)}
+                onStatusClick={handleStatusClick}
+                onHome={() => { if (route.ownPage) leaveGame(); else window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onSearch={() => setPaletteOpen(true)}
                 schedule={calendarGames} scheduleSeason={scheduleSeason} onPickGame={(d) => openGame(d)} inGame={!!gameDate || homePending} gameDate={gameDate}
                 playoffsAvailable={isHistoryMode || !teamHistory.length || teamHistory.some(d => d.seasonType === '季後賽')}
                 inCap={capView} onCap={openCap} inVs={!!vs} onVs={() => openVs()}
@@ -688,6 +696,7 @@ const App = () => {
                 </div>
             )}
 
+            <window.UI.ErrorBoundary resetKey={`${gameDate || ''}|${capView ? 'cap' : ''}|${sched ? 's' : ''}|${cmp ? 'c' : ''}|${lu ? 'l' : ''}|${vs ? vs.team || 'vs' : ''}|${activeTab}|${viewMode}|${selectedPlayer}|${selectedSeasonKey}`} onReset={leaveGame}>
             {homePending ? (
                 <main className="max-w-7xl mx-auto px-4 md:px-6 pt-4">
                     <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入最新一場…</div>
@@ -759,7 +768,7 @@ const App = () => {
             {!noCurrentSnapshots && (
                 <window.IdentityBar viewMode={viewMode} playerName={selectedPlayer} playerId={currentPlayerId} tag={selTag}
                     games={seasonGames} untilDate={untilDateForAvg} base={currentBase} seasonLabel={seasonDisplay} playin={playinSummary}
-                    salary={identitySalary} onSalary={openSalary} periodSlot={periodPill(false)}
+                    salary={identitySalary} onSalary={openSalary} periodSlot={periodPill(false)} loading={historyLoading || showSkeleton}
                     onCompare={viewMode === 'PLAYER' && currentPlayerId ? openCompareHere : null}
                     asOf={isHistoryMode ? null : {
                         value: effectiveDate, max: latestDate || undefined, onChange: setSelectedDate,
@@ -941,6 +950,50 @@ const App = () => {
                     )}
             </main>
             </>)}
+            </window.UI.ErrorBoundary>
+
+            {statusOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onMouseDown={() => setStatusOpen(false)}>
+                    <div role="dialog" aria-modal="true" aria-labelledby="status-modal-title" onMouseDown={e => e.stopPropagation()}
+                        className="w-full max-w-md border border-white/15 bg-[#0C1A2E] p-5 shadow-2xl">
+                        <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-3">
+                            <div>
+                                <p className="font-mono text-[11px] text-slate-500">SYSTEM STATUS</p>
+                                <h3 id="status-modal-title" className="mt-0.5 text-[17px] font-bold text-slate-50">雲端連線狀態</h3>
+                            </div>
+                            <button type="button" onClick={() => setStatusOpen(false)} aria-label="關閉" className="text-slate-400 hover:text-white">
+                                {window.Icons && <window.Icons.X />}
+                            </button>
+                        </div>
+                        <div className="mt-4 space-y-2.5 text-[13px] text-slate-300">
+                            <p className="flex items-center gap-2">
+                                <span className={cloudConnecting ? 'text-slate-400' : isCloud ? 'text-[#12A150]' : 'text-[#EF4444]'}>●</span>
+                                <span className="font-medium text-slate-100">
+                                    {cloudConnecting ? '正在初始化 Firestore 連線…' : isCloud ? '連線正常（Firestore 公開唯讀模式）' : '連線失敗'}
+                                </span>
+                            </p>
+                            {isCloud ? (
+                                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-white/10 pt-3 font-mono text-[12px]">
+                                    <dt className="text-slate-500">目前賽季</dt><dd className="text-slate-200">{seasonDisplay || window.CURRENT_SEASON}</dd>
+                                    {latestDate && <><dt className="text-slate-500">最新快照</dt><dd className="text-slate-200">{latestDate}</dd></>}
+                                    <dt className="text-slate-500">讀取模式</dt><dd className="text-slate-200">Firestore Lite REST（純讀取）</dd>
+                                </dl>
+                            ) : (
+                                <div className="space-y-1.5 border-t border-white/10 pt-3 font-mono text-[12px] text-slate-400">
+                                    <p>db：{String(!!window.db)} · modules：{String(!!window.firebaseModules)}</p>
+                                    {window.firebaseError ? (
+                                        <p className="text-[#EF4444] break-words">{window.firebaseError.code ? `${window.firebaseError.code}：` : ''}{window.firebaseError.message || String(window.firebaseError)}</p>
+                                    ) : (
+                                        <p>可能原因：網路阻擋 www.gstatic.com 或 firestore.googleapis.com。</p>
+                                    )}
+                                    <button type="button" onClick={() => window.location.reload()}
+                                        className="mt-2 rounded-full border border-[#12A150]/60 px-3.5 py-1 text-xs text-[#12A150] hover:bg-[#12A150]/10">重新載入頁面</button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {selectedCard && <window.HistoryModal
                 cardInfo={selectedCard} onClose={() => setSelectedCard(null)}

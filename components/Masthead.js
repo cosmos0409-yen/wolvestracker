@@ -9,7 +9,7 @@
 const Masthead = ({
     yearOptions, viewYear, onYearChange, isHistoryMode, historyLoading,
     viewType, onTypeChange,
-    issueSeason, status, onStatusClick, onSearch,
+    issueSeason, status, onStatusClick, onHome, onSearch,
     schedule, scheduleSeason, onPickGame, inGame, gameDate, inCap, onCap, inVs, onVs, inSched, onFullSchedule, inLineups, onLineups, inCompare, onCompare, playoffsAvailable = true,
 }) => {
     const UI = window.UI;
@@ -26,12 +26,16 @@ const Masthead = ({
         <header className="border-b border-white/10">
             <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 sm:py-4 flex flex-wrap items-center gap-x-5 gap-y-3">
                 <div className="flex min-w-0 items-center gap-3 max-lg:flex-1">
-                    {/* 站徽與 PWA 圖示同一張（icons/icon.svg）；身分列／頭像列的球隊 Logo 仍用 NBA 官方 */}
-                    <img src="icons/icon.svg" alt="" width="40" height="40" className="w-10 h-10 shrink-0 rounded-lg" />
+                    {/* 站徽與 PWA 圖示同一張（icons/icon.svg）；點擊回主畫面或捲回頁首 */}
+                    <button type="button" onClick={onHome} aria-label={ownPage ? '回到主畫面' : '回到頁首'} title={ownPage ? '回到主畫面' : '回到頁首'}
+                        className="shrink-0 rounded-lg focus:outline-none focus-visible:ring-1 focus-visible:ring-[#12A150]">
+                        <img src="icons/icon.svg" alt="" width="40" height="40" className="w-10 h-10 rounded-lg" />
+                    </button>
                     <div className="min-w-0">
-                        <div className="font-display text-[22px] sm:text-[26px] font-bold uppercase leading-none tracking-wide text-slate-50 whitespace-nowrap">
+                        <button type="button" onClick={onHome} title={ownPage ? '回到主畫面' : '回到頁首'}
+                            className="block font-display text-[22px] sm:text-[26px] font-bold uppercase leading-none tracking-wide text-slate-50 hover:text-white whitespace-nowrap text-left">
                             Wolves <span className="text-[#12A150]">Ledger</span>
-                        </div>
+                        </button>
                         <button type="button" onClick={onStatusClick} title="查看連線狀態"
                             className="-mb-1 py-1 font-mono text-[11px] tracking-wide text-slate-400 hover:text-slate-200 truncate max-w-full text-left">
                             {/* 手機省掉英文副名，色點才放得下 */}

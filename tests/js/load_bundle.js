@@ -33,6 +33,7 @@ function fakeStorage(init = {}, quotaChars = Infinity) {
 // React 空殼：任何屬性都回傳「什麼都不做的函式」（useState 回 [初值, noop]）
 const noop = () => {};
 const reactStub = new Proxy({
+    Component: class Component { constructor(p) { this.props = p; } setState() {} },
     createElement: () => null, Fragment: 'Fragment', createContext: () => ({ Provider: noop, Consumer: noop }),
     useState: (v) => [typeof v === 'function' ? v() : v, noop], useRef: (v) => ({ current: v }),
     useMemo: (f) => f(), useCallback: (f) => f, useEffect: noop, useLayoutEffect: noop, useContext: () => ({}),

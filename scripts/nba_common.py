@@ -371,8 +371,8 @@ RANK_SKIP = {"GP", "MIN", "AVG_REB_DIST", "*_OPP_FGA",
 # 2026-11-26 起只有「有可疑場次」才通知；逐場少但找不到偏低場次的放 info.drift 只記 log
 # （11/25～26 前場地板球 −11.8%、干擾兩分 −3.5% 誤報：NBA 重查 11/21 前場地板球確實 0，落差是賽後修正與整季兜不攏，重抓補不回來）
 CONSISTENCY_RULES = {"rel": 0.03, "abs": 3, "suspect_ratio": 0.7, "suspect_min_median": 5, "min_games": 5}
-# 不能加總比對的欄位（平均型、場數、勝負）
-CONSISTENCY_SKIP = {"GP", "W", "L", "MIN", "AVG_REB_DIST", "PTS_PER_TOUCH", "D_GP"}
+# 不能加總比對的欄位（平均型、場數、勝負；TIME_OF_POSS 在 NBA 單日 DateFrom=DateTo 與整季快照口徑固定差 ~31%，如 21.6 vs 16.4 分鐘）
+CONSISTENCY_SKIP = {"GP", "W", "L", "MIN", "AVG_REB_DIST", "PTS_PER_TOUCH", "D_GP", "TIME_OF_POSS"}
 # 通知用的中文名（沒列的直接用欄名）
 CONSISTENCY_LABELS = {
     "DRIVES": "切入次數", "DRIVE_FGA": "切入出手", "DRIVE_PTS": "切入得分", "TOUCHES": "觸球",

@@ -8,7 +8,7 @@
 // onCompare：球員視角的「比較」（開 #cmp，帶入目前球員；另一位自動挑上場時間最接近的隊友）
 // seasonLabel：季別標籤「2026-27 例行賽」（純標示；切換在刊頭「資料」群組，2026-11-19 起手機也顯示）
 // playin：{ w, l, onOpen }｜null——該季灰狼有打附加賽才給（全隊檢視），點了開最近一場附加賽
-const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, base, seasonLabel, playin, salary, onSalary, asOf, periodSlot, onCompare }) => {
+const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, base, seasonLabel, playin, salary, onSalary, asOf, periodSlot, onCompare, loading = false }) => {
     const GA = window.GameAgg;
     const FIELDS = viewMode === 'TEAM'
         ? [{ key: 'PTS', en: 'PTS', label: '得分' }, { key: 'REB', en: 'REB', label: '籃板' },
@@ -84,7 +84,7 @@ const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, ba
                         </div>)}
                     </div>
                 </div>
-                <dl className="grid grid-cols-4 sm:ml-auto sm:flex sm:items-end gap-x-6 gap-y-1">
+                <dl className={`grid grid-cols-4 sm:ml-auto sm:flex sm:items-end gap-x-6 gap-y-1 transition-opacity ${loading ? 'opacity-45 animate-pulse' : ''}`}>
                     {FIELDS.map(f => {
                         const v = agg ? agg[f.key] : null;
                         const color = f.plus && typeof v === 'number' ? (v > 0 ? 'text-[#12A150]' : v < 0 ? 'text-[#EF4444]' : 'text-slate-50') : 'text-slate-50';

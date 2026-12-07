@@ -901,7 +901,8 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 
 ### E. 待辦與可清理
 
-- 技術債（2026-11-19 盤點）：A～F 批都已完成（F 批 2026-11-19：`App.js` 拆出 `appLogic.js`／`appData.js`／`appRoute.js`，畫面組裝仍在 App.js）；**Firestore 安全規則進版控**未做（需要使用者安裝 firebase CLI 並 `firebase login`）
+- 技術債（2026-11-19 盤點）：A～F 批都已完成（F 批 2026-11-19：`App.js` 拆出 `appLogic.js`／`appData.js`／`appRoute.js`，畫面組裝仍在 App.js）；`firestore.rules` 已於 2026-12-07 進版控（改公開唯讀並移除前端匿名登入）
+- 未來構想｜【灰狼首頁（Hub）】（2026-12-07 評估，暫緩未排程）：整合戰情看板（沿用現有 `preview`／`games_index`／`team_stats`）＋ 灰狼新聞（公開 RSS／Atom 彙整）＋ YouTube 頻道 Atom RSS（免 API Key，前端 Facade 延遲嵌入）＋ 選配 Bluesky 隨隊記者流或 Google Sheet 精選社群／自家 FB 粉專（外部 IG／FB 粉專反爬與 API 門檻過高，不硬爬，改外連或 Sheet 策展）。**執行方式依使用者偏好走本機排程每日更新一次**（不走 GitHub Actions），獨立腳本寫入單一 Firestore 文件 `wolves_feed/main`（前端 1 次 `getDoc`＋快取），並與站內球員頁／`GamePage` 雙向串連（新聞標題比對名冊掛數據傳送門、單場頁自動配賽後影片）
 - 對戰分析後續（原 B2，都要先跟使用者確認，緣由見 history.md「對戰分析後續構想」）：對手 Tracking／Hustle 逐場資料從 2026-10 起才有，累積幾季後可加「對手端進階數據」；2022-23～2024-25 補 box score（`--box-only`，約 290 場 × 4 requests）就能讓每節分差、對手 box 涵蓋整個近三季；「急停出手數」等出手次數類指標是否改 `neutral: true`
 - 薪資：Sheet 的 2025-26、2026-27 奢侈稅率（1.0／1.25／3.5／4.75，累犯 3.0～6.75）與 2024-25（1.5／1.75／2.5／3.25）不同，待使用者核對；其他待確認數字見 history.md「2026-10-20 薪資頁（Cap Sheet）」的後續清單
 - 2026-11-19 已清：早期 `debug_*.py`／`test_*.py`、`run_backfill_next.bat`、`scripts/backfill_queue.txt`、舊回補驗證檔與 log 都搬到 `_local/`（未刪除）

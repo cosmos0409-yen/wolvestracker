@@ -734,5 +734,34 @@ window.UI = (function () {
         );
     };
 
-    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
+    // 錯誤邊界：單一畫面或章節資料異常時不致整站黑屏，可重試或回主畫面；resetKey 切換畫面時自動復原
+    const BaseComponent = (React.Component && React.Component.prototype) ? React.Component : class { constructor(p) { this.props = p; } };
+    class ErrorBoundary extends BaseComponent {
+        constructor(props) { super(props); this.state = { err: null }; }
+        static getDerivedStateFromError(err) { return { err }; }
+        componentDidCatch(err, info) { console.error('[ErrorBoundary]', err, info && info.componentStack); }
+        componentDidUpdate(prevProps) {
+            if (this.state.err && prevProps.resetKey !== this.props.resetKey) this.setState({ err: null });
+        }
+        render() {
+            const { err } = this.state;
+            if (!err) return this.props.children;
+            return (
+                <div role="alert" className="my-6 border border-[#EF4444]/40 bg-[#EF4444]/[0.06] p-5 text-sm">
+                    <p className="font-bold text-[#EF4444]">這個區塊發生預期外的顯示錯誤</p>
+                    <p className="mt-1.5 font-mono text-[12px] text-slate-300 break-words">{String(err && err.message ? err.message : err)}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => this.setState({ err: null })}
+                            className="rounded-full border border-white/20 px-3.5 py-1 text-xs text-slate-200 hover:border-white/40 hover:text-white">重試</button>
+                        {this.props.onReset && (
+                            <button type="button" onClick={() => { this.setState({ err: null }); this.props.onReset(); }}
+                                className="rounded-full border border-[#12A150]/60 px-3.5 py-1 text-xs text-[#12A150] hover:bg-[#12A150]/10">回主畫面</button>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+    }
+
+    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
 })();

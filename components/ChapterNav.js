@@ -20,9 +20,15 @@ const ChapterNav = ({ tabs, activeTab, onTab, viewSide, onSide, periodPill, peri
             ? <>{t.label}<span aria-label="（跟著期間）" className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-[#12A150] align-middle"></span></>
             : <span className="opacity-50" title="整季數據，期間篩選不適用">{t.label}</span>,
     })) : tabs;
+    const handleTab = (k) => {
+        // 已捲過章節列才捲回章節列頂端（避免從捲到底的章節切換後落在頁面中段）；還沒捲到就不動
+        const el = sentinel.current;
+        if (el && el.getBoundingClientRect().top < 0) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY);
+        onTab(k);
+    };
     return (<>
         <div ref={sentinel} aria-hidden="true" className="h-px -mb-px" />
-        <UI.TabBar ariaLabel="章節" tabs={shown} value={activeTab} onChange={onTab} numbered below={below}
+        <UI.TabBar ariaLabel="章節" tabs={shown} value={activeTab} onChange={handleTab} numbered below={below}
             left={stuck && seasonTag ? (
                 <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="正在看的賽季與賽別；點一下回頁首換賽季"
                     className="min-h-[24px] shrink-0 whitespace-nowrap rounded-[4px] border border-white/15 bg-[#C4CED2]/[0.08] px-2 font-mono text-[11px] text-slate-200 hover:border-white/30">
