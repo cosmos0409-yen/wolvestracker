@@ -31,7 +31,7 @@
 
     // selectedSeasonKey：'current'＝當季 getDocs 範圍查詢；其他＝歷史期末快照 getDoc（＋Cache hist）。
     // 換賽季時把 selectedDate 設成 pendingDateRef（網址帶的日期，首次載入用）或清空（回到最新日）
-    window.useSeasonSnapshots = function ({ isCloud, selectedSeasonKey, setSelectedDate, pendingDateRef }) {
+    window.useSeasonSnapshots = function ({ isCloud, selectedSeasonKey, setSelectedDate, pendingDateRef, enabled = true }) {
         const SEASON_OPTIONS = window.SEASON_OPTIONS || [];
         const L = window.AppLogic;
         const [teamHistory, setTeamHistory] = useState([]);
@@ -67,7 +67,7 @@
         };
 
         useEffect(() => {
-            if (!window.db || !window.firebaseModules || !isCloud) return;
+            if (!enabled || !window.db || !window.firebaseModules || !isCloud) return;
             const { collection, getDocs } = window.firebaseModules;
             // snapFull 從「最新幾份」升級成「整季」時也會重跑本 effect：此時不可清日期、不可回到載入中，
             // 舊資料留在畫面上直到整季資料到達
@@ -141,7 +141,7 @@
                 }
             })();
             return () => { cancelled = true; };
-        }, [selectedSeasonKey, isCloud, snapFull]);
+        }, [selectedSeasonKey, isCloud, snapFull, enabled]);
 
         // 依 docId 載入並 normalize，結果存入 compareCache（記憶體層，單次瀏覽內不失效）
         const loadHistoryByDocId = async (docId) => {
@@ -198,18 +198,18 @@
     };
 
     // scheduleSeason：單場頁跟著那場比賽的賽季、其餘跟著刊頭所選賽季（App 算好傳入）
-    window.useScheduleData = function ({ isCloud, scheduleSeason, seasonTypeView }) {
-        // 比賽索引（總覽單場面板的日期選單）：依賽別分開存，必須跟著賽別切換，否則看季後賽時會列出例行賽場次
+    window.useScheduleData = function ({ isCloud, scheduleSeason, seasonTypeView, needGamesIndex = true }) {
+        // 比賽索引（總覽單場面板的日期選單）：只在主畫面總覽需要，獨立整頁與其他章節不白讀
         const [gamesIndex, setGamesIndex] = useState([]);
         useEffect(() => {
-            if (!window.db || !window.firebaseModules || !isCloud || !window.loadGamesIndex) return;
+            if (!needGamesIndex || !window.db || !window.firebaseModules || !isCloud || !window.loadGamesIndex) return;
             let cancelled = false;
             setGamesIndex([]);
             window.loadGamesIndex(window.CURRENT_SEASON, seasonTypeView)
                 .then(games => { if (!cancelled) setGamesIndex(games); })
                 .catch(e => console.error('games index fetch fail', e));
             return () => { cancelled = true; };
-        }, [isCloud, seasonTypeView]);
+        }, [isCloud, seasonTypeView, needGamesIndex]);
 
         // 刊頭賽程月曆：整季（例行＋季後＋附加賽）
         const [schedule, setSchedule] = useState({ season: null, games: [] });
@@ -239,10 +239,10 @@
 
     // season／type：目前檢視的賽季與賽別（當季＝CURRENT_SEASON＋刊頭賽別；歷史＝期末快照那季）。
     // 球員視角沒有 pid（名單還沒到）時給空陣列。needs＝Period.needs()：條件戰績要的全隊／其他球員逐場
-    window.useSeasonGames = function ({ isCloud, season, type, viewMode, pid, needs }) {
+    window.useSeasonGames = function ({ isCloud, season, type, viewMode, pid, needs, enabled = true }) {
         const [seasonGames, setSeasonGames] = useState(null); // null＝載入中
         useEffect(() => {
-            if (!isCloud || !window.loadSeasonGames) return;
+            if (!enabled || !isCloud || !window.loadSeasonGames) return;
             let cancelled = false;
             setSeasonGames(null);
             if (!season) { setSeasonGames([]); return; }
@@ -251,7 +251,7 @@
                 .then(({ games }) => { if (!cancelled) setSeasonGames(games); })
                 .catch(e => { console.error('season bundle load fail', season, type, e); if (!cancelled) setSeasonGames([]); });
             return () => { cancelled = true; };
-        }, [season, type, viewMode, pid, isCloud]);
+        }, [season, type, viewMode, pid, isCloud, enabled]);
 
         // 期間＝條件時才讀需要的逐場（loadSeasonGames 有記憶體快取，切換不重讀）；換賽季先清掉別季的
         const [condTeam, setCondTeam] = useState(null);

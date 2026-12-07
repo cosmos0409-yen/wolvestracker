@@ -116,19 +116,19 @@ def build_js(node):
         src = COMPONENTS_DIR / name
         if not src.exists():
             fail(f"找不到元件：{src}")
-        parts.append(f"\n// ---------- {name} ----------\n")
+        # 每檔外層包一層 IIFE：各檔對外一律走 window.*，包起來後 esbuild 可安全開啟 --minify-identifiers 壓縮所有區域變數
+        parts.append(f"\n// ---------- {name} ----------\n;(function () {{\n")
         parts.append(src.read_text(encoding="utf-8"))
-        parts.append("\n")
+        parts.append("\n})();\n")
     BUILD_DIR.mkdir(exist_ok=True)
     CONCAT_SRC.write_text("".join(parts), encoding="utf-8")
-    # 非 module、不 bundle：輸出仍是一般 <script>，頂層宣告與 window.* 指派行為與原本 Babel 相同。
-    # 不壓縮識別字（--minify-identifiers），避免改到跨檔共用的頂層名稱。
+    # 非 module、不 bundle：輸出仍是一般 <script>，window.* 指派行為不變；外層 IIFE 隔離頂層宣告後可安心壓縮識別字。
     # target=es2018：把 ?. / ?? 等語法降級，讓較舊的手機瀏覽器也能開。
     run([node, str(ESBUILD), str(CONCAT_SRC),
          "--loader:.jsx=jsx", "--jsx=transform",
          "--jsx-factory=React.createElement", "--jsx-fragment=React.Fragment",
          "--target=es2018", "--charset=utf8",
-         "--minify-whitespace", "--minify-syntax", "--legal-comments=none",
+         "--minify", "--legal-comments=none",
          # external：map 照樣產在 dist/（本機除錯用、.gitignore 排除），bundle 不帶 sourceMappingURL，線上不會去要不存在的 map
          "--sourcemap=external", f"--outfile={OUT_JS}"])
     print(f"[OK] {OUT_JS.relative_to(ROOT)}（{OUT_JS.stat().st_size / 1024:.1f} KB，{len(ORDER)} 個元件）")

@@ -5,23 +5,27 @@
 // 期間（2026-11 起是全域控制，見 periodFilter.js）：periodDates＝期間內的比賽日期 Set（null＝全季）、periodLabel、
 //   periodWaiting＝條件資料還沒到齊或沒填完。逐球帶比賽日期，所以勝敗、對手、條件都能篩；受助攻是整季快照，篩選時停用
 
-// 讀 wolves_shotcharts/{id}_{season}_{type} 並解析成 {shots, assisted}；不存在回 null。快取在 window.__shootTabCache
-const loadShotDoc = async (docId) => {
+// 讀 wolves_shotcharts/{id}_{season}_{type} 並解析成 {shots, assisted}；不存在回 null。快取在 window.__shootTabCache（含 in-flight 去重）
+const loadShotDoc = (docId) => {
     const cache = (window.__shootTabCache = window.__shootTabCache || {});
-    if (cache[docId] !== undefined) return cache[docId];
+    if (cache[docId] !== undefined) return Promise.resolve(cache[docId]);
+    const inflight = (window.__shootTabInflight = window.__shootTabInflight || {});
+    if (inflight[docId]) return inflight[docId];
     const { doc: docFn, getDoc } = window.firebaseModules;
-    const snap = await getDoc(docFn(window.db, 'wolves_shotcharts', docId));   // 失敗往上拋，呼叫端決定怎麼顯示
-    let v = null;
-    if (snap.exists()) {
-        const d = snap.data();
-        const at = d.actionTypes || [], gd = d.gameDates || [];
-        v = {
-            shots: (d.shots || []).map(s => ({ x: s.x, y: s.y, made: s.made, dist: s.dist, zone: s.zone, action: at[s.a], gdate: gd[s.g] })),
-            assisted: d.assisted || {},
-        };
-    }
-    cache[docId] = v;
-    return v;
+    const p = getDoc(docFn(window.db, 'wolves_shotcharts', docId)).then(snap => {   // 失敗往上拋，呼叫端決定怎麼顯示
+        let v = null;
+        if (snap.exists()) {
+            const d = snap.data();
+            const at = d.actionTypes || [], gd = d.gameDates || [];
+            v = {
+                shots: (d.shots || []).map(s => ({ x: s.x, y: s.y, made: s.made, dist: s.dist, zone: s.zone, action: at[s.a], gdate: gd[s.g] })),
+                assisted: d.assisted || {},
+            };
+        }
+        cache[docId] = v;
+        return v;
+    }).finally(() => { if (inflight[docId] === p) delete inflight[docId]; });
+    return (inflight[docId] = p);
 };
 window.loadShotDoc = loadShotDoc;   // 對戰頁共用（同一份快取）
 // '2025-26' → '2024-25'

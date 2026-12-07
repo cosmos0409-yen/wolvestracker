@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /wolves_team_stats/{date}      { allow read: if true; allow write: if false; }
+    match /wolves_player_stats/{date}    { allow read: if true; allow write: if false; }
+    match /wolves_team_history/{docId}   { allow read: if true; allow write: if false; }
+    match /wolves_player_history/{docId} { allow read: if true; allow write: if false; }
+    match /wolves_shotcharts/{docId}     { allow read: if true; allow write: if false; }
+    match /wolves_player_games/{date}    { allow read: if true; allow write: if false; }
+    match /wolves_team_games/{date}      { allow read: if true; allow write: if false; }
+    match /wolves_games_index/{docId}    { allow read: if true; allow write: if false; }
+    match /wolves_games_bundle/{docId}   { allow read: if true; allow write: if false; }
+    match /wolves_pgames_bundle/{docId}  { allow read: if true; allow write: if false; }
+    match /wolves_salary/{docId}         { allow read: if true; allow write: if false; }
+  }
+}

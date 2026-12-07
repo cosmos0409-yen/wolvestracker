@@ -9,6 +9,7 @@ window.CACHE_NS = {
     idx: { ver: 1, note: '已結束賽季的比賽索引 wolves_games_index/{season}_{type}（loadGamesIndex）' },
     pv: { ver: 1, note: '當季賽前預覽 wolves_games_index/{season}_preview（loadPreview）' },
     lu: { ver: 1, note: '已結束賽季的組合文件（loadLineups）' },
+    gb: { ver: 1, note: '已結束賽季的逐場 bundle（loadSeasonGames）' },
     hist: { ver: 1, note: '歷史賽季終點快照（readHistoryCache；重跑 backfill_history.py 要 +1）' },
 };
 (function () {

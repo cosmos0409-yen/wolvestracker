@@ -11,6 +11,18 @@ window.__gamesBundle = window.__gamesBundle || {};
 //      判定：缺 TOUCHES 且該前綴欄位全是 0；有上場的實體只要 Tracking 有資料就一定有 TOUCHES
 //   2. 比率欄的分母是 0（0 出手的命中率）→ null，不顯示成 0%
 const ZERO_FILL_PREFIXES = ['CATCH_SHOOT_', 'PULL_UP_'];
+let _densCache = null;
+const getDensMap = () => {
+    if (_densCache) return _densCache;
+    const GA = window.GameAgg;
+    if (!GA) return {};
+    _densCache = {
+        ...Object.fromEntries(Object.entries(GA.RATIO_DEFS || {}).map(([k, v]) => [k, v[1]])),
+        ...Object.fromEntries(Object.entries(GA.EFG_DEFS || {}).map(([k, v]) => [k, v[2]])),
+        ...Object.fromEntries(Object.entries(GA.NORMAL_DEFS || {}).map(([k, v]) => [k, v[1]])),
+    };
+    return _densCache;
+};
 window.cleanGameStats = function (s) {
     if (!s || typeof s !== 'object') return s;
     let out = s;
@@ -21,11 +33,8 @@ window.cleanGameStats = function (s) {
             if (keys.length && keys.every(k => s[k] === 0)) keys.forEach(blank);
         });
     }
-    const GA = window.GameAgg || {};
-    const dens = { ...Object.fromEntries(Object.entries(GA.RATIO_DEFS || {}).map(([k, v]) => [k, v[1]])),
-        ...Object.fromEntries(Object.entries(GA.EFG_DEFS || {}).map(([k, v]) => [k, v[2]])),
-        ...Object.fromEntries(Object.entries(GA.NORMAL_DEFS || {}).map(([k, v]) => [k, v[1]])) };
-    Object.entries(dens).forEach(([k, den]) => { if (typeof out[k] === 'number' && out[den] === 0) blank(k); });
+    const dens = getDensMap();
+    for (const k in dens) { if (typeof out[k] === 'number' && out[dens[k]] === 0) blank(k); }
     return out;
 };
 // 整份單場文件：球隊 stats／opp、球員 players／oppPlayers（名字 → 數值）
@@ -39,25 +48,40 @@ window.cleanGameDoc = function (d) {
 };
 
 // viewMode='TEAM' 免 playerId；'PLAYER' 需傳 playerId
-window.loadSeasonGames = async function (season, type, viewMode, playerId) {
-    if (!window.db || !window.firebaseModules) return { games: [] };
+// 已結束賽季的逐場 bundle 不會再變：走 localStorage 快取（Cache gb，30 天）；並發請求共用同一 Promise（in-flight 去重）
+window.loadSeasonGames = function (season, type, viewMode, playerId) {
+    if (!window.db || !window.firebaseModules) return Promise.resolve({ games: [] });
     const { doc, getDoc } = window.firebaseModules;
     const isTeam = viewMode === 'TEAM';
     const coll = isTeam ? 'wolves_games_bundle' : 'wolves_pgames_bundle';
     const bundleId = isTeam ? `${season}_${type}` : `${season}_${type}_${playerId}`;
-    if (!isTeam && !playerId) return { games: [] };
+    if (!isTeam && !playerId) return Promise.resolve({ games: [] });
     const cacheKey = `${coll}/${bundleId}`;
-    if (window.__gamesBundle[cacheKey]) return { games: window.__gamesBundle[cacheKey] };
-    try {
-        const snap = await getDoc(doc(window.db, coll, bundleId));
-        const games = (snap.exists() ? (snap.data().games || []) : [])
-            .map(g => ({ ...g, stats: window.cleanGameStats(g.stats), ...(g.opp && typeof g.opp === 'object' ? { opp: window.cleanGameStats(g.opp) } : {}) }));
+    if (window.__gamesBundle[cacheKey]) return Promise.resolve({ games: window.__gamesBundle[cacheKey] });
+    const inflight = (window.__gamesBundleInflight = window.__gamesBundleInflight || {});
+    if (inflight[cacheKey]) return inflight[cacheKey];
+    const cleanList = (arr) => (arr || []).map(g => ({ ...g, stats: window.cleanGameStats(g.stats), ...(g.opp && typeof g.opp === 'object' ? { opp: window.cleanGameStats(g.opp) } : {}) }));
+    const cacheable = season !== window.CURRENT_SEASON;
+    const lsKey = `${isTeam ? 't' : 'p'}_${bundleId}`;
+    if (cacheable && window.Cache) {
+        const cached = window.Cache.get('gb', lsKey);
+        if (cached && cached.length) {
+            const games = cleanList(cached);
+            window.__gamesBundle[cacheKey] = games;
+            return Promise.resolve({ games });
+        }
+    }
+    const p = getDoc(doc(window.db, coll, bundleId)).then(snap => {
+        const raw = snap.exists() ? (snap.data().games || []) : [];
+        const games = cleanList(raw);
         window.__gamesBundle[cacheKey] = games;
+        if (cacheable && raw.length && window.Cache) window.Cache.set('gb', lsKey, raw, 30 * window.Cache.DAY);
         return { games };
-    } catch (e) {
+    }).catch(e => {
         console.error('bundle load fail', cacheKey, e);
         return { games: [] };
-    }
+    }).finally(() => { if (inflight[cacheKey] === p) delete inflight[cacheKey]; });
+    return (inflight[cacheKey] = p);
 };
 
 // 單場兩份文件 → { team: wolves_team_games/{date}, player: wolves_player_games/{date} }；兩份都沒有回 null，讀取失敗往上拋。
@@ -69,26 +93,30 @@ window.loadSeasonGames = async function (season, type, viewMode, playerId) {
 //   v5：2026-11-04 改存 { savedAt, v } 加有效期限；舊鍵載入時刪掉；v6：2026-11-12 灰狼球員加最近防守者兩分／護框欄位後換版；v7：同日重抓 10/21～10/26 四場（開季 Tracking 切入次數當時少抓）後換版
 //   2026-11-19 起改走 window.Cache（gc），以前的版本歷程（v2～v7）見 git；換版改 cache.js 的 CACHE_NS.gc.ver
 const GAME_DOC_TTL_DAYS = { current: 1, past: 7 };
-window.loadGameDocs = async function (date, persist = true) {
+window.loadGameDocs = function (date, persist = true) {
     const mem = (window.__gameDocCache = window.__gameDocCache || {});
-    if (mem[date]) return mem[date];
+    if (mem[date]) return Promise.resolve(mem[date]);
     const clean = (c) => ({ team: window.cleanGameDoc(c.team), player: window.cleanGameDoc(c.player) });
+    const c = window.Cache.get('gc', date);
+    if (c) { mem[date] = clean(c); return Promise.resolve(mem[date]); }
+    const inflight = (window.__gameDocInflight = window.__gameDocInflight || {});
+    if (inflight[date]) return inflight[date];
     // seasonForDate 吃 Date 物件（與 GamePage 同寫法）
     const ttlDays = window.seasonForDate(new Date(date + 'T12:00:00Z')) === window.CURRENT_SEASON ? GAME_DOC_TTL_DAYS.current : GAME_DOC_TTL_DAYS.past;
-    const c = window.Cache.get('gc', date);
-    if (c) { mem[date] = clean(c); return mem[date]; }
     const { doc, getDoc } = window.firebaseModules;
-    const [t, p] = await Promise.all([
+    const p = Promise.all([
         getDoc(doc(window.db, 'wolves_team_games', date)),
         getDoc(doc(window.db, 'wolves_player_games', date)),
-    ]);
-    const v = (t.exists() || p.exists()) ? { team: t.exists() ? t.data() : null, player: p.exists() ? p.data() : null } : null;
-    if (v) {
-        mem[date] = clean(v);
-        const final = (v.team || v.player || {}).final !== false;
-        if (final && persist) window.Cache.set('gc', date, v, ttlDays * window.Cache.DAY);
-    }
-    return v ? mem[date] : v;
+    ]).then(([t, pSnap]) => {
+        const v = (t.exists() || pSnap.exists()) ? { team: t.exists() ? t.data() : null, player: pSnap.exists() ? pSnap.data() : null } : null;
+        if (v) {
+            mem[date] = clean(v);
+            const final = (v.team || v.player || {}).final !== false;
+            if (final && persist) window.Cache.set('gc', date, v, ttlDays * window.Cache.DAY);
+        }
+        return v ? mem[date] : v;
+    }).finally(() => { if (inflight[date] === p) delete inflight[date]; });
+    return (inflight[date] = p);
 };
 
 // 比賽索引 wolves_games_index/{season}_{type}（一份 doc：[{date,matchup,wl,gameId}]，由舊到新）。

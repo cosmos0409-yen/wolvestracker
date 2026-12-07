@@ -53,3 +53,29 @@ test('localStorage 不能用時不丟例外（私密模式）', () => {
     assert.equal(w.Cache.set('gc', 'x', 1, 1000), false);
     assert.equal(w.Cache.purge(), 0);
 });
+
+test('loadSeasonGames：並發去重＋歷史賽季寫入 Cache gb，重載後不重打 Firestore', async () => {
+    const w = load();
+    let calls = 0;
+    w.db = {};
+    w.firebaseModules = {
+        doc: (_db, coll, id) => `${coll}/${id}`,
+        getDoc: async () => {
+            calls++;
+            await new Promise(r => setTimeout(r, 10));
+            return { exists: () => true, data: () => ({ games: [{ date: '2024-11-01', wl: 'W', stats: { PTS: 110 } }] }) };
+        },
+    };
+    const [a, b] = await Promise.all([
+        w.loadSeasonGames('2024-25', 'regular', 'TEAM'),
+        w.loadSeasonGames('2024-25', 'regular', 'TEAM'),
+    ]);
+    assert.equal(calls, 1, '並發請求應共用同一個 in-flight Promise');
+    assert.equal(a.games.length, 1);
+    assert.equal(b.games[0].stats.PTS, 110);
+    // 清掉記憶體快取模擬重新整理頁面 → 應直接命中 localStorage Cache gb，不再呼叫 getDoc
+    w.__gamesBundle = {};
+    const c = await w.loadSeasonGames('2024-25', 'regular', 'TEAM');
+    assert.equal(calls, 1, '歷史 bundle 應命中 localStorage 快取');
+    assert.equal(c.games[0].stats.PTS, 110);
+});

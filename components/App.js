@@ -84,8 +84,9 @@ const App = () => {
     const splitsBundle = !isHistoryMode ? [window.CURRENT_SEASON, seasonTypeView]
         : (curOpt && curOpt.season ? [curOpt.season, curOpt.type] : [null, null]);
 
-    // 主畫面快照（當季每日／歷史期末）與跨季比較、雷達疊加的載入
-    const snaps = window.useSeasonSnapshots({ isCloud, selectedSeasonKey, setSelectedDate, pendingDateRef });
+    // 主畫面快照（當季每日／歷史期末）與跨季比較、雷達疊加的載入；獨立整頁（首頁單場／薪資／對戰等）不白讀主畫面資料
+    const mainActive = !route.ownPage;
+    const snaps = window.useSeasonSnapshots({ isCloud, selectedSeasonKey, setSelectedDate, pendingDateRef, enabled: mainActive });
     const { teamHistory, playerHistory, historyLoading, curSnapReceived, snapError, snapFull, snapFullReady, compareCache,
         loadHistoryByDocId, loadHistoryDoc, loadComparisonSeason } = snaps;
 
@@ -93,12 +94,15 @@ const App = () => {
     const scheduleSeason = gameDate
         ? window.seasonForDate(new Date(gameDate + 'T17:00:00Z'))
         : (isHistoryMode ? (curOpt || {}).season : window.CURRENT_SEASON);
-    const { gamesIndex, scheduleGames, previewDoc, futureGames, calendarGames } = window.useScheduleData({ isCloud, scheduleSeason, seasonTypeView });
+    const { gamesIndex, scheduleGames, previewDoc, futureGames, calendarGames } = window.useScheduleData({
+        isCloud, scheduleSeason, seasonTypeView, needGamesIndex: mainActive && !isHistoryMode && activeTab === 'overview',
+    });
 
     // 雷達疊加的歷史賽季：fire-and-forget，但 loadHistoryDoc 會拋錯 → 必須接住避免 unhandled rejection
     useEffect(() => {
+        if (!mainActive || !isCloud) return;
         compareKeys.forEach(k => { loadHistoryDoc(k).catch(e => console.error('compare overlay load fail', k, e)); });
-    }, [compareKeys]);
+    }, [compareKeys, mainActive, isCloud]);
 
     const getCompareEntry = (k) => {
         const opt = SEASON_OPTIONS.find(o => o.key === k);
@@ -137,11 +141,10 @@ const App = () => {
             lines.push("  code: " + (err.code || "(無)"));
             lines.push("  message: " + (err.message || String(err)));
         } else {
-            lines.push("尚未收到 Firebase 任何回應 / 錯誤事件。");
+            lines.push("尚未收到 Firebase 初始化完成事件。");
             lines.push("可能原因：");
-            lines.push("  1. 網路阻擋 firebase.googleapis.com");
-            lines.push("  2. Firebase 專案未啟用『匿名登入』");
-            lines.push("  3. signInAnonymously 仍在 pending");
+            lines.push("  1. 網路阻擋 www.gstatic.com 或 firestore.googleapis.com");
+            lines.push("  2. Firebase SDK 模組載入中或失敗");
         }
         alert(lines.join("\n"));
         console.log("[Firebase 診斷]", { dbReady, modulesReady, err, isCloudEnabled: window.isCloudEnabled });
@@ -183,7 +186,7 @@ const App = () => {
     const periodNeeds = (!isTeamView && activeTab === 'overview' && window.Period && window.Period.isActive(period))
         ? { ...periodNeeds0, team: true } : periodNeeds0;
     const { seasonGames, condTeam, condPlayers } = window.useSeasonGames({
-        isCloud, season: splitsBundle[0], type: splitsBundle[1], viewMode, pid: currentPlayerId, needs: periodNeeds });
+        isCloud, season: splitsBundle[0], type: splitsBundle[1], viewMode, pid: currentPlayerId, needs: periodNeeds, enabled: mainActive });
 
     // 休賽期／資料陳舊提示（刊頭下的細條）
     const seasonStatus = useMemo(() => L.seasonStatus({
@@ -443,11 +446,11 @@ const App = () => {
 
     // 球員檢視才需要薪資資料（身分列薪資膠囊）；讀不到就不顯示膠囊，不影響其他畫面
     useEffect(() => {
-        if (viewMode !== 'PLAYER' || !isCloud || capDoc !== undefined || !window.loadCapDoc) return;
+        if (!mainActive || viewMode !== 'PLAYER' || !isCloud || capDoc !== undefined || !window.loadCapDoc) return;
         let cancelled = false;
         window.loadCapDoc().then(v => { if (!cancelled) setCapDoc(v); }).catch(e => console.warn('salary for identity bar failed', e));
         return () => { cancelled = true; };
-    }, [viewMode, isCloud, capDoc]);
+    }, [mainActive, viewMode, isCloud, capDoc]);
 
     // 網址狀態同步：狀態一變就 replaceState（不新增瀏覽紀錄，返回鍵不會一格格倒退）
     useEffect(() => {
