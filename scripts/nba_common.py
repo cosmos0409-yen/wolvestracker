@@ -14,6 +14,7 @@ fetch_data.py（每日）與 backfill_history.py（歷史回補）共用的
 from curl_cffi import requests
 import json
 import os
+import random
 import time
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -621,16 +622,17 @@ def _try_other_fingerprints(url, label):
 
 
 class NBABlockedError(Exception):
-    """開頭連續 BLOCK_ABORT_AFTER 項都失敗、且這次執行還沒有任何一項成功 → 疑似被 NBA 擋"""
+    """連續失敗達熔斷門檻（開頭 BLOCK_ABORT_AFTER 或中途 MID_RUN_ABORT_AFTER）→ 疑似被 NBA 擋"""
 
 
-BLOCK_ABORT_AFTER = 3  # 被擋時每項要等 3×30 秒逾時，整次完整抓取會拖 2 小時、送出幾百個 request
+BLOCK_ABORT_AFTER = 3     # 開頭連續失敗（0 成功）直接收手
+MID_RUN_ABORT_AFTER = 8   # 中途（已有成功）連續失敗也熔斷，避免 Akamai 中途限流後拖 2+ 小時
 _block_guard = {"on": False, "ok": 0, "fails": 0}
 
 
 def enable_block_guard():
-    """開啟後 fetch_with_retry 在「開頭連續失敗」時丟 NBABlockedError 讓呼叫端提早結束；
-    中途零星失敗（已有成功項目）不影響。目前只有 fetch_data.py 開啟"""
+    """開啟後 fetch_with_retry 在開頭或中途連續失敗達門檻時丟 NBABlockedError 提早結束；
+    零星失敗只要有成功就會歸零計數，不影響。目前只有 fetch_data.py 開啟"""
     _block_guard.update(on=True, ok=0, fails=0)
 
 
@@ -643,12 +645,15 @@ def _block_guard_update(ok):
     g["fails"] += 1
     if g["on"] and g["ok"] == 0 and g["fails"] >= BLOCK_ABORT_AFTER:
         raise NBABlockedError(f"開頭連續 {g['fails']} 項都失敗")
+    if g["on"] and g["ok"] > 0 and g["fails"] >= MID_RUN_ABORT_AFTER:
+        raise NBABlockedError(f"中途連續 {g['fails']} 項都失敗（先前已成功 {g['ok']} 項）")
 
 
 def fetch_with_retry(url, label, max_retries=3):
     """
     帶重試的抓取，回傳解析後的 JSON dict；重試耗盡回傳 None 並印出 [FAILED] 標記。
-    每次呼叫（無論成敗）尾端休息 2 秒防擋。開了 enable_block_guard() 時，開頭連續失敗會丟 NBABlockedError
+    每次呼叫（無論成敗）尾端隨機休息 1.6~2.6 秒防擋。開了 enable_block_guard() 時，
+    開頭或中途連續失敗會丟 NBABlockedError
     """
     data = None
     for attempt in range(max_retries):
@@ -660,15 +665,19 @@ def fetch_with_retry(url, label, max_retries=3):
             break
         except Exception as e:
             print(f"Error fetching {label}: {e}")
+            status = getattr(getattr(e, "response", None), "status_code", None)
             if hasattr(e, 'response') and e.response is not None:
                 print(f"Response Body: {e.response.text[:300]}")
-            time.sleep(3 * (attempt + 1))  # 遞增等待，提高連續 500 時的成功率
-    if data is None and _block_guard["ok"] == 0 and not _fp["tried_all"]:
+            # 403/429 多半是 Akamai 限流，拉長退避避免越打越緊
+            base_wait = 5 if status in (403, 429) else 3
+            time.sleep(base_wait * (attempt + 1))  # 遞增等待，提高連續 500 時的成功率
+    # 開頭失敗或中途連續失敗達 2 次且本輪還沒試過其他指紋 → 換指紋一輪
+    if data is None and not _fp["tried_all"] and (_block_guard["ok"] == 0 or _block_guard["fails"] >= 2):
         data = _try_other_fingerprints(url, label)
     if data is None:
         print(f"[FAILED] {label}: {max_retries} 次重試皆失敗，本項資料將缺漏")
     _block_guard_update(data is not None)
-    time.sleep(2)
+    time.sleep(random.uniform(1.6, 2.6))
     return data
 
 

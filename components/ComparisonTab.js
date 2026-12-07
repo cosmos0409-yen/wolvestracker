@@ -2,7 +2,7 @@
 // seasons：可選賽季清單 [{key,label,short,order}]；loadSeason(key)→{team,player}（normalized）
 // 逐季折線：單一指標可疊加其他球員／全隊（他隊季別空心點＋@隊名）；多選指標改小圖並排或指數化疊圖
 // viewSide／setViewSide：與主畫面章節列的攻守切換共用同一個狀態；本頁只有 Playtype 類別會用到（表格上方的「進攻端｜防守端」）
-const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason, seasonType, viewSide = 'offensive', setViewSide }) => {
+const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason, seasonType, currentSeasonKey = '', viewSide = 'offensive', setViewSide }) => {
     const { useState, useEffect } = React;
     const trackingDefs = window.trackingDefs || [];
     const shootingDefs = window.shootingDefs || [];
@@ -20,12 +20,19 @@ const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason
     const MAX_OPEN = 8, MAX_EXTRAS = 3, TEAM = '__TEAM__';
     const tableRef = React.useRef(null);
 
-    // 預設選最近兩季（同目前賽別，如當季例行賽 vs 上季例行賽；不足兩季才混賽別）
+    // 預設選兩季：包含目前檢視的賽季（currentSeasonKey），搭配最近另一季同賽別；不足兩季才混賽別
     useEffect(() => {
         if (selected.length || !seasons.length) return;
         const same = seasons.filter(s => s.type === seasonType);
-        setSelected((same.length >= 2 ? same : seasons).slice(0, 2).map(s => s.key));
-    }, [seasons]);
+        const pool = same.length >= 2 ? same : seasons;
+        const curHit = currentSeasonKey && seasons.some(s => s.key === currentSeasonKey) ? currentSeasonKey : null;
+        if (curHit) {
+            const other = pool.find(s => s.key !== curHit);
+            setSelected(other ? [other.key, curHit] : [curHit]);
+        } else {
+            setSelected(pool.slice(0, 2).map(s => s.key));
+        }
+    }, [seasons, currentSeasonKey]);
 
     // 載入選取賽季資料
     useEffect(() => {
@@ -52,9 +59,9 @@ const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason
         base: { label: '基本', metrics: [
             { k: 'PTS', l: '得分', e: 'PTS' }, { k: 'REB', l: '籃板', e: 'REB' }, { k: 'AST', l: '助攻', e: 'AST' },
             { k: 'FG_PCT', l: '命中率', e: 'FG%', pct: true }, { k: 'FG3_PCT', l: '三分命中率', e: '3P%', pct: true }, { k: 'FT_PCT', l: '罰球命中率', e: 'FT%', pct: true },
-            { k: 'STL', l: '抄截', e: 'STL' }, { k: 'BLK', l: '阻攻', e: 'BLK' }, { k: 'TOV', l: '失誤', e: 'TOV' }, { k: 'PLUS_MINUS', l: '正負值', e: '+/-' },
+            { k: 'STL', l: '抄截', e: 'STL' }, { k: 'BLK', l: '阻攻', e: 'BLK' }, { k: 'TOV', l: '失誤', e: 'TOV' }, { k: 'PLUS_MINUS', l: '正負值', e: '+/-', signed: true },
         ] },
-        playtype: { label: 'Playtype', metrics: PLAY.filter(t => !(ptDef && (t === 'Cut' || t === 'Misc'))).map(t => ({ k: t, l: t, e: ptSide, playtype: true })) },
+        playtype: { label: 'Playtype', metrics: PLAY.filter(t => !(ptDef && (t === 'Cut' || t === 'Misc'))).map(t => ({ k: t, l: window.ptName ? window.ptName(t) : t, e: `${t} · ${ptSide}`, playtype: true })) },
         tracking: { label: '進階', metrics: flat(trackingDefs) },
         shooting: { label: '投籃', metrics: ((shootingDefs.find(d => d.id === 'ShotZones') || {}).metrics || []).map(m => ({ k: m.key, l: m.label, e: m.englishLabel, pct: true })) },
         defense: { label: '防守', metrics: flat(defenseDefs) },

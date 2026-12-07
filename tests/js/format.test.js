@@ -25,7 +25,8 @@ test('Num.sd：樣本標準差，少於 2 筆回 0', () => {
     assert.equal(Math.round(w.Num.sd([2, 4, 4, 4, 5, 5, 7, 9]) * 1000) / 1000, 2.138);
 });
 
-test('UI.cellNum：百分比至少一位、跟參考值補齊小數位', () => {
+test('UI.cellNum：百分比至少一位、跟參考值補齊小數位、支援 minDp', () => {
     assert.equal(w.UI.cellNum(54, '%'), '54.0');
     assert.equal(w.UI.cellNum(101.5, '', 99.25), '101.50');
+    assert.equal(w.UI.cellNum(8, '', undefined, 1), '8.0');
 });

@@ -274,7 +274,7 @@ window.SPLITS_BASE_DEF = {
         { key: 'STL', label: '抄截', englishLabel: 'STL' },
         { key: 'BLK', label: '阻攻', englishLabel: 'BLK' },
         { key: 'TOV', label: '失誤', englishLabel: 'TOV', betterIsLarger: false },
-        { key: 'PLUS_MINUS', label: '正負值', englishLabel: '+/-' },
+        { key: 'PLUS_MINUS', label: '正負值', englishLabel: '+/-', signed: true },
     ]
 };
 
@@ -289,7 +289,7 @@ window.clutchDefs = [
             { key: 'AST', label: '助攻', englishLabel: 'AST' },
             { key: 'TOV', label: '失誤', englishLabel: 'TOV', betterIsLarger: false },
             { key: 'REB', label: '籃板', englishLabel: 'REB' },
-            { key: 'PLUS_MINUS', label: '正負值', englishLabel: '+/-' },
+            { key: 'PLUS_MINUS', label: '正負值', englishLabel: '+/-', signed: true },
         ]
     },
 ];

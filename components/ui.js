@@ -31,9 +31,9 @@ window.UI = (function () {
     // 格子數值的小數位：存檔時四捨五入過的數字會掉尾零（-14.0 → -14、54.0 → 54），和同段的 -0.4、54.7 對不齊。
     // 百分比至少一位；其餘取「本值與比較值」較多的小數位（失誤 15 vs 前值 15.7 → 15.0）。只補零、不四捨五入
     const decimalsOf = (v) => { const m = String(v).match(/\.(\d+)$/); return m ? m[1].length : 0; };
-    const cellNum = (value, unit, ref) => {
+    const cellNum = (value, unit, ref, minDp = 0) => {
         if (typeof value !== 'number' || !isFinite(value)) return value;
-        const dp = Math.max(unit === '%' ? 1 : 0, decimalsOf(value), typeof ref === 'number' && isFinite(ref) ? Math.min(3, decimalsOf(ref)) : 0);
+        const dp = Math.max(minDp, unit === '%' ? 1 : 0, decimalsOf(value), typeof ref === 'number' && isFinite(ref) ? Math.min(3, decimalsOf(ref)) : 0);
         const s = value.toFixed(dp);
         return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;
     };
@@ -386,7 +386,7 @@ window.UI = (function () {
     );
     // approx：逐場加權的近似值（總覽期間篩選的效率類）：標籤旁標「≈」，引用加註「逐場加權近似」
     // naNote：值缺的時候在「—」下方的說明（期間篩選時沒有逐場資料的格子：「期間無逐場資料（整季 X）」），格子變淡
-    const StatCell = ({ label, en, value, unit = '', prevValue, betterIsLarger = true, naReason = null, pct = null, pctLabel, gkey, citeAsOf = 'snap', citeNote, valueTitle, rank = null, neutral = false, quote, sample = null, signed = false, fullLabel, sub = null, rankWhy = null, approx = false, naNote = null }) => {
+    const StatCell = ({ label, en, value, unit = '', prevValue, betterIsLarger = true, naReason = null, pct = null, pctLabel, gkey, citeAsOf = 'snap', citeNote, valueTitle, rank = null, neutral = false, quote, sample = null, signed = false, fullLabel, sub = null, rankWhy = null, approx = false, naNote = null, minDp = 0 }) => {
         const citeLabel = fullLabel || label;   // 格子標籤是縮寫時（手機 3 欄），引用與複製用完整名稱
         if (approx) {
             citeNote = [citeNote, APPROX_NOTE].filter(Boolean).join('，');
@@ -395,7 +395,7 @@ window.UI = (function () {
         const isNA = naReason && isBlank(value);
         const missing = isBlank(value);
         if (missing) { rank = null; sample = null; sub = null; }
-        const shown = signed && typeof value === 'number' && value > 0 ? `+${cellNum(value, unit, prevValue)}` : cellNum(value, unit, prevValue);
+        const shown = signed && typeof value === 'number' && value > 0 ? `+${cellNum(value, unit, prevValue, minDp)}` : cellNum(value, unit, prevValue, minDp);
         const quoteFn = missing || quote === null ? undefined : () => window.Quote.make(Object.assign({
             label: citeLabel, en, gkey, values: [{ value: shown, unit }], rank: rank ? { rank: rank.rank, n: rank.n } : null,
             better: neutral ? null : (betterIsLarger ? 'high' : 'low'), asOf: citeAsOf,

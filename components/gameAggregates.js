@@ -67,17 +67,21 @@ window.GameAgg = (function () {
 
         const keys = new Set();
         rows.forEach(r => Object.keys(r).forEach(k => { if (typeof r[k] === 'number') keys.add(k); }));
-        // 只要分母資料在，就一定算出該比率欄（即使某場未存 _PCT 本身）
-        Object.keys(RATIO_DEFS).forEach(k => { if (keys.has(RATIO_DEFS[k][1])) keys.add(k); });
-        Object.keys(EFG_DEFS).forEach(k => { if (keys.has(EFG_DEFS[k][2])) keys.add(k); });
-        Object.keys(TS_DEFS).forEach(k => { if (keys.has(TS_DEFS[k][1])) keys.add(k); });
-        Object.keys(DIFF_DEFS).forEach(k => { if (keys.has(RATIO_DEFS[DIFF_DEFS[k][0]][1])) keys.add(k); });
-        Object.keys(NORMAL_DEFS).forEach(k => { if (keys.has(NORMAL_DEFS[k][1])) keys.add(k); });
+        // 分子與分母資料都在，才算出該比率欄（避免舊資料缺分子時硬算出 0.0%，例 2024-25 缺 BOX_OUT_REBS）
+        Object.keys(RATIO_DEFS).forEach(k => { if (keys.has(RATIO_DEFS[k][0]) && keys.has(RATIO_DEFS[k][1])) keys.add(k); });
+        Object.keys(EFG_DEFS).forEach(k => { if (keys.has(EFG_DEFS[k][0]) && keys.has(EFG_DEFS[k][2])) keys.add(k); });
+        Object.keys(TS_DEFS).forEach(k => { if (keys.has(TS_DEFS[k][0]) && keys.has(TS_DEFS[k][1])) keys.add(k); });
+        Object.keys(DIFF_DEFS).forEach(k => {
+            const [a, b] = DIFF_DEFS[k];
+            if (keys.has(RATIO_DEFS[a][0]) && keys.has(RATIO_DEFS[a][1]) && keys.has(RATIO_DEFS[b][0]) && keys.has(RATIO_DEFS[b][1])) keys.add(k);
+        });
+        Object.keys(NORMAL_DEFS).forEach(k => { if (keys.has(NORMAL_DEFS[k][0]) && keys.has(NORMAL_DEFS[k][1])) keys.add(k); });
         for (const k of keys) {
             if (k === 'playerId') { out[k] = rows[0][k]; continue; }
             // GP/W/L 由場次計算，勿被單場 base 的 per-game 值（每場 GP=1）覆寫
             if (k === 'GP' || k === 'W' || k === 'L') continue;
-            out[k] = valueOf(rows, k);
+            const v = valueOf(rows, k);
+            if (v != null) out[k] = v;
         }
         return out;
     }
@@ -85,11 +89,16 @@ window.GameAgg = (function () {
     // 單一欄位的聚合值（aggregate 與 metricOf 共用，確保兩條路徑規則一致）
     function valueOf(rows, k) {
         const sum = key => rows.reduce((a, r) => a + (typeof r[key] === 'number' ? r[key] : 0), 0);
+        const hasCol = key => rows.some(r => typeof r[key] === 'number');
         if (RATIO_DEFS[k]) {
+            if (!hasCol(RATIO_DEFS[k][0]) || !hasCol(RATIO_DEFS[k][1])) return null;
             const d = sum(RATIO_DEFS[k][1]);
-            return d ? round1(100 * sum(RATIO_DEFS[k][0]) / d) : 0;
+            return d ? round1(100 * sum(RATIO_DEFS[k][0]) / d) : null;
         }
-        if (DIFF_DEFS[k]) return round1(valueOf(rows, DIFF_DEFS[k][0]) - valueOf(rows, DIFF_DEFS[k][1]));
+        if (DIFF_DEFS[k]) {
+            const a = valueOf(rows, DIFF_DEFS[k][0]), b = valueOf(rows, DIFF_DEFS[k][1]);
+            return a != null && b != null ? round1(a - b) : null;
+        }
         if (NORMAL_DEFS[k]) {
             const [fgm, fga, nrm] = NORMAL_DEFS[k];
             const ok = rows.filter(r => typeof r[fgm] === 'number' && typeof r[nrm] === 'number' && r[fga] > 0);

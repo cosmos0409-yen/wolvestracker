@@ -51,9 +51,13 @@ test('次數類輸出場均', () => {
     assert.equal(GA.aggregate(games, null, 'TEAM').PTS, 110.0);
 });
 
-test('metricOf：完全沒有分母欄就回 null（不當 0）', () => {
+test('metricOf：完全沒有分母欄或分子欄就回 null（不當 0）', () => {
     assert.equal(GA.metricOf(games, null, 'TEAM', 'RA_FG_PCT'), null);
     assert.equal(GA.metricOf(games, null, 'TEAM', 'FG_PCT'), 38.0);
+    // 有分母 BOX_OUTS、缺分子 BOX_OUT_REBS（例 2024-25 舊單場）→ 不可硬算成 0.0%
+    const noNum = [g('2025-01-01', 'W', { BOX_OUTS: 5, PCT_BOX_OUTS_REB: 0 })];
+    assert.equal(GA.aggregate(noNum, null, 'TEAM').PCT_BOX_OUTS_REB, undefined);
+    assert.equal(GA.metricOf(noNum, null, 'TEAM', 'PCT_BOX_OUTS_REB'), null);
 });
 
 test('seasonToDate 只算到指定日期', () => {

@@ -9,6 +9,7 @@
 
     window.useCloudReady = function () {
         const [isCloud, setIsCloud] = useState(window.isCloudEnabled);
+        const [, setErrTick] = useState(0);
         useEffect(() => {
             const loadingScreen = document.getElementById('loading-screen');
             if (loadingScreen) {
@@ -16,9 +17,14 @@
                 setTimeout(() => loadingScreen.remove(), 500);
             }
             const handleCloudReady = () => setIsCloud(true);
+            const handleCloudErr = () => setErrTick(n => n + 1);
             window.addEventListener('firebase-ready', handleCloudReady);
+            window.addEventListener('firebase-error', handleCloudErr);
             if (window.isCloudEnabled) setIsCloud(true);
-            return () => window.removeEventListener('firebase-ready', handleCloudReady);
+            return () => {
+                window.removeEventListener('firebase-ready', handleCloudReady);
+                window.removeEventListener('firebase-error', handleCloudErr);
+            };
         }, []);
         return isCloud;
     };

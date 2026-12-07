@@ -169,7 +169,7 @@ const SplitsTab = ({ games, seasonLabel, isPlayoffs, focusMetric, highlightDate,
                 ) : defs.map(def => (
                     <div key={def.id}>
                         <TrackingCardRow title={def.title} actionLabel="點看趨勢" category={def.id} metrics={def.metrics}
-                            current={periodAgg} prev={seasonAgg} onClick={() => openTrend(def)} source="stats"
+                            current={periodAgg} prev={seasonAgg} onClick={() => openTrend(def)} source="stats" minDp={1}
                             citeAsOf="none" citeNote={`Splits：${citePeriod(periodAgg.GP)}`}
                             rankCats={rankable && pst.kind === 'all' ? RANK_CATS[group] : null}
                             compareTags={pst.kind === 'all' ? null : ['全季', citePeriod(periodAgg.GP)]} />

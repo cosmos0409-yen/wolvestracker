@@ -70,7 +70,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
     let title = "", cols = [];
     if (cardInfo.type === 'playtype') {
         title = `${window.ptName(cardInfo.id)}（${viewSide === 'offensive' ? '進攻' : '防守'}） (${cardInfo.id} · Synergy Playtype)`;
-        cols = [{ k: 'ppp', l: 'PPP', e: 'PPP' }, { k: 'fgPct', l: '命中率', e: 'FG%' }, { k: 'percentile', l: '聯盟百分位', e: 'Percentile' }, { k: 'poss', l: '每場回合數', e: 'Poss/G' }];
+        cols = [{ k: 'ppp', l: viewSide === 'defensive' ? '被得分效率' : '每回合得分', e: 'PPP' }, { k: 'fgPct', l: '命中率', e: 'FG%' }, { k: 'percentile', l: '聯盟百分位', e: 'Percentile' }, { k: 'poss', l: '每場回合數', e: 'Poss/G' }];
     } else {
         const def = [...trackingDefs, ...shootingDefs, ...clutchDefs, ...defenseDefs, ...oppZonesDefs].find(t => t.id === cardInfo.id);
         title = def?.title || cardInfo.id;
@@ -87,7 +87,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                 className="flex max-h-[95vh] w-full max-w-full flex-col overflow-hidden border border-white/15 bg-[#0C1A2E] shadow-2xl sm:max-h-[90vh] sm:max-w-3xl">
                 <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
                     <div className="min-w-0">
-                        <p className="font-mono text-[11px] text-slate-500">{subject} · 當季走勢</p>
+                        <p className="font-mono text-[11px] text-slate-500">{subject} · {isHistoryMode ? '歷史期末快照' : '當季走勢'}</p>
                         <h3 id="history-modal-title" className="mt-0.5 flex items-baseline gap-2 text-[18px] font-bold text-slate-50">
                             {zh}{en && <span className="font-mono text-[11px] font-normal text-slate-500">{en}</span>}
                         </h3>
@@ -95,25 +95,29 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                     <button type="button" onClick={onClose} aria-label="關閉" className="shrink-0 text-slate-400 hover:text-white"><Icons.X /></button>
                 </div>
 
+                {!isHistoryMode && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 px-5 py-3">
                     <UI.Seg ariaLabel="近幾場" size="sm" value={filterMode === 'recent' ? String(recentCount) : ''}
                         onChange={(v) => { setFilterMode('recent'); setRecentCount(v === 'ALL' ? 'ALL' : Number(v)); setDateStart(''); setDateEnd(''); }}
                         options={[5, 10, 20, 'ALL'].map(c => ({ value: String(c), label: c === 'ALL' ? '全部' : `近 ${c} 筆` }))} />
-                    {!isHistoryMode && (
-                        <UI.Seg ariaLabel="賽別" size="sm" value={seasonTypeFilter} onChange={setSeasonTypeFilter}
-                            options={[{ value: '例行賽', label: '例行賽' }, { value: '季後賽', label: '季後賽' }]} />
-                    )}
+                    <UI.Seg ariaLabel="賽別" size="sm" value={seasonTypeFilter} onChange={setSeasonTypeFilter}
+                        options={[{ value: '例行賽', label: '例行賽' }, { value: '季後賽', label: '季後賽' }]} />
                     <span className="flex items-center gap-2 text-xs text-slate-500">
                         <input type="date" aria-label="起始日" value={dateStart} onChange={(e) => { setDateStart(e.target.value); setFilterMode('range'); }} className={UI.selectClass(!!dateStart)} />
                         ~
                         <input type="date" aria-label="結束日" value={dateEnd} onChange={(e) => { setDateEnd(e.target.value); setFilterMode('range'); }} className={UI.selectClass(!!dateEnd)} />
                     </span>
                 </div>
+                )}
 
                 <div className="shrink-0 border-b border-white/10 px-5 py-3">
-                    <p className="mb-2 text-[12px] text-slate-400">點下方表格欄位標題切換折線圖（可多選疊加）· 每筆為一份快照（截至該日的累計數據）</p>
-                    {chartMetrics.length === 1 && (<SimpleLineChart data={chartData} dataKey={chartMetrics[0]} color="#12A150" />)}
-                    {chartMetrics.length >= 2 && (<MultiLineChart data={chartData} metrics={cols.filter(c => chartMetrics.includes(c.k)).map(c => ({ key: c.k, label: c.l }))} />)}
+                    <p className="mb-2 text-[12px] text-slate-400">
+                        {isHistoryMode
+                            ? '歷史賽季僅存期末單一快照，無逐日走勢；看多季變化請用「跨季」章節'
+                            : '點下方表格欄位標題切換折線圖（可多選疊加）· 每筆為一份快照（截至該日的累計數據）'}
+                    </p>
+                    {!isHistoryMode && chartMetrics.length === 1 && (<SimpleLineChart data={chartData} dataKey={chartMetrics[0]} color="#12A150" />)}
+                    {!isHistoryMode && chartMetrics.length >= 2 && (<MultiLineChart data={chartData} metrics={cols.filter(c => chartMetrics.includes(c.k)).map(c => ({ key: c.k, label: c.l }))} />)}
                 </div>
 
                 <div className="overflow-auto">

@@ -2,7 +2,7 @@
 // players：已依該快照輪換強度排序（App.availablePlayers）；playerIdOf(name) 取頭像用的 PlayerID
 // missing：在 2026-27 名冊上、但所選賽季沒有數據的人 → 淡色 chips，點擊探測最近有資料的賽季
 // probeTarget：進行中賽季點了缺數據球員時不自動切季，提示列附「查看最近一季」按鈕（onProbeHistory）
-const RosterRail = ({ viewMode, selectedPlayer, players, playerIdOf, tagOf, onTeam, onPlayer, missing, probing, onProbe, probeMsg, probeTarget, onProbeHistory }) => {
+const RosterRail = ({ viewMode, selectedPlayer, players, playerIdOf, tagOf, onTeam, onPlayer, missing, probing, onProbe, probeMsg, probeTarget, onProbeHistory, loading = false }) => {
     const chip = 'flex shrink-0 items-center gap-2 rounded-full border py-1 pr-3.5 text-[13px] whitespace-nowrap transition-colors';
     const on = 'border-[#12A150] bg-[#12A150]/10 text-slate-50';
     const off = 'border-transparent text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]';
@@ -16,6 +16,9 @@ const RosterRail = ({ viewMode, selectedPlayer, players, playerIdOf, tagOf, onTe
                         全隊
                     </button>
                     <span className="mx-1 h-5 w-px shrink-0 bg-white/10" aria-hidden="true"></span>
+                    {loading && players.length === 0 ? (
+                        <span className="shrink-0 whitespace-nowrap px-2 text-xs text-slate-500 animate-pulse">載入名單中…</span>
+                    ) : (<>
                     {players.length === 0 && <span className="shrink-0 whitespace-nowrap px-2 text-xs text-slate-500">當日無球員數據</span>}
                     {players.map(name => {
                         const active = viewMode === 'PLAYER' && selectedPlayer === name;
@@ -41,6 +44,7 @@ const RosterRail = ({ viewMode, selectedPlayer, players, playerIdOf, tagOf, onTe
                                 {probing === name && <span className="text-[10px] text-[#12A150]">查詢中…</span>}
                             </button>
                         ))}
+                    </>)}
                     </>)}
                 </div>
                 {probeMsg && (

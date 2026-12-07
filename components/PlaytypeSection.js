@@ -73,7 +73,7 @@ const PlaytypeSection = ({ title, stats, prevStats, side, onOpen, teamRank = fal
                 <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                     {(window.PlayTypesList || []).map(type => {
                         const stat = rows.find(r => r.playType === type);
-                        return <PlayTypeCard key={type} type={type} current={stat} prev={stat?._prev} onClick={onOpen} side={side} />;
+                        return <PlayTypeCard key={type} type={type} current={stat} prev={stat?._prev} onClick={onOpen} side={side} teamRank={teamRank} />;
                     })}
                 </div>
             )}

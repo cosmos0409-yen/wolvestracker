@@ -9,12 +9,12 @@
 // cols：每列格數（群組 defs 的 cols，如最近防守者 3 層 × 3 格手機也排 3 欄）；不給依指標數（UI.ledgerCols）
 // gp：current 的場數（快照用 base GP、期間用 GameAgg 的 GP）→ 指標有 att 時以「場均出手 × gp」判斷 DEF_SHOT_RULES.seasonMin 小樣本
 // naNotes：{ 欄位: 說明 }（期間篩選時沒有逐場資料的格子，傳給 StatCell 的 naNote）；approxKeys：近似值欄位（StatCell 的 approx）
-const TrackingCardRow = ({ title, category, metrics, current, prev, onClick, source = 'tracking', clickable = true, naReason = null, actionLabel = '走勢', citeAsOf = 'snap', citeNote, rankCats = null, compareTags = null, cols = null, gp = null, naNotes = null, approxKeys = null }) => {
+const TrackingCardRow = ({ title, category, metrics, current, prev, onClick, source = 'tracking', clickable = true, naReason = null, actionLabel = '走勢', citeAsOf = 'snap', citeNote, rankCats = null, compareTags = null, cols = null, gp = null, naNotes = null, approxKeys = null, minDp = 0 }) => {
     if (!current) return null;
     const UI = window.UI;
     const [zh, en] = UI.splitTitle(title);
     // 引用籃比較值：兩邊小數位對齊、vs 平常這類差值帶正號
-    const cmpVal = (m, v, ref) => { const s = UI.cellNum(v, m.unit, ref); return m.signed && v > 0 ? `+${s}` : s; };
+    const cmpVal = (m, v, ref) => { const s = UI.cellNum(v, m.unit, ref, minDp); return m.signed && v > 0 ? `+${s}` : s; };
     const sampleOf = (m) => {
         if (!m.att || !(gp > 0) || typeof current[m.att] !== 'number') return null;
         const n = Math.round(current[m.att] * gp);
@@ -44,7 +44,7 @@ const TrackingCardRow = ({ title, category, metrics, current, prev, onClick, sou
                         naReason={naReason} gkey={m.key} citeAsOf={citeAsOf} citeNote={citeNote}
                         rank={rankCats ? window.leagueRank(rankCats, m.key) : null} neutral={!!m.neutral}
                         rankWhy={rankCats ? window.rankWhy(rankCats, m.key) : null}
-                        sample={sampleOf(m)} signed={!!m.signed}
+                        sample={sampleOf(m)} signed={!!m.signed} minDp={minDp}
                         naNote={naNotes ? naNotes[m.key] || null : null} approx={!!(approxKeys && approxKeys.includes(m.key))}
                         quote={compareTags && typeof prev?.[m.key] === 'number' && typeof current[m.key] === 'number'
                             ? { kind: 'compare', sep: '→', label: window.metricLabel(m), rank: null,

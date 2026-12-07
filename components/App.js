@@ -297,8 +297,9 @@ const App = () => {
     const curNoDocsThisType = selectedSeasonKey === 'current' && curSnapReceived && snapFullReady
         && !curNoDocsAtAll && teamSeq.length === 0 && playerSeq.length === 0;
     const noCurrentSnapshots = !!snapError || curNoDocsAtAll || curNoDocsThisType;
+    const cloudConnecting = !isCloud && !window.firebaseError;
     const showSkeleton = !noCurrentSnapshots
-        && (historyLoading || (teamHistory.length === 0 && playerHistory.length === 0 && isCloud)
+        && (cloudConnecting || historyLoading || (teamHistory.length === 0 && playerHistory.length === 0 && isCloud)
             || (!isHistoryMode && !snapFullReady && teamSeq.length === 0 && playerSeq.length === 0)
             // 選了日期但整季還沒到：手上只有近期快照，硬顯示會把最新一天的數字標成所選日期
             || (!isHistoryMode && !!selectedDate && !snapFullReady));
@@ -667,7 +668,7 @@ const App = () => {
                 isHistoryMode={isHistoryMode} historyLoading={historyLoading}
                 viewType={viewType} onTypeChange={changeType}
                 issueSeason={isHistoryMode ? curOpt?.season : window.CURRENT_SEASON}
-                status={!isCloud ? 'offline' : seasonStatus?.kind === 'offseason' ? 'offseason' : 'live'}
+                status={cloudConnecting ? 'connecting' : !isCloud ? 'offline' : seasonStatus?.kind === 'offseason' ? 'offseason' : 'live'}
                 onStatusClick={handleStatusClick} onSearch={() => setPaletteOpen(true)}
                 schedule={calendarGames} scheduleSeason={scheduleSeason} onPickGame={(d) => openGame(d)} inGame={!!gameDate || homePending} gameDate={gameDate}
                 playoffsAvailable={isHistoryMode || !teamHistory.length || teamHistory.some(d => d.seasonType === '季後賽')}
@@ -750,7 +751,7 @@ const App = () => {
             <window.RosterRail viewMode={viewMode} selectedPlayer={selectedPlayer} players={availablePlayers}
                 playerIdOf={playerIdOf} tagOf={tagOf} onTeam={() => setViewMode('TEAM')} onPlayer={pickPlayer}
                 missing={missingRosterNames} probing={probing} onProbe={onMissingPlayer} probeMsg={probeMsg}
-                probeTarget={probeTarget} onProbeHistory={jumpToPlayerHistory} />
+                probeTarget={probeTarget} onProbeHistory={jumpToPlayerHistory} loading={showSkeleton} />
 
             {!noCurrentSnapshots && (
                 <window.IdentityBar viewMode={viewMode} playerName={selectedPlayer} playerId={currentPlayerId} tag={selTag}
@@ -929,6 +930,7 @@ const App = () => {
                                 : <window.ComparisonTab
                                     viewMode={viewMode} selectedPlayer={selectedPlayer} playerId={currentPlayerId}
                                     seasons={comparisonSeasons} loadSeason={loadComparisonSeason} seasonType={viewType}
+                                    currentSeasonKey={isHistoryMode ? selectedSeasonKey : `current_${viewType}`}
                                     viewSide={viewSide} setViewSide={setViewSide}
                                 />
                         )}

@@ -18,7 +18,8 @@ const Masthead = ({
     const navCls = (on) => `flex items-center justify-center whitespace-nowrap border text-[13px] max-lg:min-h-[44px] max-lg:rounded-[10px] max-lg:px-1 lg:shrink-0 lg:rounded-full lg:px-3.5 lg:py-1.5 ${on ? 'border-[#12A150] bg-[#12A150]/10 text-slate-50' : 'border-white/15 text-slate-300 lg:text-slate-400 hover:text-slate-100 hover:border-white/30'}`;
     // 手機只留色點（文字給螢幕閱讀器），點期別行可看完整狀態
     const statusEl = (cls, text) => <span className={cls}>●<span className="max-sm:sr-only"> {text}</span></span>;
-    const statusDot = status === 'offline' ? statusEl('text-[#EF4444]', '未連線')
+    const statusDot = status === 'connecting' ? statusEl('text-slate-400', '連線中')
+        : status === 'offline' ? statusEl('text-[#EF4444]', '未連線')
         : status === 'offseason' ? statusEl('text-amber-400', '休賽期')
         : statusEl('text-[#12A150]', '雲端即時');
     return (
