@@ -3,6 +3,7 @@
 //   pairs.off/def：[{a, b, cov, GP, POSS, PTS, BALL_SCREENS, 各動作次數…}]，只存次數、0 不存（缺值當 0），比率在這裡算
 //     進攻端 a＝持球者、b＝掩護者；防守端 a＝防守持球者、b＝防守掩護者；cov＝'All' 或防守掩護者的策略
 //   bsTeam.off/def：{三碼: 列}（含後端推得的 PTS_PER_POSS、BS_PG、PCT_*）；players：{PlayerID: 縮寫名}
+//   handle：{n, games, mine: 灰狼的持球片段, top}（NBA 只收 60 分以上）；zone.off/def：{三碼: 列}（2026-12-19 Phase 5 起前端讀）
 // 用語（2026-12-19 使用者定）：roll 順下／pop 外拆／slip 假擋順下／ghost 假掩護；drop 沉退／switch 換防／blitz 夾擊／show 上提／
 //   up to touch 上提貼防／contain 延阻；over 擠過掩護／under 走掩護下方；reject 回絕掩護
 // 門檻與排序規則都集中在下面的常數，改一處即可
@@ -120,6 +121,77 @@
         const most = rows.slice().sort((x, y) => y.n - x.n)[0];
         return most && !good.includes(most) ? [...good, { ...most, most: true }] : good;
     };
+    // ── 持球分數（handle：{n, games, mine: 灰狼片段, top}；NBA 只收 60 分以上）2026-12-19 起 ──
+    const MOVES = [
+        { f: 'THROUGH_LEGS_COUNT', label: '胯下' }, { f: 'BEHIND_BACK_COUNT', label: '背後' },
+        { f: 'SPIN_COUNT', label: '轉身' }, { f: 'HAND_SWITCH_COUNT', label: '換手' },
+    ];
+    // "10:16"／"33.2" → 秒
+    const clockSec = (s) => {
+        const t = String(s == null ? '' : s);
+        if (t.includes(':')) { const [m, x] = t.split(':'); return Number(m) * 60 + Number(x); }
+        return Number(t) || 0;
+    };
+    const segSeconds = (x) => Math.max(0, Math.round(clockSec(x.START_GAME_CLOCK) - clockSec(x.END_GAME_CLOCK)));
+    const handleOf = (doc) => (doc && doc.handle) || null;
+    // 一場（美東日期）的灰狼片段，依節次與時間先後
+    const gameHandles = (doc, date) => ((handleOf(doc) || {}).mine || [])
+        .filter(x => x.date === date)
+        .sort((a, b) => (a.PERIOD || 0) - (b.PERIOD || 0) || clockSec(b.START_GAME_CLOCK) - clockSec(a.START_GAME_CLOCK));
+    // 一名球員整季：段數、灰狼內排第幾多（同段數同名次）、場數、最高、平均、招式合計、最高分前 top 段
+    const playerHandles = (doc, pid, top = 5) => {
+        const all = (handleOf(doc) || {}).mine || [];
+        const mine = all.filter(x => x.PLAYER_ID === pid);
+        if (!mine.length) return null;
+        const cnt = {};
+        all.forEach(x => { cnt[x.PLAYER_ID] = (cnt[x.PLAYER_ID] || 0) + 1; });
+        const rank = 1 + Object.values(cnt).filter(c => c > mine.length).length;
+        const sc = mine.map(x => x.HANDLE_SCORE || 0);
+        return {
+            n: mine.length, teamN: all.length, rank, games: new Set(mine.map(x => x.GAME_ID)).size,
+            best: Math.max(...sc), avg: sc.reduce((s, v) => s + v, 0) / sc.length,
+            moves: [...MOVES.map(m => ({ ...m, n: mine.reduce((s, x) => s + num(x, m.f), 0) })),
+                { f: 'DEFENDER_ON_GROUND', label: '晃倒防守者', n: mine.filter(x => x.DEFENDER_ON_GROUND).length }],
+            top: mine.slice().sort((a, b) => (b.HANDLE_SCORE || 0) - (a.HANDLE_SCORE || 0)).slice(0, top),
+        };
+    };
+
+    // ── 區域聯防（zone.off／zone.def：{三碼: 列}）。進攻端＝該隊碰到 zone；防守端＝該隊自己用 zone ──
+    // 每回合得分是 NBA 口徑（半場、推定不含罰球），只拿來比 zone 對人盯人，不跟站內效率並列
+    const ZONE_SMALL = 100;   // zone 回合少於這個顯示「樣本小」
+    // 比較列：lower＝進攻端時越低越好（防守端反過來）；null＝不分好壞；scale＝橫條滿格的值
+    const ZONE_ROWS = [
+        { z: 'PTS_PER_POSS_ZONE', m: 'PTS_PER_POSS_NO_ZONE', off: '每回合得分', def: '每回合失分', sub: '半場、不含罰球', kind: 'ppp', lower: false, scale: 1.3 },
+        { z: 'FG_PCT_ZONE', m: 'FG_PCT_NO_ZONE', off: '命中率', def: '對手命中率', sub: 'FG%', kind: 'pct', lower: false, scale: 0.7 },
+        { z: 'FG3_PCT_ZONE', m: 'FG3_PCT_NO_ZONE', off: '三分命中率', def: '對手三分命中率', sub: '3P%', kind: 'pct', lower: false, scale: 0.7 },
+        { z: 'PCT_FGA_3PT_ZONE', m: 'PCT_FGA_3PT_NO_ZONE', off: '三分出手占比', def: '對手三分出手占比', sub: '不分好壞', kind: 'pct', lower: null, scale: 0.7 },
+        { z: 'PCT_TOV_ZONE', m: 'PCT_TOV_NO_ZONE', off: '失誤率', def: '逼出失誤率', sub: null, kind: 'pct', lower: true, scale: 0.25 },
+        { z: 'OREB_PCT_ZONE', m: 'OREB_PCT_NO_ZONE', off: '進攻籃板率', def: '對手進攻籃板率', sub: 'OREB%', kind: 'pct', lower: false, scale: 0.6 },
+    ];
+    const zoneTable = (doc, side) => (doc && doc.zone && doc.zone[side]) || null;
+    const zoneRow = (doc, side, ab = 'MIN') => (zoneTable(doc, side) || {})[ab] || null;
+    // 30 隊中第幾（desc＝由大到小；同值同名次）
+    const tableRank = (table, ab, k, desc = true) => {
+        const v = table && table[ab] && table[ab][k];
+        if (typeof v !== 'number') return null;
+        const vals = Object.values(table).map(r => r[k]).filter(x => typeof x === 'number');
+        return { rank: 1 + vals.filter(x => (desc ? x > v : x < v)).length, n: vals.length };
+    };
+    // 一列在該端是不是「越低越好」：進攻端照 lower，防守端反過來（null 不分好壞）
+    const zoneLowerBetter = (r, side) => (r.lower === null ? null : side === 'off' ? r.lower : !r.lower);
+    // 對手防擋拆（防守掩護者的策略）：占比、聯盟平均、差值；「其他」不列，依占比由多到少
+    const coverageVsLeague = (doc, ab) => {
+        const row = teamRow(doc, 'def', ab);
+        if (!row) return null;
+        return COV.filter(c => c.key !== 'Other').map(c => {
+            const k = `SC_DEF_${c.f}`;
+            const v = share(row, k) || 0, avg = leagueAvg(doc, 'def', r => share(r, k));
+            return { ...c, share: v, avg, diff: avg === null ? null : v - avg };
+        });
+    };
+
     window.ITG = { COV, SCR, BHD, RULES, num, ppp, share, mix, pairsOf, pairKey, nameOf, pairRows, breakdown, topCoverage,
-        teamRow, leagueSum, leagueAvg, playerAgg, bestDuos, bestScreens };
+        teamRow, leagueSum, leagueAvg, playerAgg, bestDuos, bestScreens,
+        MOVES, clockSec, segSeconds, gameHandles, playerHandles,
+        ZONE_SMALL, ZONE_ROWS, zoneTable, zoneRow, tableRank, zoneLowerBetter, coverageVsLeague };
 })();

@@ -92,3 +92,67 @@ test('聯盟平均與全隊列', () => {
     assert.equal(I.leagueSum(DOC, 'off').PTS_PER_POSS, undefined);
     assert.equal(I.nameOf(DOC, 2), 'R. Gobert');
 });
+
+// ── 持球分數（2026-12-19 Phase 5）──
+const H = (pid, date, score, extra = {}) => ({ PLAYER_ID: pid, GAME_ID: 'G' + date, date, HANDLE_SCORE: score, PERIOD: 1, START_GAME_CLOCK: '10:00', END_GAME_CLOCK: '9:52', ...extra });
+const HDOC = { handle: { n: 9, games: 4, mine: [
+    H(1, '2026-12-16', 65, { PERIOD: 3, START_GAME_CLOCK: '5:25', END_GAME_CLOCK: '5:20', THROUGH_LEGS_COUNT: 1 }),
+    H(1, '2026-12-16', 70, { PERIOD: 1, START_GAME_CLOCK: '8:57', HAND_SWITCH_COUNT: 2, DEFENDER_ON_GROUND: true }),
+    H(2, '2026-12-16', 61, { PERIOD: 1, START_GAME_CLOCK: '10:40' }),
+    H(1, '2026-11-01', 75), H(3, '2026-11-01', 62), H(3, '2026-11-02', 63),
+] } };
+
+test('時鐘換秒、片段秒數不為負', () => {
+    assert.equal(I.clockSec('10:16'), 616);
+    assert.equal(I.clockSec('33.2'), 33.2);
+    assert.equal(I.segSeconds({ START_GAME_CLOCK: '33.2', END_GAME_CLOCK: '21.8' }), 11);
+    assert.equal(I.segSeconds({ START_GAME_CLOCK: '1:00', END_GAME_CLOCK: '1:05' }), 0);
+});
+
+test('單場片段：只取那天、依節次與比賽時間先後', () => {
+    const g = I.gameHandles(HDOC, '2026-12-16');
+    assert.deepEqual(J(g.map(x => x.HANDLE_SCORE)), [61, 70, 65]);
+    assert.deepEqual(J(I.gameHandles(HDOC, '2026-12-01')), []);
+    assert.deepEqual(J(I.gameHandles(null, '2026-12-16')), []);
+});
+
+test('球員整季持球：段數、隊內名次（同段數同名次）、最高平均、招式合計、前幾段', () => {
+    const p = I.playerHandles(HDOC, 1, 2);
+    assert.equal(p.n, 3); assert.equal(p.teamN, 6); assert.equal(p.rank, 1); assert.equal(p.games, 2);
+    assert.equal(p.best, 75); assert.equal(p.avg, 70);
+    assert.deepEqual(J(p.moves.map(m => m.n)), [1, 0, 0, 2, 1]);
+    assert.deepEqual(J(p.top.map(x => x.HANDLE_SCORE)), [75, 70]);
+    assert.equal(I.playerHandles(HDOC, 3).rank, 2);
+    assert.equal(I.playerHandles(HDOC, 2).rank, 3);
+    assert.equal(I.playerHandles(HDOC, 99), null);
+});
+
+// ── 區域聯防與對手防擋拆 ──
+test('30 隊名次：由大到小或由小到大、同值同名次、缺值回 null', () => {
+    const T = { MIN: { a: 0.05 }, LAL: { a: 0.09 }, MIA: { a: 0.09 }, DEN: { a: 0.01 } };
+    assert.deepEqual(J(I.tableRank(T, 'MIN', 'a')), { rank: 3, n: 4 });
+    assert.deepEqual(J(I.tableRank(T, 'LAL', 'a')), { rank: 1, n: 4 });
+    assert.deepEqual(J(I.tableRank(T, 'MIN', 'a', false)), { rank: 2, n: 4 });
+    assert.equal(I.tableRank(T, 'BOS', 'a'), null);
+});
+
+test('zone 比較列的好壞方向：防守端反過來、不分好壞維持 null', () => {
+    const ppp = I.ZONE_ROWS.find(r => r.z === 'PTS_PER_POSS_ZONE'), tov = I.ZONE_ROWS.find(r => r.z === 'PCT_TOV_ZONE');
+    const f3 = I.ZONE_ROWS.find(r => r.z === 'PCT_FGA_3PT_ZONE');
+    assert.equal(I.zoneLowerBetter(ppp, 'off'), false); assert.equal(I.zoneLowerBetter(ppp, 'def'), true);
+    assert.equal(I.zoneLowerBetter(tov, 'off'), true); assert.equal(I.zoneLowerBetter(tov, 'def'), false);
+    assert.equal(I.zoneLowerBetter(f3, 'def'), null);
+});
+
+test('對手防擋拆：占比以擋拆次數為分母、和 30 隊平均比、不列「其他」', () => {
+    const doc = { bsTeam: { def: {
+        LAL: { BALL_SCREENS: 100, SC_DEF_DROP: 40, SC_DEF_SWITCH: 50, SC_DEF_OTHER: 10 },
+        MIN: { BALL_SCREENS: 100, SC_DEF_DROP: 60, SC_DEF_SWITCH: 10 },
+    } } };
+    const c = I.coverageVsLeague(doc, 'LAL');
+    assert.ok(!c.some(x => x.key === 'Other'));
+    const drop = c.find(x => x.key === 'Drop'), sw = c.find(x => x.key === 'Switch');
+    assert.equal(drop.share, 0.4); assert.equal(drop.avg, 0.5); assert.ok(Math.abs(drop.diff + 0.1) < 1e-9);
+    assert.ok(Math.abs(sw.diff - 0.2) < 1e-9);
+    assert.equal(I.coverageVsLeague(doc, 'BOS'), null);
+});

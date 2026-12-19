@@ -1039,7 +1039,9 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     );
 
     // ── 單場分頁：沒有內容的分頁不顯示；網址指定的分頁不在清單裡（如舊場次沒有對比）→ 退回概要 ──
-    const overviewBody = (leaders || story || vsSection || info) ? <>{leaders}{story}{vsSection}{info}</> :<UI.Note>這場沒有可摘要的資料，請看其他分頁</UI.Note>;
+    // 本場精彩持球（NBA Inside the Game 持球分數，ItgHandleZone.js；附加賽沒有這批數據）
+    const handles = !isPlayin && window.GameHandles ? <window.GameHandles season={season} type={typeKey} date={date} /> : null;
+    const overviewBody = (leaders || story || vsSection || info) ? <>{leaders}{handles}{story}{vsSection}{info}</> :<UI.Note>這場沒有可摘要的資料，請看其他分頁</UI.Note>;
     const TABS = [
         { key: 'overview', label: '概要', body: overviewBody },
         (boxSection || noBoxPlayers) && { key: 'box', label: box ? 'Box Score' : '球員進階', body: boxSection || noBoxPlayers },

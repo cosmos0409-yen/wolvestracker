@@ -281,6 +281,12 @@
                     </UI.Section>
                 )}
 
+                {/* 對手的打法（NBA Inside the Game，ItgHandleZone.js）：指定單季時看那一季，其餘看當季 */}
+                {window.OpponentTendencies && (
+                    <window.OpponentTendencies team={team} type={type === 'playoffs' ? 'playoffs' : 'regular'}
+                        season={/^\d{4}-\d{2}$/.test(range || '') ? range : window.CURRENT_SEASON} />
+                )}
+
                 <UI.Section title="交手紀錄" en="Games" accent="silver" sub="點日期開單場頁。">
                     {row.bySeason.length > 1 && (
                         <div className="mb-3 flex flex-wrap gap-2">

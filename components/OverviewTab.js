@@ -228,6 +228,10 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                     gravity={(itgPlayerDoc.gravity || {})[selectedPlayer] || {}} leverage={(itgPlayerDoc.leverage || {})[selectedPlayer] || {}}
                     gp={((itgPlayerDoc.base || {})[selectedPlayer] || {}).GP} />
             )}
+            {/* 持球分數（ItgHandleZone.js）：該員本季沒有被收錄的片段就整塊不顯示 */}
+            {viewMode === 'PLAYER' && playerId && itgSeason && window.PlayerHandles && (
+                <window.PlayerHandles season={itgSeason} type={itgType} playerId={playerId} playerName={selectedPlayer} periodOn={periodOn} />
+            )}
             {itgPlayerDoc && itgAvailable && viewMode === 'TEAM' && window.ItgTeamRanking && (
                 <window.ItgTeamRanking playerDoc={itgPlayerDoc} periodOn={periodOn} />
             )}

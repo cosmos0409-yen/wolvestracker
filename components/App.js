@@ -952,6 +952,10 @@ const App = () => {
                                 playerId={currentPlayerId} playerName={selectedPlayer}
                                 lineupsHref={window.UrlState.lineupsHref({ n: 'bs', season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType })} />
                         )}
+                        {/* 區域聯防（ItgHandleZone.js；只有全隊，跟章節的攻守切換；沒有這批數據的賽季不顯示） */}
+                        {activeTab === 'playtype' && window.ZoneSection && isCloud && viewMode === 'TEAM' && (
+                            <window.ZoneSection season={itgSeason} type={viewType} side={viewSide} />
+                        )}
 
                         {/* 跨季比較 */}
                         {activeTab === 'comparison' && window.ComparisonTab && (
