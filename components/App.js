@@ -512,6 +512,8 @@ const App = () => {
     // 換到歷史年份沿用目前賽別；回到當季改用時節預設（10 月切去「當季季後賽」只會是空畫面）
     const viewYear = isHistoryMode ? (curOpt?.season || '') : 'current';
     const viewType = isHistoryMode ? (curOpt?.type || 'regular') : seasonTypeView;
+    // Inside the Game 文件（擋拆、最佳搭檔）的賽季：當季＝CURRENT_SEASON，歷史＝選到的那季
+    const itgSeason = isHistoryMode ? (curOpt?.season || window.CURRENT_SEASON) : window.CURRENT_SEASON;
     // 換賽季或賽別：期間回到全季（月份、對手、條件裡的球員都屬於原本那季）
     const changeYear = (y) => {
         leaveGame(); setPeriod(window.Period.ALL); setPeriodOpen(false);
@@ -552,7 +554,7 @@ const App = () => {
         } else if (sched) {
             page = '完整賽程';
         } else if (lu) {
-            page = `組合數據（${lu.n || 2}人）`;
+            page = lu.n === 'bs' ? '組合數據（擋拆）' : `組合數據（${lu.n || 2}人）`;
         } else if (cmp) {
             page = '球員比較';
         } else if (vs) {
@@ -837,6 +839,9 @@ const App = () => {
                                 advanced={viewMode === 'TEAM' ? (teamSeq[teamIdx] || {}).advanced : null}
                                 playerAdvanced={viewMode === 'PLAYER' ? (((playerSeq[playerIdx] || {}).advanced || {})[selectedPlayer] || null) : null}
                                 teamGames={viewMode === 'TEAM' ? seasonGames : condTeam}
+                                itgSeason={isCloud ? itgSeason : null} itgType={viewType}
+                                partnersHref={window.UrlState.lineupsHref({ n: 2, season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType,
+                                    picks: currentPlayerId && selectedPlayer ? [window.UrlState.playerToken(currentPlayerId, selectedPlayer)] : [] })}
                             />
                         )}
 
@@ -933,6 +938,12 @@ const App = () => {
                             <window.PlaytypeSection title={viewMode === 'PLAYER' ? selectedPlayer + selTag : '全隊'}
                                 stats={currentStats} prevStats={prevStats} side={viewSide} onOpen={setSelectedCard}
                                 teamRank={viewMode === 'TEAM'} />
+                        )}
+                        {/* 擋拆（NBA Inside the Game，2026-12-19 起；整季快照，資料＝wolves_games_index/{season}_{type}_itg） */}
+                        {activeTab === 'playtype' && window.BallScreensSection && isCloud && (viewMode === 'TEAM' || currentPlayerId) && (
+                            <window.BallScreensSection season={itgSeason} type={viewType} side={viewSide} isTeam={viewMode === 'TEAM'}
+                                playerId={currentPlayerId} playerName={selectedPlayer}
+                                lineupsHref={window.UrlState.lineupsHref({ n: 'bs', season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType })} />
                         )}
 
                         {/* 跨季比較 */}

@@ -170,7 +170,8 @@
     // 組合頁內的切換：換人數時最少分鐘與檢視回到該人數預設；賽季、賽別是預設值時存空字串（網址不帶）
     const patchLu = (l, patch, phaseType) => {
         const x = { ...l, ...patch };
-        if ('n' in patch) { x.min = null; x.view = ''; x.picks = (l.picks || []).slice(0, patch.n); }
+        // n＝'bs'（擋拆分頁）時含球員的選擇先保留（擋拆分頁不用），切回人數分頁再照人數截斷
+        if ('n' in patch) { x.min = null; x.view = ''; x.picks = (l.picks || []).slice(0, typeof patch.n === 'number' ? patch.n : 5); }
         if ('season' in patch) x.season = patch.season === window.CURRENT_SEASON ? '' : patch.season;
         const season = x.season || window.CURRENT_SEASON;
         const type = 'type' in patch ? patch.type : (l.type || luDefType(l.season || window.CURRENT_SEASON, phaseType));

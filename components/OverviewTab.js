@@ -7,7 +7,7 @@
 // （後三者 2026-11-20 起，用逐場 bundle 的 adv 重算，見 GameAgg.teamAdvanced／playerAdvanced／onOff；篩選時不排名、近似值標 ≈）；
 // 其他區塊（Playtype 強弱項、雷達、Clutch、陣容）是整季快照，篩選時包 UI.Locked（變淡、不能點）；單場面板本來就是單場，不受影響
 // teamGames：全隊逐場（球員視角的在場／不在場要用全隊場次；全隊視角＝games；還沒載入＝null）
-const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null }) => {
+const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null }) => {
     const GA = window.GameAgg;
     const UI = window.UI;
     const clutchDefs = window.clutchDefs || [];
@@ -299,6 +299,12 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                     </UI.Ledger>
                 </UI.Section>
             </UI.Locked>)}
+
+            {/* 最佳搭檔（2026-12-19 起，BallScreens.js）：二人組合＋擋拆搭檔，整季資料 */}
+            {viewMode === 'PLAYER' && playerId && itgSeason && window.BestPartners && (
+                <window.BestPartners season={itgSeason} type={itgType} playerId={playerId} playerName={selectedPlayer}
+                    periodOn={periodOn} lineupsHref={partnersHref} />
+            )}
 
             {hasClutch && (<UI.Locked on={periodOn}>
                 <UI.Section title="Clutch" en="Per Game" accent="amber" sub="第四節或延長賽最後 5 分鐘、分差 5 分內（NBA 定義）· 整季快照 · 場均">

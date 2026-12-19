@@ -96,7 +96,8 @@ window.UrlState = (function () {
         // 組合數據：有 lineups 且沒有 v。s/t 是組合頁自己的賽季，不可改動主畫面的賽季／賽別
         if (q.has('lineups') && !q.get('v')) {
             out.luView = true;
-            out.luN = ['3', '5'].includes(q.get('n')) ? Number(q.get('n')) : 2;
+            // n=bs：擋拆分頁（2026-12-19 起，NBA Inside the Game）
+            out.luN = q.get('n') === 'bs' ? 'bs' : ['3', '5'].includes(q.get('n')) ? Number(q.get('n')) : 2;
             out.luPicks = (q.get('p') || '').split('~').filter(tok => tokenPlayerId(tok)).slice(0, 5);
             out.luMin = /^\d{1,4}$/.test(q.get('min') || '') ? Number(q.get('min')) : null;
             out.luView2 = out.luN === 2 && q.get('view') === 'mx' ? 'mx' : '';

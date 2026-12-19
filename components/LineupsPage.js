@@ -25,7 +25,9 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
             .catch(e => { console.error('lineups load fail', e); if (!cancelled) setDocState({ key, v: null, err: e }); });
         return () => { cancelled = true; };
     }, [key, retry]);
-    UI.useTabKeys(LINEUP_SIZES.map(String), (k) => onChange({ n: Number(k) }));
+    // 分頁：二人／三人／五人＋擋拆（n='bs'，2026-12-19 起，BallScreens.js）
+    const tabKey = (k) => (k === 'bs' ? 'bs' : Number(k));
+    UI.useTabKeys([...LINEUP_SIZES.map(String), 'bs'], (k) => onChange({ n: tabKey(k) }));
 
     const d = docState.key === key ? docState.v : undefined;
     const names = (d && d.players) || {};
@@ -78,6 +80,19 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
                     <UI.Note>{season} {type === 'playoffs' ? '季後賽' : '例行賽'}沒有組合數據{type === 'playoffs' ? '（沒有打進季後賽，或還沒開打）' : '（2022-23 以前的賽季沒有回補）'}。</UI.Note>
                 )}
             </div>
+        </div>
+    );
+
+    const tabBar = (
+        <UI.TabBar ariaLabel="組合人數" bleed value={String(n)} onChange={(k) => onChange({ n: tabKey(k) })}
+            tabs={[...LINEUP_SIZES.map(k => ({ key: String(k), label: <>{LINEUP_LABEL[k]}<span className="ml-1 font-mono text-[10px] font-normal text-slate-500">{(d.groups[String(k)] || []).length}</span></> })),
+                { key: 'bs', label: <>擋拆<span className="ml-1 font-mono text-[10px] font-normal text-slate-500 max-sm:hidden">Ball Screens</span></> }]} />
+    );
+    if (n === 'bs') return (
+        <div className="pb-10">
+            {header}
+            {tabBar}
+            {window.BallScreensPairs ? <window.BallScreensPairs season={season} type={type} /> : null}
         </div>
     );
 
@@ -255,8 +270,7 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
     return (
         <div className="pb-10">
             {header}
-            <UI.TabBar ariaLabel="組合人數" bleed value={String(n)} onChange={(k) => onChange({ n: Number(k) })}
-                tabs={LINEUP_SIZES.map(k => ({ key: String(k), label: <>{LINEUP_LABEL[k]}<span className="ml-1 font-mono text-[10px] font-normal text-slate-500">{(d.groups[String(k)] || []).length}</span></> }))} />
+            {tabBar}
 
             <div className="mt-3 flex min-w-0 items-center gap-2">
                 <span className="shrink-0 text-[12px] text-slate-500">含球員</span>

@@ -56,6 +56,8 @@ ORDER = [
     "splitConditions.js",
     "periodFilter.js",
     "compareData.js",
+    "itgData.js",
+    "BallScreens.js",
     "SingleGamePanel.js",
     "PreviewPanel.js",
     "GamePlaytype.js",

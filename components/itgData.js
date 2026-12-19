@@ -1,0 +1,125 @@
+// NBA Inside the Game 純計算（window.ITG；Node 測 tests/js/itg.test.js）。2026-12-19 起
+// 資料：loadItg(season, type) 讀的 wolves_games_index/{season}_{type}_itg（後端 nba_common.write_itg_doc）
+//   pairs.off/def：[{a, b, cov, GP, POSS, PTS, BALL_SCREENS, 各動作次數…}]，只存次數、0 不存（缺值當 0），比率在這裡算
+//     進攻端 a＝持球者、b＝掩護者；防守端 a＝防守持球者、b＝防守掩護者；cov＝'All' 或防守掩護者的策略
+//   bsTeam.off/def：{三碼: 列}（含後端推得的 PTS_PER_POSS、BS_PG、PCT_*）；players：{PlayerID: 縮寫名}
+// 用語（2026-12-19 使用者定）：roll 順下／pop 外拆／slip 假擋順下／ghost 假掩護；drop 沉退／switch 換防／blitz 夾擊／show 上提／
+//   up to touch 上提貼防／contain 延阻；over 擠過掩護／under 走掩護下方；reject 回絕掩護
+// 門檻與排序規則都集中在下面的常數，改一處即可
+(function () {
+    // 防守掩護者的策略（pairs 的 cov 值、欄位尾碼 SC_DEF_*）
+    const COV = [
+        { key: 'Drop', f: 'DROP', label: '沉退', color: '#236192' },
+        { key: 'Switch', f: 'SWITCH', label: '換防', color: '#FBBF24' },
+        { key: 'Blitz', f: 'BLITZ', label: '夾擊', color: '#F97316' },
+        { key: 'Show', f: 'SHOW', label: '上提', color: '#A78BFA' },
+        { key: 'Contain', f: 'CONTAIN', label: '延阻', color: '#60A5FA' },
+        { key: 'Up to Touch', f: 'UP_TO_TOUCH', label: '上提貼防', color: '#12A150' },
+        { key: 'Other', f: 'OTHER', label: '其他', color: '#475569' },
+    ];
+    // 掩護者動作（SC_*）、防守持球者（BH_DEF_*）
+    const SCR = [
+        { f: 'ROLL', label: '順下', color: '#12A150' }, { f: 'POP', label: '外拆', color: '#236192' },
+        { f: 'SLIP', label: '假擋順下', color: '#60A5FA' }, { f: 'GHOST', label: '假掩護', color: '#C4CED2' },
+        { f: 'OTHER', label: '其他', color: '#475569' },
+    ];
+    const BHD = [
+        { f: 'OVER', label: '擠過掩護', color: '#236192' }, { f: 'UNDER', label: '走掩護下方', color: '#60A5FA' },
+        { f: 'SWITCH', label: '換防', color: '#FBBF24' }, { f: 'BLITZ', label: '夾擊', color: '#F97316' },
+        { f: 'OTHER', label: '其他', color: '#475569' },
+    ];
+    const RULES = {
+        fewPoss: 20,        // 回合數少於這個灰字標「樣本少」
+        pairMin: 30,        // 組合頁預設只列擋拆 ≥ 30 次的組合
+        playerMin: 10,      // 球員區塊：該角色擋拆少於這個不列
+        mates: 3,           // 球員區塊列最常搭配的幾位
+        bestDuoMin: 150,    // 最佳搭檔．二人組合：同場至少幾分鐘
+        bestScreenMin: 40,  // 最佳搭檔．擋拆：至少幾次
+        bestTop: 3,
+    };
+    const num = (r, k) => (r && typeof r[k] === 'number' ? r[k] : 0);
+    const ppp = (r) => (num(r, 'POSS') ? num(r, 'PTS') / num(r, 'POSS') : null);
+    const share = (r, k) => (num(r, 'BALL_SCREENS') ? num(r, k) / num(r, 'BALL_SCREENS') : null);
+    // 一組分類的占比（分母＝這組分類的次數加總，和 NBA 網頁一致地以擋拆次數為基準時用 share）
+    const mix = (r, cats, prefix) => {
+        const tot = cats.reduce((s, c) => s + num(r, prefix + c.f), 0);
+        return cats.map(c => ({ ...c, n: num(r, prefix + c.f), share: tot ? num(r, prefix + c.f) / tot : 0 }));
+    };
+    const pairsOf = (doc, side) => (doc && doc.pairs && doc.pairs[side]) || [];
+    const pairKey = (r) => `${r.a}-${r.b}`;
+    const nameOf = (doc, id) => ((doc && doc.players) || {})[String(id)] || String(id);
+    // 組合清單（cov='All' 的列）；cov 給策略時另附該策略那一列（covRow）與占比（covShare）
+    const pairRows = (doc, side, { cov = 'All', min = 0 } = {}) => {
+        const rows = pairsOf(doc, side);
+        const byCov = {};
+        if (cov !== 'All') rows.forEach(r => { if (r.cov === cov) byCov[pairKey(r)] = r; });
+        return rows.filter(r => r.cov === 'All' && num(r, 'BALL_SCREENS') >= min).map(r => {
+            const covRow = cov === 'All' ? null : (byCov[pairKey(r)] || null);
+            return { ...r, key: pairKey(r), ppp: ppp(r), covRow, covShare: covRow ? num(covRow, 'BALL_SCREENS') / num(r, 'BALL_SCREENS') : (cov === 'All' ? null : 0) };
+        }).sort((x, y) => num(y, 'BALL_SCREENS') - num(x, 'BALL_SCREENS'));
+    };
+    // 一對組合遇到（防守端：使用）各種策略時：[{...策略, n, poss, ppp, share}]，依次數由多到少，0 次不列
+    const breakdown = (doc, side, a, b) => {
+        const rows = pairsOf(doc, side).filter(r => r.a === a && r.b === b);
+        const all = rows.find(r => r.cov === 'All');
+        const tot = num(all, 'BALL_SCREENS');
+        return COV.map(c => {
+            const x = rows.find(r => r.cov === c.key);
+            return { ...c, n: num(x, 'BALL_SCREENS'), poss: num(x, 'POSS'), ppp: ppp(x), share: tot ? num(x, 'BALL_SCREENS') / tot : 0 };
+        }).filter(o => o.n > 0).sort((x, y) => y.n - x.n);
+    };
+    // 防守掩護者最常用的策略（「其他」不算）
+    const topCoverage = (r) => COV.filter(c => c.key !== 'Other')
+        .map(c => ({ ...c, share: share(r, `SC_DEF_${c.f}`) || 0 })).sort((x, y) => y.share - x.share)[0] || null;
+    const teamRow = (doc, side, ab = 'MIN') => (doc && doc.bsTeam && doc.bsTeam[side] && doc.bsTeam[side][ab]) || null;
+    // 全聯盟加總（聯盟平均占比用）
+    const leagueSum = (doc, side) => {
+        const out = {};
+        Object.values((doc && doc.bsTeam && doc.bsTeam[side]) || {}).forEach(r => Object.keys(r).forEach(k => {
+            if (typeof r[k] === 'number' && !k.startsWith('PCT_') && k !== 'PTS_PER_POSS' && k !== 'BS_PG') out[k] = (out[k] || 0) + r[k];
+        }));
+        return out;
+    };
+    const leagueAvg = (doc, side, fn) => {
+        const rows = Object.values((doc && doc.bsTeam && doc.bsTeam[side]) || {});
+        const vals = rows.map(fn).filter(x => typeof x === 'number' && isFinite(x));
+        return vals.length ? vals.reduce((s, x) => s + x, 0) / vals.length : null;
+    };
+    // 球員某一角色的合計：role 'A'＝持球者（防守端：防守持球者）、'B'＝掩護者（防守端：防守掩護者）。
+    // 同一回合兩對組合各擋一次時兩對都會算到 → 回合數與每回合得分是近似值（畫面要註明）
+    const playerAgg = (doc, side, role, pid) => {
+        const me = role === 'A' ? 'a' : 'b', mate = role === 'A' ? 'b' : 'a';
+        const all = pairsOf(doc, side).filter(r => r.cov === 'All');
+        const rows = all.filter(r => r[me] === pid);
+        const out = {};
+        rows.forEach(r => Object.keys(r).forEach(k => {
+            if (typeof r[k] === 'number' && !['a', 'b', 'GP', 'TEAM_POSS'].includes(k)) out[k] = (out[k] || 0) + r[k];
+        }));
+        // 場數：這名球員在任何組合（兩種角色）出現過的最多場次，近似他的出賽數
+        const gps = all.filter(r => r.a === pid || r.b === pid).map(r => num(r, 'GP'));
+        out.gp = gps.length ? Math.max(...gps) : 0;
+        out.ppp = ppp(out);
+        out.mates = rows.slice().sort((x, y) => num(y, 'BALL_SCREENS') - num(x, 'BALL_SCREENS')).slice(0, RULES.mates)
+            .map(r => ({ id: r[mate], n: num(r, 'BALL_SCREENS'), poss: num(r, 'POSS'), ppp: ppp(r) }));
+        return out;
+    };
+    // 最佳搭檔．二人組合（組合文件 groups['2']）：同場 ≥ bestDuoMin 分鐘依淨效率排前 bestTop；一起最多的那位不在前面時補上（most: true）
+    const bestDuos = (lineups, pid) => {
+        const duos = (((lineups || {}).groups || {})['2'] || []).filter(d => d.ids.includes(pid)).map(d => ({ ...d, mate: d.ids.find(x => x !== pid) }));
+        const good = duos.filter(d => (d.min || 0) >= RULES.bestDuoMin).sort((x, y) => y.net - x.net).slice(0, RULES.bestTop);
+        const most = duos.slice().sort((x, y) => y.min - x.min)[0];
+        return most && !good.includes(most) ? [...good, { ...most, most: true }] : good;
+    };
+    // 最佳搭檔．擋拆（進攻端，不分他持球或他掩護）：≥ bestScreenMin 次依每回合得分排前 bestTop；補「最常」
+    const bestScreens = (doc, pid) => {
+        const all = pairsOf(doc, 'off').filter(r => r.cov === 'All');
+        const rows = [...all.filter(r => r.a === pid).map(r => ({ r, mate: r.b, role: 'handler' })),
+            ...all.filter(r => r.b === pid).map(r => ({ r, mate: r.a, role: 'screener' }))]
+            .map(o => ({ ...o, n: num(o.r, 'BALL_SCREENS'), poss: num(o.r, 'POSS'), ppp: ppp(o.r), roll: share(o.r, 'SC_ROLL') }));
+        const good = rows.filter(o => o.n >= RULES.bestScreenMin).sort((x, y) => y.ppp - x.ppp).slice(0, RULES.bestTop);
+        const most = rows.slice().sort((x, y) => y.n - x.n)[0];
+        return most && !good.includes(most) ? [...good, { ...most, most: true }] : good;
+    };
+    window.ITG = { COV, SCR, BHD, RULES, num, ppp, share, mix, pairsOf, pairKey, nameOf, pairRows, breakdown, topCoverage,
+        teamRow, leagueSum, leagueAvg, playerAgg, bestDuos, bestScreens };
+})();

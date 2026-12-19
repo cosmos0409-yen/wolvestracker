@@ -180,6 +180,28 @@ window.loadPreview = function (season) {
 // 快取：同頁面共用一次讀取；已結束賽季另存 window.Cache 命名空間 lu（7 天），當季不存（每天會變）。
 // 文件不存在回 null；讀取失敗往上拋（頁面顯示「重試」）
 const LINEUPS_TTL_MS = 7 * 24 * 3600 * 1000;
+// Inside the Game 文件 wolves_games_index/{season}_{type}_itg（擋拆組合、30 隊擋拆／區域聯防表、持球分數；每天覆寫）。
+// 已結束賽季走 window.Cache（命名空間 itg）；計算在 itgData.js（window.ITG）
+window.loadItg = function (season, type) {
+    if (!window.db || !window.firebaseModules) return Promise.resolve(null);
+    const id = `${season}_${type}_itg`;
+    const mem = (window.__itgMem = window.__itgMem || {});
+    if (mem[id]) return mem[id];
+    const cacheable = season !== window.CURRENT_SEASON;
+    if (cacheable) {
+        const c = window.Cache.get('itg', `${season}_${type}`);
+        if (c) return (mem[id] = Promise.resolve(c));
+    }
+    const { doc, getDoc } = window.firebaseModules;
+    const p = getDoc(doc(window.db, 'wolves_games_index', id)).then(snap => {
+        const v = snap.exists() ? snap.data() : null;
+        if (v && cacheable) window.Cache.set('itg', `${season}_${type}`, v, LINEUPS_TTL_MS);
+        return v;
+    });
+    p.catch(() => { if (mem[id] === p) delete mem[id]; });
+    return (mem[id] = p);
+};
+
 window.loadLineups = function (season, type) {
     if (!window.db || !window.firebaseModules) return Promise.resolve(null);
     const id = `${season}_${type}_lineups`;
