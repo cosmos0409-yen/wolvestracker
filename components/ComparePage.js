@@ -117,8 +117,8 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         const right = side === 'b';
         return (
             <div className={`flex min-w-0 items-center gap-3 border border-white/[0.08] p-2.5 sm:p-3 ${right ? 'flex-row-reverse text-right' : ''} max-sm:flex-col ${right ? 'max-sm:items-end' : 'max-sm:items-start'}`}>
-                <img src={`https://cdn.nba.com/headshots/nba/latest/260x190/${p.id}.png`} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
-                    className="h-[38px] w-[52px] shrink-0 rounded bg-white/[0.04] object-cover object-top sm:h-[47px] sm:w-16" />
+                {/* 大球員卡保留長方形（看得到肩膀）；其他地方 44px 以下一律圓形 */}
+                <window.UI.Face id={p.id} name={p.name} shape="rect" eager className="h-[38px] w-[52px] text-[12px] sm:h-[47px] sm:w-16" />
                 <div className="min-w-0 w-full">
                     <div className={`flex min-w-0 items-center gap-1.5 ${right ? 'flex-row-reverse' : ''}`}>
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: CMP_COLORS[side] }} aria-hidden="true"></span>

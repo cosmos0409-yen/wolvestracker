@@ -96,6 +96,15 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
         </React.Fragment>
     ));
     const textNames = (ids) => order(ids).map(id => names[id] || id).join(' · ');
+    // 組合欄（2026-12-19 起加官方大頭貼，名字照留）：二人／三人＝重疊小頭像＋名字一行；五人＝頭像在上、名字在下的小卡
+    const whoCell = (ids) => n === 5
+        ? <UI.FaceTiles ids={order(ids)} names={names} hi={pickNow} />
+        : (
+            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <UI.FaceStack ids={order(ids)} names={names} hi={pickNow} />
+                <span>{nameList(ids, pickNow)}</span>
+            </span>
+        );
     const f1 = (v) => typeof v === 'number' ? window.fix1(v) : '—';
     const sg = (v) => typeof v !== 'number' ? '—' : window.fixSigned(v);
     const tone = (v) => v > 0 ? 'text-[#12A150]' : v < 0 ? 'text-[#EF4444]' : 'text-slate-200';
@@ -114,7 +123,8 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
                     <span className={`font-display text-[26px] font-semibold leading-none tabular-nums ${cls}`}>{value}</span>
                     <span className="font-mono text-[11px] text-slate-500">{Math.round(r.min)} 分鐘</span>
                 </div>
-                <div className="mt-1.5 truncate text-[12px] text-slate-400" title={textNames(r.ids)}>{textNames(r.ids)}</div>
+                <div className="mt-2"><UI.FaceStack ids={order(r.ids)} names={names} size="xs" /></div>
+                <div className="mt-1 truncate text-[12px] text-slate-400" title={textNames(r.ids)}>{textNames(r.ids)}</div>
             </>) : <div className="mt-2 font-display text-[26px] font-semibold leading-none text-slate-600">—</div>}
         </div>
     );
@@ -147,13 +157,38 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
             </span>
         );
     };
+    // 手機：每組一張卡片（頭像在上、名字在下，每人占 20% 寬），數字旁直接標名稱，不靠表頭對欄（2026-12-19 使用者核可）
+    const kv = (label, value) => (
+        <div className="flex min-w-0 flex-col gap-px">
+            <span className="whitespace-nowrap text-[10.5px] text-slate-500">{label}</span>
+            <span className="whitespace-nowrap font-mono text-[14px] font-medium tabular-nums text-slate-100">{value}</span>
+        </div>
+    );
+    const card = (r) => (
+        <div className="border border-white/[0.08] bg-white/[0.02] px-2 pt-2 pb-1.5">
+            <UI.FaceTiles ids={order(r.ids)} names={names} hi={pickNow} fill size="md" />
+            <div className="mt-1.5 grid grid-cols-[1fr_1fr_1fr_1fr_1.2fr] border-t border-white/[0.08] pt-1.5">
+                {kv('分鐘', Math.round(r.min))}
+                {kv('進攻', f1(r.off))}
+                {kv('防守', f1(r.def))}
+                {kv('TS%', typeof r.ts === 'number' ? r.ts.toFixed(1) : '—')}
+                <div className="flex min-w-0 flex-col items-end gap-px text-right">
+                    <span className="whitespace-nowrap text-[10.5px] text-slate-500">淨效率</span>
+                    <span className={`whitespace-nowrap font-display text-[21px] font-semibold leading-none tabular-nums ${tone(r.net)}`}>{sg(r.net)}</span>
+                </div>
+            </div>
+        </div>
+    );
     const table = (
-        <UI.DataTable caption={`${LINEUP_LABEL[n]}組合`} rows={ok} rowKey={(r) => r.ids.join('-')} stackFirst limit={15} unit="組"
+        <UI.DataTable caption={`${LINEUP_LABEL[n]}組合`} rows={ok} rowKey={(r) => r.ids.join('-')} limit={15} unit="組"
             exportTitle={`${LINEUP_LABEL[n]}組合${pickNow.length ? `（含 ${pickNow.map(id => names[id]).join('、')}）` : ''}`}
             exportSource="資料：NBA.com Stats（Lineups）"
             initialSort={{ key: 'min', dir: 'desc' }}
+            mobileCard={card}
+            mobileSort={[{ key: 'min', label: '分鐘', dir: 'desc' }, { key: 'net', label: '淨效率', dir: 'desc' },
+                { key: 'off', label: '進攻', dir: 'desc' }, { key: 'def', label: '防守', dir: 'asc' }]}
             columns={[
-                { key: 'ids', label: '組合', align: 'left', render: (r) => nameList(r.ids, pickNow), sortValue: (r) => textNames(r.ids), csv: (r) => textNames(r.ids) },
+                { key: 'ids', label: '組合', align: 'left', render: (r) => whoCell(r.ids), sortValue: (r) => textNames(r.ids), csv: (r) => textNames(r.ids) },
                 { key: 'gp', label: '場數', en: 'GP' },
                 { key: 'min', label: '分鐘', en: 'MIN', render: (r) => Math.round(r.min) },
                 { key: 'off', label: '進攻效率', en: 'OffRtg', render: (r) => f1(r.off) },
@@ -232,7 +267,8 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
                         return (
                             <button key={id} type="button" aria-pressed={on} disabled={full} onClick={() => togglePick(id)}
                                 title={full ? `最多選 ${n} 人` : `${Math.round(playerMin[id])} 分鐘`}
-                                className={`min-h-[28px] shrink-0 rounded-full border px-3 text-xs whitespace-nowrap transition-colors ${on ? 'border-[#12A150] bg-[#12A150]/10 text-slate-50' : full ? 'cursor-not-allowed border-white/10 text-slate-600' : 'border-white/15 text-slate-400 hover:border-white/30 hover:text-slate-100'}`}>
+                                className={`inline-flex min-h-[28px] shrink-0 items-center gap-1.5 rounded-full border pl-1 pr-3 text-xs whitespace-nowrap transition-colors ${on ? 'border-[#12A150] bg-[#12A150]/10 text-slate-50' : full ? 'cursor-not-allowed border-white/10 text-slate-600' : 'border-white/15 text-slate-400 hover:border-white/30 hover:text-slate-100'}`}>
+                                <UI.Face id={id} name={names[id]} size="xs" />
                                 {names[id]}
                             </button>
                         );
@@ -257,7 +293,7 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
             {summary}
 
             <UI.Section className="mt-8" title={`${LINEUP_LABEL[n]}組合`} en={LINEUP_EN[n]} accent="blue"
-                sub={isMx ? '兩人同時在場上時球隊的淨效率；滑鼠移到格子看分鐘' : `點欄位標題排序 · 點上方球員只看含他的組合（最多選 ${n} 人）`}>
+                sub={isMx ? '兩人同時在場上時球隊的淨效率；滑鼠移到格子看分鐘' : `點欄位標題排序（手機用「排序」）· 點上方球員只看含他的組合（最多選 ${n} 人）`}>
                 {isMx ? matrix() : (ok.length ? table : <UI.Note>沒有符合條件的組合，試著把最少分鐘調低{pickNow.length ? '或少選幾位球員' : ''}。</UI.Note>)}
                 {!isMx && low > 0 && (
                     <p className="mt-3 border-l-2 border-amber-400 pl-2 text-[12px] leading-relaxed text-amber-200">

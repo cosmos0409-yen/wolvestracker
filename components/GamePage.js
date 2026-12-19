@@ -382,7 +382,6 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     // ── 焦點：兩隊各項最高 ＋ Four Factors ──
     const played = (tri) => box.players.filter(p => p.tricode === tri && p.stats && Object.keys(p.stats).length);
     const leaderOf = (tri, k) => played(tri).reduce((a, b) => (b.stats[k] > (a ? a.stats[k] : -1) ? b : a), null);
-    const headshot = (id) => `https://cdn.nba.com/headshots/nba/latest/260x190/${id}.png`;
     const ff = (t, o) => ({
         efg: (t.FGM + 0.5 * t.FG3M) / t.FGA * 100,
         tov: t.TOV / (t.FGA + 0.44 * t.FTA + t.TOV) * 100,
@@ -401,7 +400,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                             const pName = mine ? ((byPid[p.personId] || {}).name || p.name) : p.name;
                             return (
                                 <div key={tri} className="flex items-center gap-2.5 border-t border-white/[0.06] py-1.5 first:border-t-0">
-                                    <img src={headshot(p.personId)} alt="" loading="lazy" className="h-8 w-11 shrink-0 rounded bg-white/[0.04] object-cover object-top" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
+                                    <UI.Face id={p.personId} name={p.name} size="lg" />
                                     <div className="min-w-0 flex-1 text-[13px]">
                                         {mine ? <a href={playerHref(pName)} className={linkCls}>{p.name}</a> : <span title="對手球員沒有個人頁（只抓灰狼的季資料）">{p.name}</span>}
                                         <div className="font-mono text-[10px] text-slate-500">{tri} · {p.stats.PTS}分 {p.stats.REB}板 {p.stats.AST}助</div>

@@ -26,9 +26,7 @@ const RosterRail = ({ viewMode, selectedPlayer, players, playerIdOf, tagOf, onTe
                         return (
                             <button key={name} type="button" aria-pressed={active} onClick={() => onPlayer(name)}
                                 className={`${chip} pl-1 ${active ? on : off}`}>
-                                <img src={`https://cdn.nba.com/headshots/nba/latest/260x190/${playerIdOf(name)}.png`} alt="" loading="lazy"
-                                    onError={(e) => { e.target.style.visibility = 'hidden'; }}
-                                    className="h-7 w-7 rounded-full bg-white/[0.06] object-cover object-top" />
+                                <window.UI.Face id={playerIdOf(name)} name={name} size="md" />
                                 {name}
                                 {tag && <span className="font-mono text-[10px] text-amber-400/80">{tag}</span>}
                             </button>

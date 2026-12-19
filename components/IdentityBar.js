@@ -34,9 +34,7 @@ const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, ba
                     {viewMode === 'TEAM' ? (
                         <img src="https://cdn.nba.com/logos/nba/1610612750/primary/L/logo.svg" alt="" className="h-12 w-12 shrink-0" />
                     ) : (
-                        <img src={`https://cdn.nba.com/headshots/nba/latest/260x190/${playerId || 0}.png`} alt=""
-                            onError={(e) => { e.target.style.visibility = 'hidden'; }}
-                            className="h-12 w-12 shrink-0 rounded-full bg-white/[0.06] object-cover object-top" />
+                        <window.UI.Face id={playerId} name={name} size="xl" eager />
                     )}
                     <div className="min-w-0">
                         <h1 className="font-display text-[23px] sm:text-[28px] font-bold uppercase leading-none tracking-wide text-slate-50 truncate">

@@ -466,8 +466,61 @@ window.UI = (function () {
     // stackFirst：手機（< sm）把第一欄移到該列上方獨占一行、數字欄收窄，給第一欄很長的表（五人陣容）——否則名字在窄欄折成好幾行、右側欄位被擠到畫面外
     // limit：先排序全部列、只顯示前 limit 列，底下「顯示全部 N 列」（組合頁幾百組時用）；匯出 CSV 一律是全部列。unit：按鈕上的量詞
     // exportSource：匯出的資料來源說明（預設 NBA.com）
-    const DataTable = ({ columns, rows, initialSort = null, rowKey = (r, i) => i, caption, exportTitle, exportSource, stackFirst = false, limit = 0, unit = '列' }) => {
+    // ── 官方大頭貼（2026-12-19 起全站一律用這裡，不在各檔自己寫 <img>）──
+    // 來源 cdn.nba.com 的 260x190（每張約 15 KB、瀏覽器快取 12 小時；查不到人時 NBA 回通用剪影，不算錯誤）。
+    // 44px 以下一律圓形；shape="rect" 只給比較頁的大球員卡（保留肩膀）。載入失敗（CDN 掛掉）顯示姓名縮寫圓圈，不留空白。
+    // 名字一定要另外寫在旁邊（不只放照片）：這裡 alt=""、aria-hidden。eager：頁首那一張馬上載，其他捲到才載
+    const FACE_SIZE = {   // Tailwind class 寫完整，不可拼接
+        xs: 'h-5 w-5 text-[8px]',              // 20px：選擇鈕、摘要格的重疊頭像
+        sm: 'h-6 w-6 text-[9px]',              // 24px：表格裡的重疊頭像
+        md: 'h-7 w-7 text-[10px]',             // 28px：名單列、手機組合卡片
+        lg: 'h-[34px] w-[34px] text-[11px]',   // 34px：清單（本場領先）、五人小卡
+        xl: 'h-12 w-12 text-[14px]',           // 48px：身分列
+    };
+    const headshotUrl = (id) => `https://cdn.nba.com/headshots/nba/latest/260x190/${id || 0}.png`;
+    const initialsOf = (name) => {
+        const parts = String(name || '').replace(/\./g, ' ').split(/\s+/).filter(p => p && !/^(Jr|Sr|II|III|IV)$/i.test(p));
+        return ((parts[0] || '')[0] || '') + ((parts.length > 1 ? parts[parts.length - 1] : '')[0] || '');
+    };
+    const Face = ({ id, name, size = 'sm', shape = 'circle', className = '', eager = false, hi = false }) => {
+        const [bad, setBad] = React.useState(false);
+        React.useEffect(() => { setBad(false); }, [id]);
+        const round = shape === 'rect' ? 'rounded' : 'rounded-full';
+        const box = `${shape === 'rect' ? '' : FACE_SIZE[size] || FACE_SIZE.sm} ${className} shrink-0 ${round} bg-white/[0.06] ${hi ? 'ring-2 ring-[#12A150]' : ''}`;
+        if (bad || !id) return (
+            <span aria-hidden="true" className={`${box} inline-flex items-center justify-center font-medium uppercase text-slate-400`}>{initialsOf(name)}</span>
+        );
+        return <img src={headshotUrl(id)} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} decoding="async"
+            onError={() => setBad(true)} className={`${box} object-cover object-top`} />;
+    };
+    // 重疊的一排頭像（二人／三人組合、摘要格）：後一張往左疊、外框用底色隔開
+    const FaceStack = ({ ids, names = {}, size = 'sm', hi = [] }) => (
+        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+            {ids.map((id, i) => (
+                <span key={id} className={`inline-flex rounded-full ring-2 ring-[#0A1626] ${i ? (size === 'xs' ? '-ml-1.5' : '-ml-2') : ''}`}>
+                    <Face id={id} name={names[id]} size={size} hi={hi.includes(id)} />
+                </span>
+            ))}
+        </span>
+    );
+    // 頭像在上、名字在下的小卡（五人組合、手機組合卡片）。fill：在卡片裡每人占 20% 寬（二／三／五人都對齊在同樣位置）
+    const FaceTiles = ({ ids, names = {}, hi = [], fill = false, size = 'lg' }) => (
+        <div className={`flex items-start ${fill ? 'w-full' : 'gap-0.5'}`}>
+            {ids.map(id => (
+                <div key={id} className={`flex min-w-0 flex-col items-center gap-[3px] ${fill ? 'w-1/5' : 'w-[68px] shrink-0'}`}>
+                    <Face id={id} name={names[id]} size={size} hi={hi.includes(id)} />
+                    <span className={`max-w-full whitespace-nowrap text-[10.5px] leading-tight max-sm:text-[10px] ${hi.includes(id) ? 'font-medium text-slate-50' : 'text-slate-300'}`}>{names[id] || id}</span>
+                </div>
+            ))}
+        </div>
+    );
+
+    // mobileCard：給了就在手機（< sm）改成一列一張卡片（數字旁直接標名稱，不靠表頭對欄），桌機照舊是表格。
+    //   mobileSort：手機排序鈕 [{ key（欄位 key）, label, dir: 'asc'|'desc' }]；手機沒有表頭可點，所以另給。
+    //   排序、limit「顯示全部」、匯出都和表格共用同一份狀態
+    const DataTable = ({ columns, rows, initialSort = null, rowKey = (r, i) => i, caption, exportTitle, exportSource, stackFirst = false, limit = 0, unit = '列', mobileCard = null, mobileSort = null }) => {
         const [sort, setSort] = React.useState(initialSort);   // { key, dir: 'asc'|'desc' }
+        const cardRef = React.useRef(null);
         const [showAll, setShowAll] = React.useState(false);
         const wrapRef = React.useRef(null);
         const colOf = (k) => columns.find(c => c.key === k);
@@ -491,12 +544,29 @@ window.UI = (function () {
             header: columns.map(c => c.en ? `${c.label} ${c.en}` : c.label),
             rows: sorted.map(r => columns.map(c => c.csv ? c.csv(r) : (typeof r[c.key] === 'number' || typeof r[c.key] === 'string' ? r[c.key] : ''))),
         });
+        const shown = limit && !showAll ? sorted.slice(0, limit) : sorted;
+        // 匯出圖片：手機上表格是隱藏的，改拍卡片清單
+        const exportNode = () => (wrapRef.current && wrapRef.current.offsetParent !== null ? wrapRef.current : cardRef.current || wrapRef.current);
         return (
             <div>
             {exportTitle && (
-                <div className="mb-2 flex justify-end"><ExportMenu title={exportTitle} getNode={() => wrapRef.current} csv={csv} source={exportSource} /></div>
+                <div className="mb-2 flex justify-end"><ExportMenu title={exportTitle} getNode={exportNode} csv={csv} source={exportSource} /></div>
             )}
-            <div ref={wrapRef} className="overflow-x-auto border-t border-white/[0.08]" style={scrollHint}>
+            {mobileCard && (
+                <div className="sm:hidden">
+                    {mobileSort && (
+                        <div className="mb-2 flex items-center gap-2">
+                            <span className="shrink-0 text-[12px] text-slate-500">排序</span>
+                            <Seg size="sm" ariaLabel="排序" value={sort ? sort.key : ''} options={mobileSort.map(o => ({ value: o.key, label: o.label }))}
+                                onChange={(k) => setSort({ key: k, dir: (mobileSort.find(o => o.key === k) || {}).dir || 'desc' })} />
+                        </div>
+                    )}
+                    <ul ref={cardRef} className="grid gap-1.5" aria-label={caption}>
+                        {shown.map((r, i) => <li key={rowKey(r, i)}>{mobileCard(r, i)}</li>)}
+                    </ul>
+                </div>
+            )}
+            <div ref={wrapRef} className={`overflow-x-auto border-t border-white/[0.08] ${mobileCard ? 'max-sm:hidden' : ''}`} style={scrollHint}>
                 <table className="w-full text-sm border-collapse">
                     {caption && <caption className="sr-only">{caption}</caption>}
                     <thead>
@@ -522,7 +592,7 @@ window.UI = (function () {
                         </tr>
                     </thead>
                     <tbody>
-                        {(limit && !showAll ? sorted.slice(0, limit) : sorted).map((r, i) => {
+                        {shown.map((r, i) => {
                             // 條紋用列序（stackFirst 時一筆資料是兩個 <tr>，odd: 會錯位）
                             const zebra = i % 2 === 0 ? 'bg-white/[0.015]' : '';
                             const cellOf = (c) => (<>
@@ -763,5 +833,5 @@ window.UI = (function () {
         }
     }
 
-    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
+    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, Face, FaceStack, FaceTiles, headshotUrl, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
 })();
