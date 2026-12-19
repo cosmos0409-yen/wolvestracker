@@ -4,7 +4,7 @@
 //     進攻端 a＝持球者、b＝掩護者；防守端 a＝防守持球者、b＝防守掩護者；cov＝'All' 或防守掩護者的策略
 //   bsTeam.off/def：{三碼: 列}（含後端推得的 PTS_PER_POSS、BS_PG、PCT_*）；players：{PlayerID: 縮寫名}
 //   handle：{n, games, mine: 灰狼的持球片段, top}（NBA 只收 60 分以上）；zone.off/def：{三碼: 列}（2026-12-19 Phase 5 起前端讀）
-// 用語（2026-12-19 使用者定）：roll 順下／pop 外拆／slip 假擋順下／ghost 假掩護；drop 沉退／switch 換防／blitz 夾擊／show 上提／
+// 用語（2026-12-19 使用者定）：roll 順下／pop 外拆／slip 假擋順下／ghost 假掩護；drop 沉退／switch 換防／blitz 夾擊／show 上提後回位／
 //   up to touch 上提貼防／contain 延阻；over 擠過掩護／under 走掩護下方；reject 回絕掩護
 // 門檻與排序規則都集中在下面的常數，改一處即可
 (function () {
@@ -13,7 +13,7 @@
         { key: 'Drop', f: 'DROP', label: '沉退', color: '#236192' },
         { key: 'Switch', f: 'SWITCH', label: '換防', color: '#FBBF24' },
         { key: 'Blitz', f: 'BLITZ', label: '夾擊', color: '#F97316' },
-        { key: 'Show', f: 'SHOW', label: '上提', color: '#A78BFA' },
+        { key: 'Show', f: 'SHOW', label: '上提後回位', color: '#A78BFA' },
         { key: 'Contain', f: 'CONTAIN', label: '延阻', color: '#60A5FA' },
         { key: 'Up to Touch', f: 'UP_TO_TOUCH', label: '上提貼防', color: '#12A150' },
         { key: 'Other', f: 'OTHER', label: '其他', color: '#475569' },

@@ -8,6 +8,7 @@
 - 投籃熱圖每週 `python scripts/fetch_shotchart.py`（每日抓取已順帶增量；跨季 `--season 2024-25 --type regular`）
 - 單場回補 `python scripts/backfill_games.py --season S --type regular|playoffs|playin`（`--dates`／`--box-only`／`--adv-only`／`--onoff-only`／`--matchup-only`／`--playtype-only`；外隊 `--clean-players`；參數見「指令完整參數」）→「單場數據」
 - 歷史回補 `python scripts/backfill_history.py --season S --type T`（只補單項 `--only-*`，清單見「指令完整參數」）→「歷史賽季快照」
+- Inside the Game 只抓這批 `fetch_data.py --itg-only [--dry-run]`；歷史 `backfill_history.py --only-itg`；賽後 Blueprint 回補 `backfill_games.py --type regular --blueprint-only [--dry-run]` →「Inside the Game」
 - 回補 games 後必跑 `python scripts/build_bundles.py --all`；單場題材 `build_insights.py`（改 `INSIGHT_*` 先 `--dry-run --date …`）；賽前預覽 `build_preview.py`；薪資同步 `sync_salary.py`
 - 前端：改 `components/*.js` 後必跑 `python scripts/bundle.py`（勿手改 dist/；新電腦先 `npm ci`）；改 `icons/*.svg` 跑 `build_icons.py`；預覽 `python -m http.server 8000`
 - 測試 `python scripts/run_tests.py`（`--py`／`--js`；0 request）：改抓取、季平均、快取、薪資、成對規則後必跑；新的成對規則加進 `tests/py/test_contracts.py`；輸出走 `WOLVES_LOCAL_DIR`，不可寫 `_local/`
@@ -20,6 +21,7 @@
 - 聯盟名次：全隊類別 `team_id=0`＋`split_league()`；新欄位判斷方向（`RANK_LOWER_BETTER`／`RANK_SKIP`）；新命中率欄加 `PLAYER_RANK_ATT_PAIRS` →「Q: 想新增數據」
 - 快照的球員數據是整季合併（含季中轉隊前）：只算灰狼的累計值用逐場 bundle
 - 單場 Playtype 只由每日快照相減（`nc.split_game_playtypes`⇔前端 `GamePT.derive`，存 `wolves_team_games.playtype`）；單場整份 `.set()` 會洗掉它，重補後跑 `--playtype-only` →「單場數據」
+- Inside the Game API 只有整季：**不可套 `_with_date()`**（會被默默忽略）；新一支加 `ITG_PARTS`，放快照的類別加 `DATA_KEYS`；附加賽不抓；zone 的每回合得分是 NBA 口徑，不跟站內效率並列 →「Inside the Game」
 - NBA 請求：逐球員 shotchartdetail 只能每週；每日只准單場全隊查詢；回補分批；全部逾時多半是指紋被擋 → FAQ「NBA API 跑失敗」
 - Tracking「整組 0」前後端同規則（`tracking_zero_filled`⇔`cleanGameStats`）；前端讀單場數值一律經 `cleanGameStats`／`cleanGameDoc`
 - 排程是 Windows Task Scheduler（不用 GitHub Actions，IP 被擋）；.bat 必 CRLF、`chcp 65001`、無中文註解、Python 絕對路徑；`run_watchdog.bat` 的 stderr 不可導到 `watchdog_log.txt`；雜物放 `_local/`
@@ -27,9 +29,9 @@
 - Pages 偶發 `Deployment failed` → `gh run rerun <id>`
 
 ## Firestore 與快取
-- 新集合必在 Console 做兩件事：read 白名單（漏了會 `Missing or insufficient permissions`）、`*` 索引豁免 →「Firebase 設定」
+- 新集合必做兩件事：`firestore.rules` 加 read 規則並發佈（漏了會 `Missing or insufficient permissions`）、Console 加 `*` 索引豁免（服務帳號改不了）→「Firebase 設定」
 - 只能 doc id 升冪範圍／`getDoc`／整集合讀（欄位查詢、`orderBy desc`、`limitToLast` 會被拒）；前端 lite 無 `onSnapshot`、錯誤要接住；讀取 effect 必等 `isCloud`
-- 前端資料快取一律 `window.Cache`（不自己 `localStorage.setItem`）：清理或新增前端要讀的單場欄位 → `CACHE_NS.gc.ver` +1；歷史快照回補 → `hist` +1 →「localStorage 快取」
+- 前端資料快取一律 `window.Cache`（不自己 `localStorage.setItem`）：清理或新增前端要讀的單場欄位 → `CACHE_NS.gc.ver` +1；歷史快照回補 → `hist` +1；Blueprint `--force` 重抓 → `bp` +1 →「localStorage 快取」
 
 ## 前端
 - `components/*.js` 掛 `window.*`，`bundle.py` 依 ORDER 串接、esbuild 不改名識別字；Tailwind class 寫完整（不可字串拼接）；提交連 `dist/` 與 `index.html`；圖表自繪 SVG 不引套件
@@ -41,6 +43,7 @@
 - 欄位單位：`TM_TOV_PCT` 在 API 已是百分比、不再乘 100；全隊 Misc 沒有 `PFD`
 - 全域期間：逐場來源吃 `periodCtx`；整季快照包 `UI.Locked on={periodOn}`、個別缺值格給 `naNote`，**不可默默顯示沒篩選的數字**；新章節在 `TABS` 標 `period: true`
 - 元件一律用 `window.UI`（橫捲表展開列 `UI.ExpandRow`、長首欄 `stackFirst`、自訂橫捲加 `UI.scrollHint`）
+- 球員頭像一律 `UI.Face`（名字一定保留；手機表格有頭像＋名字時改每組一張卡片 `mobileCard`）→「色票與介面規則」
 - 數字用 `fix1`／`fixSigned`／`Num`／`UI.cellNum`，不在各檔另寫；聯盟名次只給當季快照格（`leagueRank`＋`rankWhy`），補充放 `note` 不黏進數值
 - 複製引用與加入引用籃都收在「?」小卡（`UI.Info` 的 `cite`／`quote`），格式在 `quoteFormat.js` →「色票與介面規則」
 - 同一個控制只放一處（全域期間例外：桌機在章節列、手機在身分列）；分頁列用 `UI.TabBar`；獨立整頁的網址參數不可叫 `v`
@@ -60,7 +63,7 @@
 | 單場 | `#game=日期[&tab=box\|compare\|shots\|pt][&bx=adv][&p=]` | `GamePage.js`、`PreviewPanel.js`、`GamePlaytype.js` |
 | 薪資 | `#cap[&s=][&tab=contracts\|picks\|rules]` | `CapPage.js` |
 | 對戰 | `#vs[=三碼][&r=][&t=][&m=]` | `MatchupHome.js`、`MatchupPage.js` |
-| 組合 | `#lineups[&n=2\|3\|5][&p=][&min=][&view=mx][&s=][&t=]` | `LineupsPage.js` |
+| 組合 | `#lineups[&n=2\|3\|5\|bs][&p=][&min=][&view=mx][&s=][&t=]` | `LineupsPage.js`、`BallScreens.js`（`n=bs` 擋拆） |
 | 比較 | `#cmp=ID-名字~ID-名字[&sa=][&sb=][&per=36][&pd=][&m=][&tab=detail\|trend\|pt][&g=]` | `ComparePage.js`、`compareData.js` |
 | 完整賽程 | `#schedule[&m=YYYY-MM][&f=home\|away]` | `SchedulePage.js` |
 

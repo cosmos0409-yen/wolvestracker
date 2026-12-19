@@ -1,7 +1,7 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-12-03（球員比較頁改版：在場／不在場、四個分頁＋細項子題卡片、桌機刊頭「比較」、雷達疊加隊友可開並排比較）
-> 前一次：2026-11-21（期間篩選停用區塊恢復：防守章節、得分組成跟著期間、在場／不在場加節奏、單場不在場節奏補存 `--onoff-only`；引用籃合成比較與併一行規則修正。同日另有單場 Playtype 分頁 `tab=pt`、Playtype 用詞改為「回合數／每回合得分」）
+> 最後更新：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
+> 前一次：2026-12-03（球員比較頁改版：在場／不在場、四個分頁＋細項子題卡片、桌機刊頭「比較」、雷達疊加隊友可開並排比較）
 
 ## 文件地圖與維護方式
 
@@ -48,6 +48,8 @@
 | 單場資料清理（整組 0） | `gamesData.js`（`cleanGameStats`） | 單場數據 | 2026-10-27 正式站掃描：資料顯示修正 |
 | 效能、手機入口、圖示 | `index.html`、`RadarPanel.js`、`icons/`、`build_icons.py` | 效能與無障礙 | 2026-10-28 效能與手機入口；2026-10-24 網站圖示（PWA／加入主畫面） |
 | 前端快取、測試、時區 | `cache.js`、`tests/`、`run_tests.py` | localStorage 快取、自動化測試 | 更新紀錄 2026-11-19（B、C、D 批） |
+| NBA Inside the Game（擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint） | `nba_common.py`（`ITG_*`、`blueprint_*`）、`itgData.js`、`BallScreens.js`、`ItgPlayer.js`、`ItgHandleZone.js`、`BlueprintGame.js` | Firebase 資料結構「Inside the Game」、單場比賽頁、FAQ「Inside the Game」；API 調查與欄位定義見 `doc/itg-research.md` | 2026-12-19 接入 NBA Inside the Game |
+| 球員頭像 | `ui.js`（`UI.Face`／`FaceStack`／`FaceTiles`）、`LineupsPage.js` | 色票與介面規則 | 2026-12-19 接入 NBA Inside the Game（頭像規則） |
 
 ---
 
@@ -63,6 +65,7 @@
 - 單場回補：`python scripts/backfill_games.py --season 2024-25 --type regular`（附加賽 `--type playin`，回補後 `build_bundles.py --season X --type playin`；2022-23 兩場已補）（補失敗場 `--dates 2024-11-21,2025-01-09`；只補 box score `--box-only`，每場 4 requests，2025-26 已補；已有 box 只補進階＋單場 On/Off `--adv-only`，每場 2 requests，2026-27 起才有；已有 box 只重抓單場 On/Off `--onoff-only`，每場 1 request（2026-11-21 補存不在場節奏時用，2026-27 起已補）；已有單場只補灰狼球員的最近防守者類別 `--matchup-only [--matchup-cats 2PT,Rim]`，每類每場 1 request，2026-27 起已補；由每日快照相減重算單場 Playtype `--playtype-only [--dry-run]`，0 request，2026-27 起才有材料）
 - 單場球員混入外隊：`backfill_games.py --season X --type Y --clean-players --dry-run`（多欄位對帳，0 request；確認後拿掉 `--dry-run` 寫入→`build_bundles.py`→前端單場快取鍵換版，見 doc/handover.md；2022-23～2025-26 已清）
 - 歷史回補：`python scripts/backfill_history.py --season 2024-25 --type regular`（完整類別終點快照；只補 Hustle 欄位加 `--only-hustle`、只補全隊最近防守者加 `--only-team-matchup`（4 requests）；只補最近防守者指定類別（球員＋全隊）加 `--only-matchup [--matchup-cats 2PT,Rim]`，每類每份 2 requests，2022-23 起兩分／護框已補；只補球員進階＋得分組成（含全隊進階）加 `--only-adv-scoring`，每份 6 requests，2022-23 起已補；只補組合頁文件加 `--only-lineups`，每份 3 requests，2022-23 起已補）
+- Inside the Game：每日抓取順抓 10 支 ITG API（引力、勝負影響值、出手難度、持球分數、區域聯防攻／守、擋拆全隊攻／守、擋拆組合攻／守），附加賽不抓；只抓這批 `python scripts/fetch_data.py --itg-only [--dry-run]`（11 requests，寫 ITG 文件並把類別補進最近一份快照）；歷史 `backfill_history.py --season S --type T --only-itg`（2025-26 全部、2024-25 只有擋拆；回補後 `CACHE_NS.hist` +1）。賽後 Blueprint：每日看最近 5 場、報告照理已出（比賽日 00:00 起 30 小時）又還沒存的才抓（每場 1 request）；回補 `backfill_games.py --type regular --blueprint-only [--dry-run] [--force]`（已存的略過；2026-27 已補 29 場）
 - 組合數據：每日抓取順抓二人／三人／五人全部組合 → `wolves_games_index/{season}_{type}_lineups`（每天覆寫、只留最新；+2 requests；`nba_common.lineups_consistent` 檢查分鐘加總，沒過不覆寫）；欄位／人數改 `LINEUP_DOC_FIELDS`／`LINEUP_GROUPS`
 - **逐場打包**：回補 games 後跑 `python scripts/build_bundles.py --all`（前端 Splits/總覽讀 bundle）
 - 單場題材：`python scripts/build_insights.py`（逐場 bundle＋box → `wolves_team_games/{date}.insights`，0 request，全部場次約 20 秒、只寫有變的；每日抓取有新場次自動跑；也算歷史定位標籤 `insights.marks`；改 `nba_common.INSIGHT_*` 門檻後先 `--dry-run --date …` 再重算，並把 `cache.js` 的 `CACHE_NS.gc.ver` +1）
@@ -81,6 +84,7 @@
 - 字體：`font-sans` Noto Sans TC／`font-display` Barlow Condensed（數字/標題）／`font-mono` JetBrains Mono（標籤/原文）；共用介面元件在 `components/ui.js`（`window.UI`：Section/StatCell/Ledger/PctBar/DataTable/Seg/TabBar/Chip/Note），新區塊一律用它組；可橫捲表格裡的展開列一律用 `UI.ExpandRow`（否則手機上內容跟著整張表攤開、落到畫面外）；第一欄很長的表（如五人陣容）給 `DataTable` 加 `stackFirst`（手機第一欄獨占一行，數字欄不橫捲）；自訂的橫捲容器加 `style={UI.scrollHint}`（右緣捲動陰影，`DataTable` 已內建）；只給真的有 percentile 的資料畫百分位條
 - 介面規則：複製引用收進「?」小卡（`UI.Info` 帶 `cite` 函式），不另放複製圖示；加入引用籃也在同一張小卡（`UI.Info` 帶 `quote`，`StatCell` 自動組，資料與排版在 `quoteFormat.js` 的 `window.Quote`，格式規則見 doc/handover.md；段標頭預設不加「●」——使用者文章的「●」是小節標題；抽屜預覽依 `Quote.renderBlocks` 分段、每段可單獨複製，手機也有）；`StatCell` 數值經 `UI.cellNum` 補齊小數位（-14.0%、54.0%），自組引用數值也要套用，不可直接塞四捨五入後的數字；名次以外的補充（歷史定位等）放項目的 `note`、不可黏進數值字串（否則「不帶名次」拿不掉）；手機版不放逐列「?」等次要按鈕，改給整組操作；聯盟名次只給全隊與球員的當季快照格（`StatCell rank={window.leagueRank(類別, 欄位)} rankWhy={window.rankWhy(類別, 欄位)}`，`window.RankCtx` 由 App 設定，`kind` 分 team／player；球員前 30 名綠字），逐球自算或期間平均的格子不掛；攻守切換只在 `TABS` 標 `sided` 的章節出現；平鋪指標清單用 `window.metricLabel(m)`（有 `longLabel` 優先）；Playtype 類型名用 `window.ptName(type)`（中文＋小字原文）；一位小數用 `window.fix1`（不出現 `-0.0`）、帶正負號用 `window.fixSigned`（四捨五入後是 0 就不帶號，不出現 `+0.0`）；`isNum`／`round1`／樣本標準差用 `window.Num`，不在各檔另寫；有逐場資料的防守群組列在 `window.GAME_DEFENSE_IDS`；預設一律看進行中賽季，不自動切到舊賽季（`selectedSeasonKey` 不存 localStorage，舊賽季只靠網址 `s=`）
 - 全域期間（`periodFilter.js` 的 `window.Period`、介面 `PeriodControl.js`，狀態在 App、網址 `pd=`／`c=`、不存 localStorage、換賽季或賽別回全季）：新區塊資料來自逐場 bundle／逐球就吃 `periodCtx`／`periodDates`，來自整季快照就包 `UI.Locked on={periodOn}`（變淡、標「整季數據 · 篩選時停用」、`inert` 不能點）——**不可默默顯示沒篩選的數字**；新章節跟得上期間要在 `TABS` 標 `period: true`；期間數字的引用由 `CiteCtx.period` 自動附上
+- 球員頭像（2026-12-19 起）：一律 `UI.Face({ id, name, size: 'xs'|'sm'|'md'|'lg'|'xl' })`（20～48px；44px 以下圓形，比較頁大卡用 `shape='rect'`；捲到才載入、載入失敗改顯示姓名縮寫圓圈），重疊小頭像用 `UI.FaceStack`、五人組合頭像在上名字在下用 `UI.FaceTiles`；**名字一定保留**，頭像只是輔助；手機表格同時有頭像和名字時改「每組一張卡片、數字旁標名稱」（`UI.DataTable` 的 `mobileCard`）
 - 統一規則：分頁列一律用 `UI.TabBar`（章節列／薪資頁／單場頁共用）；數字鍵切「目前畫面的分頁列」（主畫面章節由 App 處理、獨立整頁用 `UI.useTabKeys`，沒有分頁列的對戰頁不作用）；同一個控制只放一處（跨季疊圖賽別跟刊頭；全域期間篩選例外：**桌機膠囊在章節列右側、手機在身分列**，每種裝置仍只有一處）；攻守切換標「進攻端／防守端」，不和「防守」章節同字；`UI.Section` 右側操作手機上會自行換行，不可再加會撐寬頁面的固定寬度
 
 ### 硬性約束（完整說明）
@@ -118,6 +122,7 @@
   - 入口：身分列「比較」、搜尋、**桌機**刊頭導覽「比較」（`max-lg:hidden`，在比較頁亮起；手機刊頭維持四格）、總覽雷達疊加同季隊友後的「和 X 完整並排比較 →」；三處共用 App 的 `openCompareHere`
 - 完整賽程 `SchedulePage`（`#schedule[&m=YYYY-MM][&f=home|away]`，獨立整頁，只有當季）：只讀預覽文件；桌面月曆格、手機清單；入口在小月曆底部、單場頁返回列右側、搜尋（App `canSchedule`＝有預覽文件才出現）；隊徽 `window.teamLogo`，不用 lazy
 - **日期規則**：資料、網址、月曆、月份分組一律**美東**（前端 `window.etParts()`＝Intl America/New_York 含夏令，與後端 `nc.now_east()` 同規則；`seasonForDate`／`capSeasonForDate`／`getSeasonPhase`／`etToday` 都走它）；開賽時間一律經 `window.kickoffTPE`（「台北隔日 09:30」，依 utc 實算、不寫死＋1 天），美東今天用 `window.etToday()`，不要自己加減時區
+- **Inside the Game 資料層**（2026-12-19 起）：ITG 文件 `wolves_games_index/{season}_{type}_itg` 經 `gamesData.loadItg`（舊賽季 `Cache` 的 `itg`）；球員引力／勝負影響值／出手難度與全隊擋拆／區域聯防的每日值在每日快照（名次走 `window.leagueRank`）；賽後 Blueprint 經 `gamesData.loadBlueprint(date)`（`Cache` 的 `bp`）。純計算全在 `itgData.js` 的 `window.ITG`（門檻常數 `RULES`、`ZONE_SMALL`；測試 `tests/js/itg.test.js`）。**全部是整季數字**（Blueprint 例外，是單場），在主畫面一律包 `UI.Locked on={periodOn}`；沒有這批數據的賽季（2024-25 只有擋拆）整塊不顯示
 - 對戰分析（`#vs` 首頁 `MatchupHome`／`#vs=三碼` 單隊頁 `MatchupPage`，獨立整頁）：計算全在 `matchupData.js` 的 `window.Matchup`（只讀既有逐場 bundle＋交手場次單場文件）；範圍預設近三季（當季例行賽未滿 41 場多含一季）、`r=`／`t=` 不影響主畫面賽季；排序上色看偏離程度 z（差距 ÷ 逐場標準差/√n）；門檻全在 `constants.js` 的 `MATCHUP_RULES`；每節分差／對手 box 只有 2025-26 起的場次
 - 網址 hash 記住畫面（`urlState.js`；有 `v=` 時完全以網址為準，不退回 localStorage 偏好；球員 `p=ID-名字`（如 `1630162-anthony-edwards`，**只用 ID 對人**，`UrlState.playerToken`／`tokenPlayerId`、名字部分 `window.nameSlug`；舊連結的完整名字仍可讀）；賽季 `s=年份&t=賽別`（當季不寫 `s`；舊格式 `s=2025-26_playoffs` 仍可讀）；Splits 走勢 `m=指標&hl=日期`；全域期間 `pd=`（`W`、`last5`、`month:2026-11`、`opp:DEN`、`range:起:訖`）與條件 `c=`（如 `c=1630162:PTS:ge:30~T:TOV:le:12`，主畫面各章節都有效，`c=` 優先）；單場頁 `game=`（＋`tab=`）、薪資頁 `cap`、完整賽程 `schedule`、對戰 `vs`、組合 `lineups`、比較 `cmp` 都沒有 `v=`——**獨立整頁的參數不可叫 `v`**，否則會被當成主畫面連結）；快捷鍵 `/` 搜尋（`CommandPalette`）、數字鍵切目前畫面的分頁列（主畫面 `1–6` 章節、單場／薪資頁各自分頁）
 - **資料層分工**：季平均/Splits/趨勢/對戰、篩選期間時的總覽效率三塊與節奏、防守章節、得分組成（bundle 每場的 `stats`／`opp`／`adv`，見「各章節」）→ `GameAgg`(`gameAggregates.js`) 算 **bundle 逐場**（`gamesData.loadSeasonGames`，讀 `wolves_games_bundle`/`wolves_pgames_bundle` 單一 doc，避免 90+ 併發 getDoc 卡死）；Playtype/Clutch/Lineups 與沒篩選時的 On-Off／防守／得分組成 → 每日/歷史快照；投籃 → `wolves_shotcharts` 逐球；單場對手與 box score（含進階欄位與灰狼不在場 `OFF_*_RATING`）→ `wolves_team_games/{date}` 的 `opp`/`box`、`wolves_player_games/{date}` 的 `oppPlayers`（單場頁與對戰頁一律經 `gamesData.loadGameDocs` 讀）（2026-10 起的場次；box 另補了 2025-26）；跨季疊圖 → 各季 bundle（`GameAgg.metricOf`）＋多序列 `LineOverlay`
@@ -157,6 +162,11 @@ wolvestracker/
 │   ├── periodFilter.js              ← 全域期間 window.Period（apply、網址 pd=／c=、條件需要的逐場）
 │   ├── compareData.js               ← 球員比較計算 window.Compare（分組、細項子題、每 36 分鐘、差距最大、走勢）
 │   ├── matchupData.js               ← 對戰分析資料層 window.Matchup（範圍、對手彙整、偏離程度 z、標籤、勝負關鍵因子）
+│   ├── itgData.js                   ← Inside the Game 純計算 window.ITG（擋拆比率與組合、最佳搭檔、持球片段、區域聯防比較、Blueprint 彙總；門檻常數在此）
+│   ├── BallScreens.js               ← 擋拆：組合頁「擋拆」分頁、Playtype 章節擋拆區塊、總覽「最佳搭檔」
+│   ├── ItgPlayer.js                 ← 總覽「進階追蹤」（引力＋勝負影響值）、投籃「出手難度」、全隊「灰狼進階追蹤排行」
+│   ├── ItgHandleZone.js             ← 單場「本場精彩持球」、總覽「持球分數」、Playtype「區域聯防」、對戰頁「{對手} 的打法」
+│   ├── BlueprintGame.js             ← 單場投籃分頁「出手品質」、概要「NBA 單場聚焦」（賽後 Blueprint）
 │   ├── SingleGamePanel.js / Highlights.js ← 單場面板、近期異動
 │   ├── GamePage.js                  ← 單場比賽頁（#game=日期[&tab=]，單場分頁；未開打場次改畫 PreviewPanel）
 │   ├── GamePlaytype.js              ← 單場頁 Playtype 分頁（window.GamePT 純計算＋GamePlaytypeSection，tab=pt）
@@ -185,11 +195,11 @@ wolvestracker/
 │   └── app.css                      ← 自動產生，勿手改
 ├── scripts/
 │   ├── nba_common.py                ← 共用模組：SESSION/重試/欄位設定表/所有抓取函式
-│   ├── fetch_data.py                ← 每日當季數據爬蟲（含寫入前去重；--games-only 只抓單場；執行結果寫 fetch_status.json）
+│   ├── fetch_data.py                ← 每日當季數據爬蟲（含寫入前去重；--games-only 只抓單場；--itg-only 只抓 Inside the Game；執行結果寫 fetch_status.json）
 │   ├── watchdog.py                  ← 每日抓取看門狗（15:00 檢查、分級補抓、最後逐場對帳、桌面通知；--dry-run／--test-notify／--check-data）
-│   ├── backfill_history.py          ← 歷史賽季回補腳本（import nba_common；--only-hustle／--only-team-matchup／--only-matchup／--only-adv-scoring／--only-lineups 只補單項）
+│   ├── backfill_history.py          ← 歷史賽季回補腳本（import nba_common；--only-hustle／--only-team-matchup／--only-matchup／--only-adv-scoring／--only-lineups／--only-itg 只補單項）
 │   ├── fetch_shotchart.py           ← 投籃熱圖爬蟲（每週，逐球員 + 全隊）
-│   ├── backfill_games.py            ← 單場數據回補（DateFrom=DateTo 逐場；--index-only 產索引；--box-only 只補 box score；--adv-only 已有 box 的場次只補進階＋單場 On/Off；--matchup-only 只補灰狼球員的最近防守者指定類別；--clean-players 對帳剔除非當時隊員）
+│   ├── backfill_games.py            ← 單場數據回補（DateFrom=DateTo 逐場；--index-only 產索引；--box-only 只補 box score；--adv-only 已有 box 的場次只補進階＋單場 On/Off；--matchup-only 只補灰狼球員的最近防守者指定類別；--blueprint-only 只補賽後 Blueprint；--clean-players 對帳剔除非當時隊員）
 │   ├── sync_salary.py               ← 薪資同步：Google Sheet 發佈的 CSV → wolves_salary/main（每日排程順跑）
 │   ├── build_preview.py             ← 賽前預覽：賽程檔＋30 隊數據 → wolves_games_index/{season}_preview（每日由 fetch_data 呼叫；--dry-run）
 │   ├── build_insights.py            ← 單場題材：逐場 bundle＋box → wolves_team_games/{date}.insights（每日由 fetch_data 呼叫；--date／--season／--dry-run）
@@ -207,6 +217,7 @@ wolvestracker/
 ├── _local/                          ← 本機雜物（不進版控）：backfill/ 回補驗證檔（backfill_history.py 寫這裡）、logs/ 舊 log 與封存的 fetch_log、debug/ 早期除錯腳本
 └── doc/
     ├── handover.md                  ← 本文件（現況）
+    ├── itg-research.md              ← NBA Inside the Game 調查（各 API 參數實測、欄位定義、口徑、Blueprint 結構；接入前寫的參考文件）
     └── history.md                   ← 開發紀錄（各功能設計過程、使用者確認過的決定、已完成項目、更新紀錄）
 ```
 
@@ -436,26 +447,9 @@ Set-ScheduledTask -InputObject $m
 
 ### Firestore 安全規則
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /wolves_team_stats/{date}        { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_player_stats/{date}      { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_team_history/{docId}     { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_player_history/{docId}   { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_shotcharts/{docId}       { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_player_games/{date}      { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_team_games/{date}        { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_games_index/{docId}      { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_games_bundle/{docId}     { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_pgames_bundle/{docId}    { allow read: if request.auth != null; allow write: if false; }
-    match /wolves_salary/{docId}           { allow read: if request.auth != null; allow write: if false; }
-  }
-}
-```
+規則檔就是 repo 的 `firestore.rules`（2026-12-07 進版控，所有集合公開唯讀、不可寫；前端已不做匿名登入）。12 個集合：`wolves_team_stats`、`wolves_player_stats`、`wolves_team_history`、`wolves_player_history`、`wolves_shotcharts`、`wolves_player_games`、`wolves_team_games`、`wolves_games_index`、`wolves_games_bundle`、`wolves_pgames_bundle`、`wolves_salary`、`wolves_blueprints`（2026-12-19 加）。
 
-> ⚠️ 新增集合時必須同步在 Firebase Console 加上對應 match 並重新發佈，否則前端會報 `Missing or insufficient permissions`。
+> ⚠️ 新增集合：在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加一行 `match /新集合/{docId} { allow read: if true; allow write: if false; }`，再發佈。發佈方式二選一：Firebase Console → Firestore → 規則貼上整份；或用服務帳號呼叫 Firebase Rules API（建 ruleset → 更新 release `cloud.firestore`，2026-12-19 `wolves_blueprints` 就是這樣發佈的；服務帳號**沒有** `:test` 權限，直接建 ruleset 時會順便編譯檢查）。發佈前先讀線上規則跟 repo 比對，確定一致才換。漏了前端會報 `Missing or insufficient permissions`。
 
 ### API Key Referrer 白名單（Google Cloud Console）
 
@@ -570,8 +564,15 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - **sync_salary.py 檢查**：必要欄位、型別、允許值清單、同人同季重複、門檻順序、薪資當季（含）以前有合約的賽季必須有門檻與稅率；有錯誤就不寫入並以 exit 1 結束（印出分頁與列號）。對帳（逐季加總 vs `ref_*_total`）不符只警告。內容 hash 與 Firestore 相同就略過寫入。`--dry-run` 只印摘要、`--local DIR` 改讀本地 CSV（測試用）
 - **兩種總額**（用 Spotrac 數字逐元驗證過）：奢侈稅薪資＝Σ 標準合約 cap hit＋死錢（薪資帽空間、奢侈稅都用它）；apron 薪資＝奢侈稅薪資＋Σ unlikely incentives（判定兩條 apron 用它）。薪資帽空間不含 cap hold，所以和 Spotrac 的 Cap Space 不同（Spotrac 含 cap hold）
 
+### Inside the Game（2026-12-19 起；API 調查見 `doc/itg-research.md`）
+- **只有整季數字**：ITG API 的日期、場次、對手參數都會被默默忽略（不報錯、照回整季），所以**絕對不能套 `_with_date()`**；各支有 NBA 自己的出賽／出手門檻，未達門檻的人抓不到（前端寫「未達 NBA 門檻」）。附加賽不抓。抓取都在 `nba_common.py` 的 `ITG_*` 區塊（`ITG_PARTS` 一支一行、`ITG_PLAYER_FIELDS` 要留的欄位、`ITG_FIRST_SEASON` 最早有資料的賽季），失敗只印警告、不擋其他寫入
+- **每日快照**（`DATA_KEYS` 已含）：球員 `gravity`／`leverage`／`shotq`（playerName 為 key，每列含 `playerId`；名次在 `ranks`，名次排在 NBA 公布的合格名單內）；全隊 `bs_off`／`bs_def`（擋拆，次數欄＋推得的 `PCT_*`、`PTS_PER_POSS`、`BS_PG`）與 `zone_off`／`zone_def`（區域聯防），名次在 `ranks`。歷史快照（`--only-itg`）是 PlayerID key、沒有名次
+- **ITG 文件 `wolves_games_index/{season}_{type}_itg`**（每天覆寫，約 430 KB，上限 `ITG_DOC_MAX_BYTES` 900 KB 超過從擋拆組合次數最少的列砍並記 `trimmed`）：`{ season, seasonType, asOf, updatedAt, players: {PlayerID: 縮寫名}, pairs: {off, def}（灰狼擋拆組合，一列＝持球者 a × 掩護者 b × 防守策略 cov，只存次數、0 不存）, bsTeam: {off, def}（30 隊擋拆）, zone: {off, def}（30 隊區域聯防）, handle: { n, games, mine: 灰狼持球片段（含 date、opp、video.url／thumb）, top: 全聯盟最高 25 段 }, shotqLeague（出手難度合格名單的中位數與 P10／P90）, seasonVals: {PlayerID: {g 整季引力, l 整季勝負影響值}}（全聯盟；單場頁「NBA 單場聚焦」附整季值用，2026-12-19 加）, trimmed }`。哪一塊沒抓到就沿用舊文件那一塊；內容相同略過寫入
+- **口徑**：引力 `AVGGRAVITYSCORE`＝影格加權（網頁顯示的值），`GRAVITYSCORE` × GP＝逐場總和（日後可快照相減拆單場）；勝負影響值 API 值＝勝率變化，畫面照 NBA 網頁 ×10；出手難度的「第 1」＝最難（不分好壞）；**區域聯防的每回合得分是 NBA 口徑（只算半場、推定不含罰球，聯盟平均約 0.79），只拿來比 zone 對人盯人，不可跟站內效率並列**；持球分數 NBA 只收 60 分以上的片段，影片是 NBA 的、只連結不嵌入
+- **賽後 Blueprint `wolves_blueprints/{比賽日}`**（一場一份約 35 KB）：來源是 `www.nba.com/inside-the-game/blueprint/{GAME_ID}/postgame` 的 `__NEXT_DATA__`，報告約在比賽隔天美東 06:00 產出。只存數值（使用者決定）：`{ gameId, date, home, away, shots: [{ p 節, gc 比賽時間, sc 進攻時間, t3, m 進了沒, s 射手, tm, d 最近防守者, xfg 預期命中率, x, y（同 shotchartdetail 座標）, e, cd 干擾距離(吋), ch, sv, spd, dist 出手距離(呎), rt }], players: {PlayerID: {n, tm}}, gravity: {home, away}, leverage: {home, away}, defense: {home, away}（防守聚焦）, updatedAt }`。不存：英文摘要與影片說明、戰術群組（只有編號沒有名稱）、表現摘要（與 box 重複）、引力熱圖（太大）。NBA 約涵蓋 95% 的出手（補籃這類不評分），前端寫「涵蓋 N／全場 M 球」。抓取 `nc.capture_blueprints`（已存的略過、報告未出就下次再試）
+
 ### 寫入前去重
-`fetch_data.py` 寫入前會抓最近 14 天最新一筆，深度比對 `DATA_KEYS`（stats／base／tracking／shooting／clutch／lineups／defense／onoff／advanced／scoring／ranks；新增快照欄位要加進來，`tests/py/test_fetch_flow.py` 會檢查），完全相同則跳過寫入避免堆積無意義文件。
+`fetch_data.py` 寫入前會抓最近 14 天最新一筆，深度比對 `DATA_KEYS`（stats／base／tracking／shooting／clutch／lineups／defense／onoff／advanced／scoring／ranks／gravity／leverage／shotq／bs_off／bs_def／zone_off／zone_def；新增快照欄位要加進來，`tests/py/test_fetch_flow.py` 會檢查），完全相同則跳過寫入避免堆積無意義文件。
 
 ### Firestore 方案與用量（2026-10-19 實測更正）
 - **專案是 Blaze（即付即用），不是 Spark**（Firebase Console 專案總覽可見）。免費額度：儲存 1 GiB、讀取 5 萬次/天等；**超過不會停擺而是開始計費**（單價見 Google Cloud 價目，本手冊不記數字以免過期）。單欄位索引設定上限 1,000 個（開帳單的專案）。
@@ -581,7 +582,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 實際儲存量：服務帳戶無 Monitoring 權限，需用自己的帳號到 Google Cloud Console → 監控 → Metrics Explorer → 資源「Firestore Database」的 storage 指標查看。
 
 ### Firestore 索引豁免（2026-10-19 起）
-- **11 個集合都在 Firebase Console → Firestore → 索引 → 自動 → 豁免項目，設定 `欄位路徑 = *`、範圍「集合」、遞增/遞減/陣列全停用**：`wolves_team_games`、`wolves_player_games`、`wolves_player_stats`、`wolves_team_stats`、`wolves_shotcharts`、`wolves_pgames_bundle`、`wolves_games_bundle`、`wolves_player_history`、`wolves_team_history`、`wolves_games_index`、`wolves_salary`（2026-10-20 加）。map 欄位的子欄位會繼承豁免；之後新增的欄位（如對手 `opp`/`oppPlayers`/`box`）自動涵蓋。
+- **12 個集合都在 Firebase Console → Firestore → 索引 → 自動 → 豁免項目，設定 `欄位路徑 = *`、範圍「集合」、遞增/遞減/陣列全停用**：`wolves_team_games`、`wolves_player_games`、`wolves_player_stats`、`wolves_team_stats`、`wolves_shotcharts`、`wolves_pgames_bundle`、`wolves_games_bundle`、`wolves_player_history`、`wolves_team_history`、`wolves_games_index`、`wolves_salary`（2026-10-20 加）、`wolves_blueprints`（2026-12-19 加）。確認方式（唯讀）：Firestore Admin API `collectionGroups/-/fields?filter=indexConfig.usesAncestorConfig:false`，每個集合的 `fields/*` 應是 0 個索引。map 欄位的子欄位會繼承豁免；之後新增的欄位（如對手 `opp`/`oppPlayers`/`box`）自動涵蓋。
 - **為什麼可以全關**：前端與腳本只用「文件 ID 範圍查詢」（`App.js` 的 `where(documentId(), ...)`）、單一文件讀取（`getDoc`）與整集合讀取（`stream()`），這三種用的是內建的文件 ID 索引，不受豁免影響（2026-10-19 逐集合實測通過）。
 - **副作用**：任何依欄位內容的查詢（`where('date', ...)`、`where('stats.PTS', ...)`、`orderBy('timestamp')`）都會回 `FAILED_PRECONDITION: The query requires an index`。真的需要時，只替那一個欄位在同頁新增一筆「啟用」的豁免即可，不必整個集合恢復。
 - **復原**：同頁刪除該集合那一筆豁免，Firestore 會在背景重建索引（數分鐘，視文件數）。
@@ -620,7 +621,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 其他（如 `'2024-25_playoffs'`）：history mode，`getDoc` 一次拿賽季終點快照，date 顯示賽季 label，日期切換隱藏
 
 ### localStorage 快取
-- 2026-11-19 起所有資料快取統一走 `window.Cache`（`components/cache.js`）：鍵 `wt_c_{命名空間}_{版本}_{key}`、值 `{ e: 到期, t: 寫入時間, v }`。命名空間與用途：`gc` 單場兩份文件（本季 1 天、舊季 7 天；單場頁、對戰頁、總覽單場面板共用 `loadGameDocs`）、`idx` 舊賽季比賽索引（30 天）、`pv` 賽前預覽（3 小時）、`lu` 舊賽季組合（7 天）、`hist` 歷史快照（24 小時）。換版只改 `CACHE_NS` 的 `ver`；開站時 `Cache.purge()` 清掉過期、版本不對與舊格式（`wt_gc_`／`wt_game_`／`wt_history_` 等）的鍵；存滿時 `evict` 依寫入時間刪最舊的四分之一再重寫（最多 4 輪）。除錯：瀏覽器 console `Cache.stats()` 看各命名空間筆數與 KB
+- 2026-11-19 起所有資料快取統一走 `window.Cache`（`components/cache.js`）：鍵 `wt_c_{命名空間}_{版本}_{key}`、值 `{ e: 到期, t: 寫入時間, v }`。命名空間與用途：`gc` 單場兩份文件（本季 1 天、舊季 7 天；單場頁、對戰頁、總覽單場面板共用 `loadGameDocs`）、`idx` 舊賽季比賽索引（30 天）、`pv` 賽前預覽（3 小時）、`lu` 舊賽季組合（7 天）、`hist` 歷史快照（24 小時）、`itg` 舊賽季 Inside the Game 文件（7 天）、`bp` 賽後 Blueprint（30 天；報告寫入後不再變，`--force` 重抓後要 +1）。換版只改 `CACHE_NS` 的 `ver`；開站時 `Cache.purge()` 清掉過期、版本不對與舊格式（`wt_gc_`／`wt_game_`／`wt_history_` 等）的鍵；存滿時 `evict` 依寫入時間刪最舊的四分之一再重寫（最多 4 輪）。除錯：瀏覽器 console `Cache.stats()` 看各命名空間筆數與 KB
 - 歷史快照（`hist`）存 `{ team, player }` 原始 doc 24 小時；切換到歷史賽季先查快取、沒有才讀 Firestore，跨季比較逐季共用同一份。**歷史快照有任何回補（加欄位或重跑 `backfill_history.py`）都要把 `CACHE_NS.hist.ver` +1**，否則讀者 24 小時內看不到
 - 其他換版時機：清理 Firestore 單場資料、或單場文件新增前端要讀的欄位 → `gc` +1；賽前預覽文件格式改了 → `pv` +1；舊賽季組合文件重寫 → `lu` +1
 - 不經 `Cache` 的（不是快取、不會被清）：偏好 `wt_pref_*`、雷達軸 `wt_radar_axes_*`、引用籃 `wt_quote_*`。2026-11-19 前各處自有快取鍵（`wt_gc_v7_`、`wt_game_v4_`、`wt_history_v*_`、`wt_pv_v1_`、`wt_games_index_v3_` 等）的換版歷程見 history.md 更新紀錄
@@ -657,6 +658,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 標色 `judge()`：`neutral` 指標不判、分母 < 5 標樣本少、其餘依 `betterIsLarger`。**新增次數類指標要在 `constants.js` 加 `neutral: true`**
 - 降級：沒有 `box` → 只顯示灰狼進階清單；沒有 `opp` → 球隊對比右側「—」並說明；沒有每節比分 → 看板不畫 linescore、不顯示比賽資訊；投籃點沒有 → 說明賽後隔天才會併入
 - 手機：球員選擇鈕放區塊內容第一行（十幾個 chip 放在 `UI.Section` 的 `right` 會撐寬版面）
+- **Inside the Game 區塊**（2026-12-19，附加賽都不顯示）：概要在「本場焦點」後依序是「本場精彩持球」（`window.GameHandles`，讀 ITG 文件 `handle.mine` 這天的片段；隔天才更新，這場沒有片段寫說明）與「NBA 單場聚焦」（`window.GameSpotlight`，讀 Blueprint 的 gravity／leverage／defense，整季值取 ITG 文件 `seasonVals`——單場頁是首頁、為了速度不讀每日快照，所以不可改回讀快照）；投籃分頁在「本場投籃」下面是「出手品質」（`window.GameShotQuality`：兩隊預期 vs 實際、每一球依預期命中率上色的半場 SVG、球員表（手機卡片）、最難的 3 顆進球；1280 寬以上投籃圖與球員表才並排）。Blueprint 還沒產出的場次兩塊都不顯示
 - **Playtype 分頁**（2026-11-21，`GamePlaytype.js`，網址 `tab=pt`，排在投籃後）：單場文件有 `playtype` 才出現分頁（舊賽季、賽後快照還沒寫好的場次沒有）；`ok: false` 只顯示「因資料來源欠缺而無資料」。只有全隊
   - `GamePT.derive(pt, side)`（純計算，`tests/js/gamept.test.js`）：頻率＝本類回合數 ÷ 全類；PPP 取兩位；差值＝**顯示的兩個數相減**（畫面不會對不起來）；防守端失分少＝好；本場回合數 < `MIN_POSS`（5）不判好壞、整列變淡；賽前季均＝`pre*` ÷ `preGP`
   - 版面：標題右側自帶攻守切換（`UI.SIDE_OPTIONS`，只控制這一塊）→ 4 格摘要（回合數、Synergy 得分 vs 實際比分、每回合得分 vs 賽前季均、最常見類型）→「＋ 整組加入」→ 表格（桌面 8 欄：類型、回合數、頻率條＋季均刻度、得分、FGM-FGA、PPP、賽前季均、差；手機 4 欄：類型＋小字頻率、回合數、PPP、vs 季均）→ 頁尾說明（得分合計 vs 實際、防守端沒有 Cut／Misc、百分位不顯示）
@@ -807,6 +809,13 @@ Firestore Rules 沒涵蓋 history collections。貼上本文件「Firestore 安�
 - **「?」小卡**：只改 `constants.js` 的 `HISTORY_RULES`，不用重算
 - `min_att`／`minAtt`、`min_n`／`minN` 兩邊必須同值；想讓別的格子也有標籤，把欄名加進 `INSIGHT_MARK_METRICS` 並確認該欄在球員逐場 bundle 裡
 
+### Q: Inside the Game 數據沒更新／想調門檻或位置
+- **沒更新**：`fetch_log.txt` 找「ITG 文件已寫入」「Blueprint 已寫入」；ITG 某支失敗只印「⚠️ Inside the Game 沒抓到：…」，文件沿用舊塊、隔天自動重試。手動：`python scripts/fetch_data.py --itg-only --dry-run`（看筆數與大小，輸出在 `_local/itg_dry_run.json`）→ 拿掉 `--dry-run` 寫入；Blueprint `python scripts/backfill_games.py --type regular --blueprint-only --dates YYYY-MM-DD`。Blueprint 頁回「還沒有賽後報告」＝NBA 還沒產出（比賽隔天美東 06:00 後）
+- **門檻與排序**：擋拆組合頁預設次數、最佳搭檔（二人同場分鐘、擋拆次數）都在 `itgData.js` 的 `RULES`；區域聯防「樣本小」在 `ZONE_SMALL`（100 回合）；名次方向在 `nba_common.ITG_PLAYER_RANKS`／`ITG_TEAM_RANKS`
+- **NBA 改欄位或多一支 API**：`nba_common.ITG_PARTS` 加一行＋要留的欄位清單；放快照的話加進 `fetch_data.py` 的 `DATA_KEYS`；`tests/py/fake_nba.py` 加假回應、`tests/py/test_itg.py` 加測試；歷史回補後 `CACHE_NS.hist` +1
+- **單場化**（還沒做）：引力用相鄰兩天快照的「`GRAVITYSCORE` × GP」相減、擋拆用次數相減，作法比照 `split_game_playtypes`；快照沒寫成的日子一樣救不回來
+- **用語**：定案譯名在 `doc/itg-research.md` 開頭（擋拆策略：沉退、換防、夾擊、上提後回位、上提貼防、延阻；持球者防守：擠過掩護、走掩護下方；掩護者：順下、外拆、假擋順下、假掩護），不可用「影響力」（PIE）與「關鍵」（Clutch）
+
 ### Q: 薪資資料怎麼更新
 改 Google Sheet（或把 Spotrac／Fanspo 截圖、網頁文字給 Claude 轉成新列）。每日排程會自動同步；想立刻生效就手動跑 `python scripts/sync_salary.py`（先 `--dry-run` 看摘要）。發佈的 CSV 有幾分鐘快取，剛改完可能讀到舊版，稍等再跑。何時要更新：休賽期簽約、選項執行、交易截止日、裁員、10 天合約、牽涉選秀權的交易、觸發鎖死；每年 7 月新門檻；每季季末 `tax_history` 加一列。
 
@@ -871,7 +880,8 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 ### C. 常見雷區（都踩過，務必記得）
 
 - **新 Firestore 集合 = 必加 `*` 索引豁免**：否則該集合的每個欄位都會自動建索引，儲存量約是資料的 5～16 倍（見「Firestore 索引豁免」）。和下一條 read 規則一起做。
-- **新 Firestore 集合 = 必加 read 規則**：每加一個集合，都要去 Firebase Console 在 `match /databases/{database}/documents { ... }` **大括號內**加 `allow read: if request.auth != null`。這個 session 踩了兩次（`wolves_shotcharts`、`wolves_*_games`），症狀都是前端 `Missing or insufficient permissions`。放到大括號外會靜默失效。
+- **新 Firestore 集合 = 必加 read 規則**：每加一個集合，都要在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加 `allow read: if true; allow write: if false;` 並發佈（見「Firestore 安全規則」；2026-12-07 起公開唯讀，不再要求登入）。踩過兩次（`wolves_shotcharts`、`wolves_*_games`），症狀都是前端 `Missing or insufficient permissions`。放到大括號外會靜默失效。
+- **Inside the Game API 不可套日期參數**（`_with_date()`）：會被默默忽略、回整季，看起來像單場其實不是（2026-12-19 逐一實測，見 `doc/itg-research.md`）
 - **`.bat` / 重導向輸出要 `PYTHONIOENCODING=utf-8`**：腳本裡有 emoji（🔑✅），Windows 預設 cp950 會在 `print` 時崩潰。正式 `.bat` 已設；手動 `python x.py > log.txt` 也要設，否則死在第一個 emoji。
 - **新每日欄位要加進 `DATA_KEYS`**（`fetch_data.py`）：否則去重不會比對它，可能漏寫或誤判相同。
 - **改 `components/*.js` 後一定要 `python scripts/bundle.py`**：前端讀的是 `dist/components-bundle.js` 與 `dist/app.css`；新元件還要加進 `bundle.py` 的 `ORDER`（放在 `App.js` 之前）。
@@ -894,7 +904,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 
 - **讀取配額是唯一會隨流量成長的**：2026-10 起開站只讀近期快照（見「效能與無障礙」），整季只在需要時才讀。寫入極寬鬆；儲存在 2026-10-19 設索引豁免後也寬鬆（見「Firestore 方案與用量」）。
 - **中文字型約 1 MB**（Noto Sans TC 切片，首次造訪下載、之後快取）：使用者 2026-10 決定先不換；若要再省，可改用系統中文字（微軟正黑體／蘋方），英數字型不受影響。
-- **每日請求預算**：目前 84/天（2026-11-13 實測：stats.nba.com 83——Synergy 40、Tracking 12、其他 31，含名冊與賽程——＋賽前預覽的 CDN 賽程檔 1；2026-11-12 加球員進階＋得分組成 +5、停抓投籃拆分 −2、最近防守者兩分／護框 +4、二人／三人組合 +2；2026-10-28 加全隊進階 +1，全隊類別改拿 30 隊不增加請求），比賽隔天另加單場每場約 28（含對手、box score、進階 box 與單場 On/Off；2026-11-12 灰狼球員最近防守者 +2）。看門狗（2026-10-26 起）正常日只加 1（讀賽程）；比賽隔天下午先抓暫定版再加約 30（隔天 03:00 定稿時同一場會再抓一次）；主排程失敗的日子補一次完整抓取約 95。加新 endpoint 會同步升高 + 被擋風險。原則：**優先用「全聯盟單次請求」的 leaguedash 系列**（一次拿全隊）；逐球員的 `shotchartdetail` 才降為每週；每日只另加「單場全隊」投籃查詢（比賽隔天 +1）。真要加逐球員數據，比照 `fetch_shotchart.py` 走每週排程。
+- **每日請求預算**：目前 84/天（2026-11-13 實測：stats.nba.com 83——Synergy 40、Tracking 12、其他 31，含名冊與賽程——＋賽前預覽的 CDN 賽程檔 1；2026-11-12 加球員進階＋得分組成 +5、停抓投籃拆分 −2、最近防守者兩分／護框 +4、二人／三人組合 +2；2026-10-28 加全隊進階 +1，全隊類別改拿 30 隊不增加請求），比賽隔天另加單場每場約 28（含對手、box score、進階 box 與單場 On/Off；2026-11-12 灰狼球員最近防守者 +2）。看門狗（2026-10-26 起）正常日只加 1（讀賽程）；比賽隔天下午先抓暫定版再加約 30（隔天 03:00 定稿時同一場會再抓一次）；主排程失敗的日子補一次完整抓取約 95。2026-12-19 起 Inside the Game 每日再加 10（stats.nba.com）＋比賽隔天 Blueprint 每場 1（www.nba.com 網頁，不走 stats 的 block guard）。加新 endpoint 會同步升高 + 被擋風險。原則：**優先用「全聯盟單次請求」的 leaguedash 系列**（一次拿全隊）；逐球員的 `shotchartdetail` 才降為每週；每日只另加「單場全隊」投籃查詢（比賽隔天 +1）。真要加逐球員數據，比照 `fetch_shotchart.py` 走每週排程。
 - **單場資料是累積欄位的子集**：`nba_common.fetch_single_game()`（回補與每日共用）只抓基本數據 + tracking + 對位防守 + Hustle + 分區投籃（＋對手同樣欄位與 box score）。想讓單場也有投籃拆分 / 防守 box / 對手分區，在這個函式加對應 `fetch_*`，再重跑回補（`--start/--limit` 分批）。`SingleGamePanel` 會自動顯示新增的群組（它只渲染「有資料」的 def）。
 - **配色未抽變數**：色值以 hex 直接寫在各元件（Tailwind arbitrary values）。改配色目前靠 `sed` 全域替換 + CLAUDE.md 色票表。若之後配色常改，值得抽成 CSS 變數或 Tailwind theme extend（一次性重構所有 `[#...]` 類名）。
 - **`SingleGamePanel` 的日期選單靠索引文件**：`wolves_games_index/{season}_{type}`。當季由每日 `fetch_data.py` 自動重建；歷史賽季回補後跑 `backfill_games.py --index-only`。
@@ -903,7 +913,8 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 
 - 技術債（2026-11-19 盤點）：A～F 批都已完成（F 批 2026-11-19：`App.js` 拆出 `appLogic.js`／`appData.js`／`appRoute.js`，畫面組裝仍在 App.js）；`firestore.rules` 已於 2026-12-07 進版控（改公開唯讀並移除前端匿名登入）
 - 未來構想｜【灰狼首頁（Hub）】（2026-12-07 評估，暫緩未排程）：整合戰情看板（沿用現有 `preview`／`games_index`／`team_stats`）＋ 灰狼新聞（公開 RSS／Atom 彙整）＋ YouTube 頻道 Atom RSS（免 API Key，前端 Facade 延遲嵌入）＋ 選配 Bluesky 隨隊記者流或 Google Sheet 精選社群／自家 FB 粉專（外部 IG／FB 粉專反爬與 API 門檻過高，不硬爬，改外連或 Sheet 策展）。**執行方式依使用者偏好走本機排程每日更新一次**（不走 GitHub Actions），獨立腳本寫入單一 Firestore 文件 `wolves_feed/main`（前端 1 次 `getDoc`＋快取），並與站內球員頁／`GamePage` 雙向串連（新聞標題比對名冊掛數據傳送門、單場頁自動配賽後影片）
-- 對戰分析後續（原 B2，都要先跟使用者確認，緣由見 history.md「對戰分析後續構想」）：對手 Tracking／Hustle 逐場資料從 2026-10 起才有，累積幾季後可加「對手端進階數據」；2022-23～2024-25 補 box score（`--box-only`，約 290 場 × 4 requests）就能讓每節分差、對手 box 涵蓋整個近三季；「急停出手數」等出手次數類指標是否改 `neutral: true`
-- 薪資：Sheet 的 2025-26、2026-27 奢侈稅率（1.0／1.25／3.5／4.75，累犯 3.0～6.75）與 2024-25（1.5／1.75／2.5／3.25）不同，待使用者核對；其他待確認數字見 history.md「2026-10-20 薪資頁（Cap Sheet）」的後續清單
+- 對戰分析後續（原 B2；2026-12-15 使用者決定**要做**，待排計畫，緣由見 history.md「對戰分析後續構想」）：對手 Tracking／Hustle 逐場資料從 2026-10 起才有，累積幾季後可加「對手端進階數據」；2022-23～2024-25 補 box score（`--box-only`，約 290 場 × 4 requests）就能讓每節分差、對手 box 涵蓋整個近三季；「急停出手數」等出手次數類指標是否改 `neutral: true`
+- 薪資：Sheet 的 2025-26、2026-27 奢侈稅率（1.0／1.25／3.5／4.75，累犯 3.0～6.75）與 2024-25（1.5／1.75／2.5／3.25）不同——2026-12-15 使用者已核對；其他待確認數字見 history.md「2026-10-20 薪資頁（Cap Sheet）」的後續清單
+- Inside the Game 後續（2026-12-19）：引力／擋拆單場化（快照相減，見 FAQ「Inside the Game」）；2025-26 的 Blueprint 未回補（要的話 `backfill_games.py --season 2025-26 --type regular --blueprint-only`，約 82 requests，先確認 NBA 舊報告還在）
 - 2026-11-19 已清：早期 `debug_*.py`／`test_*.py`、`run_backfill_next.bat`、`scripts/backfill_queue.txt`、舊回補驗證檔與 log 都搬到 `_local/`（未刪除）
 - `AGENTS.md`（給其他 AI 工具的 2026-07 舊副本，已被 .gitignore 忽略、不進版控）內容過時，以 CLAUDE.md 為準

@@ -130,11 +130,11 @@
             return (
                 <div className="grid max-w-[760px] gap-1.5 px-3 pt-2.5 pb-3.5 sm:pl-7">
                     <div className="text-[12px] font-medium text-slate-200">{isOff ? '遇到各種防守策略時' : '用各種防守策略時'}（{I().nameOf(doc, r.a)} × {I().nameOf(doc, r.b)}）</div>
-                    <div className="grid grid-cols-[56px_1fr_72px_88px] gap-2 text-[11px] text-slate-500 sm:grid-cols-[64px_1fr_88px_96px] sm:gap-2.5">
+                    <div className="grid grid-cols-[68px_1fr_72px_88px] gap-2 text-[11px] text-slate-500 sm:grid-cols-[72px_1fr_88px_96px] sm:gap-2.5">
                         <span>策略</span><span>占比</span><span className="text-right">次數</span><span className="text-right">{pppLabel}</span>
                     </div>
                     {b.map(x => (
-                        <div key={x.key} className="grid grid-cols-[56px_1fr_72px_88px] items-center gap-2 text-[12.5px] sm:grid-cols-[64px_1fr_88px_96px] sm:gap-2.5">
+                        <div key={x.key} className="grid grid-cols-[68px_1fr_72px_88px] items-center gap-2 text-[12.5px] sm:grid-cols-[72px_1fr_88px_96px] sm:gap-2.5">
                             <span className="whitespace-nowrap text-slate-200">{x.label}</span>
                             <span className="relative h-2 bg-white/[0.05]"><i className="absolute inset-y-0 left-0" style={{ width: `${x.share / mx * 100}%`, background: x.color }}></i></span>
                             <span className="whitespace-nowrap text-right font-mono text-[11.5px] text-slate-400">{pc(x.share)} · {x.n}</span>
@@ -178,7 +178,7 @@
                 <tr className="border-b border-white/15">
                     {th('n', '擋拆', '場均（總數）')}{th('ppp', pppLabel)}{th('poss', '回合')}
                     {isOff ? <>{th(null, '回絕掩護')}{th(null, '順下')}{th(null, '外拆')}{th(null, '假擋順下')}{th(null, '假掩護')}{th(null, '對方最常用')}</>
-                        : <>{th(null, '沉退')}{th(null, '換防')}{th(null, '夾擊')}{th(null, '上提')}{th(null, '擠過掩護')}{th(null, '走掩護下方')}</>}
+                        : <>{th(null, '沉退')}{th(null, '換防')}{th(null, '夾擊')}{th(null, '上提後回位')}{th(null, '擠過掩護')}{th(null, '走掩護下方')}</>}
                 </tr>
             </>;
         const toggle = (k) => setOpen(openKey === k ? '' : k);
@@ -196,7 +196,7 @@
                         </div>
                         <div className="mt-1.5 grid grid-cols-[1fr_1fr_1fr_1.3fr] border-t border-white/[0.08] pt-1.5">
                             {cov !== 'All'
-                                ? <>{kv(`${covInfo.label}占比`, pc(v.cshare))}{kv('次數', v.cn)}{kv(pppLabel, r.covRow ? <PPP v={v.cppp} base={base} def={!isOff} poss={I().num(r.covRow, 'POSS')} /> : '—')}{kv('全部', <PPP v={v.ppp} base={base} def={!isOff} poss={v.poss} />)}</>
+                                ? <>{kv(`占比`, pc(v.cshare))}{kv('次數', v.cn)}{kv(pppLabel, r.covRow ? <PPP v={v.cppp} base={base} def={!isOff} poss={I().num(r.covRow, 'POSS')} /> : '—')}{kv('全部', <PPP v={v.ppp} base={base} def={!isOff} poss={v.poss} />)}</>
                                 : <>{kv('場均擋拆', f1(v.n / Math.max(1, I().num(r, 'GP'))))}{kv(pppLabel, <PPP v={v.ppp} base={base} def={!isOff} poss={v.poss} />)}{kv('回合', v.poss)}
                                     {kv(isOff ? '對方最常用' : '沉退', isOff ? (t ? `${t.label} ${pc(t.share)}` : '—') : pc(I().share(r, 'SC_DEF_DROP')))}</>}
                         </div>

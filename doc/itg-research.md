@@ -1,7 +1,7 @@
 # NBA Inside the Game 數據調查（2026-12-19）
 
 > 調查用的參考文件，還沒接進專案。定義依 NBA.com 官方詞彙表與說明文章整理成中文；測試是在 2026-12-19 實際打 API 的結果。
-> 已決定的事：接入順序 Ball Screens → 引力／Leverage／Shot Difficulty → Handle Score → Zone（攻守都抓）；中文名稱：Gravity＝**引力**、Leverage＝**勝負影響值**（照 NBA 網頁 ×10 顯示）、Shot Difficulty＝**出手難度**（xFG%＝預期命中率、FG%+＝超出預期）、Ball Screens＝**擋拆**（roll 順下／pop 外拆／slip 假擋順下／ghost 假掩護；drop 沉退／switch 換防／blitz 夾擊／show 上提）、Handle Score＝**持球分數**、Zone Defense＝**區域聯防**（對應「人盯人」）；Blueprint **只接賽後報告的數值模組**（不取英文文字、摘要、影片說明），賽前報告不接。
+> 已決定的事：接入順序 Ball Screens → 引力／Leverage／Shot Difficulty → Handle Score → Zone（攻守都抓）；中文名稱：Gravity＝**引力**、Leverage＝**勝負影響值**（照 NBA 網頁 ×10 顯示）、Shot Difficulty＝**出手難度**（xFG%＝預期命中率、FG%+＝超出預期）、Ball Screens＝**擋拆**（roll 順下／pop 外拆／slip 假擋順下／ghost 假掩護；drop 沉退／switch 換防／blitz 夾擊／show 上提後回位／up to touch 上提貼防／contain 延阻）、Handle Score＝**持球分數**、Zone Defense＝**區域聯防**（對應「人盯人」）；Blueprint **只接賽後報告的數值模組**（不取英文文字、摘要、影片說明），賽前報告不接。
 
 ## 一、共同規則（每支都一樣）
 

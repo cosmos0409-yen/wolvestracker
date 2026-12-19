@@ -33,6 +33,13 @@ Minnesota Timberwolves 的每日 Synergy PlayType 與 NBA Tracking 數據研究�
 - **引用籃（貼文用純文字）**：在各頁「?」小卡「加入引用籃」收集數值或比較（Splits 期間、跨季、On/Off、單場），右下角抽屜最上面是分段預覽，每段可單獨複製（數據段分散在各小節時一段一段貼），也能一鍵複製全部；展開「項目」排順序、把出手數＋命中率併成一行（自動排成「出手數／命中率」）、把同一指標在不同條件或期間的兩項「合成比較」（例：「未出賽 vs. 有出賽」「全季 → 近 10 場」），展開「格式」選※行首、段首要不要「●」、名次、→／差值／📈📉、依球員或依指標分段
 - **戰報引用**：單場頁「球隊對比」（含四因素、投籃分區）可整組或逐列加入引用籃，寫成「灰狼 vs. 對手」並列；Box Score 展開球員可把整場數據排成一行加入（對手球員也可以，寫成「Toumani Camara（拓荒者）」）；引用籃標頭可選「單場比分」（`@ 休士頓火箭 117:107 灰狼勝`，例行賽與季後賽都帶場次如 `G14 vs. 波特蘭拓荒者`，可附每節比分）
 - **單場 Playtype（`#game=日期&tab=pt`）**：單場頁「Playtype」分頁列出灰狼全隊這場各戰術的回合數、頻率、每回合得分（防守端：對手每回合得分）與賽前季均，綠紅標出好壞；逐列或整組加入引用籃，寫成「※轉換進攻 回合數／每回合得分：22.3／1.15 → 26／1.42」。Synergy 沒有單場數據，由每日快照前後相減還原（2026-27 起；某天快照漏抓的兩場會合在一起、顯示無資料）。只有全隊，沒有個人與百分位
+- **NBA Inside the Game（AWS 追蹤模型，2026-12 起）**：
+  - 擋拆：組合頁「擋拆」分頁（持球者 × 掩護者，點一列看對方用沉退、換防、夾擊等策略時的效率）、Playtype 章節的擋拆區塊（跟攻守切換）、總覽「最佳搭檔」（二人組合與擋拆搭檔）
+  - 引力、勝負影響值、出手難度：球員總覽「進階追蹤」、投籃章節「出手難度」（預期命中率 vs 實際）、全隊「灰狼進階追蹤排行」、比較頁細項「進階追蹤」
+  - 持球分數：單場頁「本場精彩持球」（每段附 NBA 影片連結）、球員總覽「持球分數」
+  - 區域聯防：全隊 Playtype「區域聯防」（zone 對人盯人）、對戰頁「{對手} 的打法」（對手用多少 zone、怎麼防擋拆）
+  - 賽後報告（Blueprint，比賽隔天更新）：單場頁投籃分頁「出手品質」（每一球的預期命中率、誰投得比預期準、最難的進球）、概要「NBA 單場聚焦」（單場引力、勝負影響值、防守聚焦）
+  - 都是 NBA 的整季數字（賽後報告除外），選了期間時會變淡；沒達 NBA 門檻的球員不顯示數字並說明原因；2024-25 只有擋拆
 - **指標定義**：指標旁的「?」說明定義、計算方式與資料來源
 - **匯出**：表格可匯出 CSV（Excel 可直接開），圖表與表格可匯出 16:9／1:1 PNG 專欄配圖
 - **加到手機主畫面**：iPhone 用 Safari「分享 → 加入主畫面」、Android 用 Chrome「安裝應用程式」，以「灰狼帳本」圖示開啟、沒有網址列
@@ -53,12 +60,12 @@ Minnesota Timberwolves 的每日 Synergy PlayType 與 NBA Tracking 數據研究�
 ## 技術概要
 
 - **前端**：靜態網頁（GitHub Pages），React 18 鎖版本 CDN，JSX 與 Tailwind 由 `scripts/bundle.py` 事先編譯成 `dist/`；圖表全部自繪 SVG
-- **資料**：Firebase Firestore（前端用 Firestore lite 匿名讀取）
+- **資料**：Firebase Firestore（前端用 Firestore lite 公開唯讀）
 - **抓取**：Python 腳本在本機 Windows 工作排程器執行（GitHub Actions 的機房 IP 會被 NBA 擋）
 - **薪資**：人工維護的 Google Sheet，每日同步進 Firestore
 
 ```
-NBA Stats API ──(Python, 本機排程)──▶ Firebase Firestore ◀──(JS)── index.html (GitHub Pages)
+NBA Stats API／Inside the Game ──(Python, 本機排程)──▶ Firebase Firestore ◀──(JS)── index.html (GitHub Pages)
                 每日 03:00（15:00 看門狗補抓）/ 每週一 14:30   Firestore lite 讀取（開站先讀近期快照）
 
 Google Sheet（人工維護薪資）──(sync_salary.py，每日順跑)──▶ Firestore wolves_salary/main
@@ -97,7 +104,7 @@ python -m http.server 8000
 ## 部署設定
 
 - **排程**：Windows 工作排程器四個工作——`WolvesTracker`（每日 03:00 抓取＋薪資同步）、`WolvesWatchdog`（15:00 看門狗補抓）、`WolvesWatchdogMorning`（早上補跑主排程）、`WolvesShotchart`（每週一投籃熱圖）；建立指令與設定見 handover「自動化排程」
-- **Firebase**：專案 `wolves-traker`；本地寫入憑證 `firebase-key.json`（在 .gitignore，勿提交）；安全規則為匿名讀取、後端寫入。**新增集合必在 Console 加 read 白名單與 `*` 索引豁免**，集合清單見 handover「Firebase 設定」「Firebase 資料結構」
+- **Firebase**：專案 `wolves-traker`；本地寫入憑證 `firebase-key.json`（在 .gitignore，勿提交）；安全規則在 repo 的 `firestore.rules`（公開唯讀、只有後端服務帳號寫入）。**新增集合必在 `firestore.rules` 加 read 規則並發佈、在 Console 加 `*` 索引豁免**，集合清單見 handover「Firebase 設定」「Firebase 資料結構」
 - **GitHub Pages**：`main` 分支根目錄直接部署 `index.html`
 
 ## License
