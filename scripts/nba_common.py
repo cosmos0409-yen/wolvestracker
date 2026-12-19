@@ -1585,7 +1585,29 @@ def itg_handle(rows):
     return {"n": len(rows), "games": len({r.get("GAME_ID") for r in rows}), "mine": mine, "top": top}
 
 
-ITG_DOC_CONTENT_KEYS = ("players", "pairs", "bsTeam", "zone", "handle", "trimmed")
+ITG_DOC_CONTENT_KEYS = ("players", "pairs", "bsTeam", "zone", "handle", "shotqLeague", "trimmed")
+# 出手難度的聯盟對照（前端「和聯盟中位數比」用，2026-12-19 起）：NBA 合格名單的中位數與 P10／P90；兩分命中率自己算
+ITG_SHOTQ_LEAGUE_FIELDS = ["AVGSHOTQUALITY", "AVGSHOTQUALITY2PT", "AVGSHOTQUALITY3PT", "FGPCT", "FG3PCT",
+                           "FGPCTABOVEEXPECTED", "FG3PCTABOVEEXPECTED", "AVGDEFENDERBALLDISTANCE", "AVGDEFENDERPRESSURESCORE"]
+
+
+def _quantile(vals, p):
+    vals = sorted(v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool))
+    return vals[int(round(p * (len(vals) - 1)))] if vals else None
+
+
+def itg_shotq_league(rows):
+    """出手難度全聯盟名單 → {欄位: {med, p10, p90}, "FG2PCT": {...}, "n": 人數}；沒資料回 None"""
+    rows = [r for r in rows or [] if r.get("PLAYERID") is not None]
+    if not rows:
+        return None
+    out = {"n": len(rows)}
+    for f in ITG_SHOTQ_LEAGUE_FIELDS:
+        vals = [r.get(f) for r in rows]
+        out[f] = {"med": _quantile(vals, .5), "p10": _quantile(vals, .1), "p90": _quantile(vals, .9)}
+    fg2 = [r["FG2M"] / r["FG2A"] for r in rows if r.get("FG2A")]
+    out["FG2PCT"] = {"med": _quantile(fg2, .5), "p10": _quantile(fg2, .1), "p90": _quantile(fg2, .9)}
+    return out
 
 
 def itg_doc(season, season_type_label, itg, tables, as_of):
@@ -1601,6 +1623,7 @@ def itg_doc(season, season_type_label, itg, tables, as_of):
         "bsTeam": {"off": tables.get("bs_off"), "def": tables.get("bs_def")},
         "zone": {"off": tables.get("zone_off"), "def": tables.get("zone_def")},
         "handle": itg_handle(itg["handle"]) if itg.get("handle") is not None else None,
+        "shotqLeague": itg_shotq_league(itg["shotq"]) if itg.get("shotq") is not None else None,
         "trimmed": False,
     }
 
@@ -1644,8 +1667,9 @@ def write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, a
         for s in ("off", "def"):
             if doc[k][s] is None:
                 doc[k][s] = (old.get(k) or {}).get(s)
-    if doc["handle"] is None:
-        doc["handle"] = old.get("handle")
+    for k in ("handle", "shotqLeague"):
+        if doc[k] is None:
+            doc[k] = old.get(k)
     doc["players"] = {**(old.get("players") or {}), **doc["players"]} if old else doc["players"]
     if old and all(old.get(k) == doc.get(k) for k in ITG_DOC_CONTENT_KEYS):
         print(f"⏭️  ITG 文件與現有 {doc_id} 相同，略過寫入")

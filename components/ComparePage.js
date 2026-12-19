@@ -141,14 +141,14 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         );
     };
 
-    const fmt = (m, v) => !Number.isFinite(v) ? '—' : (/PLUS_?MINUS$/.test(m.key) ? window.fixSigned(v) : window.fix1(v)) + (m.unit || '');
+    const fmt = (m, v) => !Number.isFinite(v) ? '—' : (m.dp ? ((m.signed && v > 0 ? '+' : '') + v.toFixed(m.dp)) : (m.signed || /PLUS_?MINUS$/.test(m.key)) ? window.fixSigned(v) : window.fix1(v)) + (m.unit || '');
     // 命中率類：小字附成對的出手數（A／B）；最近防守者的 vs 平常用 defs 的 att
     const attOf = (m) => { const r = (window.GameAgg.RATIO_DEFS[m.key] || window.GameAgg.EFG_DEFS[m.key]); return r ? r[r.length - 1] : (m.att || null); };
-    const row = (m) => {
-        const va = aggA[m.key], vb = aggB[m.key];
+    const row = (m, A = aggA, B = aggB) => {
+        const va = A[m.key], vb = B[m.key];
         if (!Number.isFinite(va) && !Number.isFinite(vb)) return null;
         const w = C.winner(m, va, vb), mx = Math.max(Math.abs(va || 0), Math.abs(vb || 0)) || 1;
-        const att = attOf(m), aa = att ? aggA[att] : null, ab = att ? aggB[att] : null;
+        const att = attOf(m), aa = att ? A[att] : null, ab = att ? B[att] : null;
         const bar = (v, side) => (
             <span className="relative h-2 overflow-hidden bg-white/[0.05]">
                 <span className={`absolute inset-y-0 ${side === 'a' ? 'right-0' : 'left-0'} ${v < 0 ? 'opacity-40' : ''}`}
@@ -236,7 +236,21 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
     // ── 分頁（tab：''＝重點）與細項類別（g：''＝投籃分區）──
     const CMP_TABS = [{ key: 'key', label: '重點' }, { key: 'detail', label: '細項對照' }, { key: 'trend', label: '逐場走勢' }, { key: 'pt', label: 'Playtype' }];
     const tabKey = CMP_TABS.some(t => t.key === tab) ? tab : 'key';
-    const DETAIL_GROUPS = ['zones', 'tracking', 'defense'];
+    const DETAIL_GROUPS = ['zones', 'tracking', 'defense', 'itg'];
+    // 進階追蹤（NBA Inside the Game，2026-12-19 起）：整季快照，不受期間與「每 36 分鐘」影響；不進「差距最大」與逐場走勢
+    const ITG_METRICS = [
+        { key: 'ITG_GRAV', label: '引力', englishLabel: 'Gravity', dp: 1, signed: true },
+        { key: 'ITG_LEV', label: '勝負影響值', englishLabel: 'Leverage ×10', dp: 2, signed: true },
+        { key: 'ITG_XFG', label: '預期命中率', englishLabel: 'xFG%（越低越難，不分好壞）', unit: '%', neutral: true },
+        { key: 'ITG_FGPLUS', label: '超出預期', englishLabel: 'FG%+（個百分點）', dp: 1, signed: true },
+    ];
+    const itgOf = (k, p) => {
+        const sp = (snaps[k] || {}).player; const n = sp ? C.snapName(sp, p.id) : null;
+        const pick = (cat, f, mul = 1) => { const v = n && sp[cat] && sp[cat][n] ? sp[cat][n][f] : null; return Number.isFinite(v) ? v * mul : null; };
+        return { ITG_GRAV: pick('gravity', 'AVGGRAVITYSCORE'), ITG_LEV: pick('leverage', 'FULL', 10),
+            ITG_XFG: pick('shotq', 'AVGSHOTQUALITY', 100), ITG_FGPLUS: pick('shotq', 'FGPCTABOVEEXPECTED', 100) };
+    };
+    const itgA = itgOf(keyA, pA), itgB = itgOf(keyB, pB);
     const detailId = DETAIL_GROUPS.includes(g) ? g : 'zones';
     const baseRows = ((C.groups().find(x => x.id === 'base') || {}).metrics || []).map(row).filter(Boolean);
     const detailCount = C.groups().filter(x => DETAIL_GROUPS.includes(x.id)).reduce((n, x) => n + x.metrics.length, 0);
@@ -343,7 +357,7 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                 {tabKey === 'detail' && (
                     <div className="mt-2">
                         <div className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]" role="group" aria-label="細項類別">
-                            {DETAIL_GROUPS.map(id => { const gg = C.groups().find(x => x.id === id); return (
+                            {DETAIL_GROUPS.map(id => { const gg = id === 'itg' ? { title: '進階追蹤', metrics: ITG_METRICS } : C.groups().find(x => x.id === id); return (
                                 <UI.Chip key={id} active={detailId === id} onClick={() => onChange({ g: id === 'zones' ? '' : id })}>
                                     {gg.title}<span className="ml-1.5 font-mono text-[10.5px] text-slate-500">{gg.metrics.length}</span>
                                 </UI.Chip>
@@ -355,6 +369,15 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                             <span className="text-slate-500">{periodLabel} · 較好的一側上色 · 小字是成對的出手數 · 命中率與效率不受「每 36 分鐘」影響</span>
                         </div>
                         {/* 子題卡片：CSS 多欄（桌機兩欄、順序由上而下），一張卡片不拆到兩欄 */}
+                        {detailId === 'itg' && (() => { const rows = ITG_METRICS.map(m => row(m, itgA, itgB)).filter(Boolean); return (
+                            <section aria-label="進階追蹤" className="mt-4 border border-white/[0.08] bg-white/[0.015] lg:max-w-[50%]">
+                                <h3 className="flex items-baseline justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[14px] font-medium text-slate-100">
+                                    <span className="truncate">進階追蹤</span><span className="shrink-0 whitespace-nowrap font-mono text-[10.5px] font-normal text-slate-500">NBA Inside the Game · 整季快照</span>
+                                </h3>
+                                <div className="px-3 pb-1">{rows.length ? rows : <p className="py-2 text-[12px] text-slate-500">兩人都沒有這批數據（2025-26 起才有，且要達 NBA 門檻）</p>}</div>
+                                <p className="px-3 pb-2.5 text-[11.5px] leading-relaxed text-slate-500">整季快照，不受上方「期間」與「每 36 分鐘」影響；預期命中率只看出手難度，不分好壞、不上色。</p>
+                            </section>
+                        ); })()}
                         <div className={`mt-4 gap-x-6 ${C.subgroups(detailId).length > 1 ? 'lg:columns-2' : ''}`}>
                             {C.subgroups(detailId).map(sgp => { const rows = sgp.metrics.map(row).filter(Boolean); return rows.length ? (
                                 <section key={sgp.id} aria-label={sgp.title} className="mb-4 break-inside-avoid border border-white/[0.08] bg-white/[0.015]">

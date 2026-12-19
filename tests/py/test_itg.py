@@ -194,6 +194,28 @@ class ItgDoc(unittest.TestCase):
         self.assertEqual(doc["players"], {"1": "F. Last1", "2": "T. Shannon Jr"})
 
 
+class ShotqLeague(unittest.TestCase):
+    def test_median_quantiles_and_two_point(self):
+        rows = [{"PLAYERID": i, "AVGSHOTQUALITY": q, "FG2M": m, "FG2A": 10} for i, (q, m) in enumerate([(0.4, 4), (0.5, 5), (0.6, 6), (0.45, 3), (0.55, 7)])]
+        lg = nc.itg_shotq_league(rows)
+        self.assertEqual(lg["n"], 5)
+        self.assertEqual(lg["AVGSHOTQUALITY"]["med"], 0.5)
+        self.assertEqual(lg["AVGSHOTQUALITY"]["p10"], 0.4)
+        self.assertEqual(lg["FG2PCT"]["med"], 0.5)
+        self.assertIsNone(lg["FG3PCT"]["med"])          # 沒這欄 → None，不報錯
+        self.assertIsNone(nc.itg_shotq_league(None))
+
+    def test_doc_keeps_old_league_block_when_shotq_failed(self):
+        db = FakeDB()
+        itg = full_itg()
+        itg["shotq"] = [{"PLAYERID": 1, "AVGSHOTQUALITY": 0.5}]
+        ItgDoc.write(None, db, itg)
+        first = db.store[ItgDoc.ID]["shotqLeague"]
+        itg["shotq"] = None
+        ItgDoc.write(None, db, itg, as_of="x")
+        self.assertEqual(db.store[ItgDoc.ID]["shotqLeague"], first)
+
+
 class FetchGates(unittest.TestCase):
     def test_playin_and_first_season(self):
         calls = []

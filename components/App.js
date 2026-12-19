@@ -839,7 +839,7 @@ const App = () => {
                                 advanced={viewMode === 'TEAM' ? (teamSeq[teamIdx] || {}).advanced : null}
                                 playerAdvanced={viewMode === 'PLAYER' ? (((playerSeq[playerIdx] || {}).advanced || {})[selectedPlayer] || null) : null}
                                 teamGames={viewMode === 'TEAM' ? seasonGames : condTeam}
-                                itgSeason={isCloud ? itgSeason : null} itgType={viewType}
+                                itgSeason={isCloud ? itgSeason : null} itgType={viewType} itgPlayerDoc={curPlayerDoc || null}
                                 partnersHref={window.UrlState.lineupsHref({ n: 2, season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType,
                                     picks: currentPlayerId && selectedPlayer ? [window.UrlState.playerToken(currentPlayerId, selectedPlayer)] : [] })}
                             />
@@ -859,6 +859,13 @@ const App = () => {
                             />
                         )}
 
+                        {/* 出手難度（NBA Inside the Game，2026-12-19 起，ItgPlayer.js）：球員才有，放在投籃章節最上面；該季沒有這批數據不顯示 */}
+                        {activeTab === 'shooting' && viewMode === 'PLAYER' && currentPlayerId && window.ShotDifficulty && curPlayerDoc
+                            && Object.values(curPlayerDoc.shotq || {}).some(v => v && typeof v.AVGSHOTQUALITY === 'number') && (
+                            <window.ShotDifficulty name={selectedPlayer} shotq={(curPlayerDoc.shotq || {})[selectedPlayer] || {}}
+                                fga={((curPlayerDoc.base || {})[selectedPlayer] || {}).FGA} gp={((curPlayerDoc.base || {})[selectedPlayer] || {}).GP}
+                                season={isCloud ? itgSeason : null} type={viewType} periodOn={periodOn} />
+                        )}
                         {/* 投籃（逐球 shotchart → 距離/分區/出手方式卡片 + 受助攻 + 篩選熱圖 + 趨勢） */}
                         {activeTab === 'shooting' && window.ShootingTab && (
                             (viewMode === 'PLAYER' && !currentPlayerId)

@@ -7,7 +7,9 @@
 // （後三者 2026-11-20 起，用逐場 bundle 的 adv 重算，見 GameAgg.teamAdvanced／playerAdvanced／onOff；篩選時不排名、近似值標 ≈）；
 // 其他區塊（Playtype 強弱項、雷達、Clutch、陣容）是整季快照，篩選時包 UI.Locked（變淡、不能點）；單場面板本來就是單場，不受影響
 // teamGames：全隊逐場（球員視角的在場／不在場要用全隊場次；全隊視角＝games；還沒載入＝null）
-const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null }) => {
+const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null, itgPlayerDoc = null }) => {
+    // 這一季有沒有 Inside the Game 球員數據（2025-26 起）：歷史快照會替每個人塞 playerId，要看真的數值欄
+    const itgAvailable = !!itgPlayerDoc && Object.values(itgPlayerDoc.gravity || {}).some(v => v && typeof v.AVGGRAVITYSCORE === 'number');
     const GA = window.GameAgg;
     const UI = window.UI;
     const clutchDefs = window.clutchDefs || [];
@@ -219,6 +221,16 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                     </UI.Ledger>
                 </UI.Section>
             </UI.Locked>)}
+
+            {/* 進階追蹤（NBA Inside the Game，2026-12-19 起，ItgPlayer.js）：球員＝引力＋勝負影響值；全隊＝灰狼排行。該季沒有這批數據就不顯示 */}
+            {itgPlayerDoc && itgAvailable && viewMode === 'PLAYER' && window.AdvancedTracking && (
+                <window.AdvancedTracking name={selectedPlayer} periodOn={periodOn}
+                    gravity={(itgPlayerDoc.gravity || {})[selectedPlayer] || {}} leverage={(itgPlayerDoc.leverage || {})[selectedPlayer] || {}}
+                    gp={((itgPlayerDoc.base || {})[selectedPlayer] || {}).GP} />
+            )}
+            {itgPlayerDoc && itgAvailable && viewMode === 'TEAM' && window.ItgTeamRanking && (
+                <window.ItgTeamRanking playerDoc={itgPlayerDoc} periodOn={periodOn} />
+            )}
 
             {ranked.length > 0 && (<UI.Locked on={periodOn}>
                 <UI.Section title="Playtype 強弱項" en="Strengths & Weaknesses" accent="green"

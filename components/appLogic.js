@@ -5,7 +5,8 @@
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
     // 歷史 player doc（PlayerID-keyed）轉成與每日快照同構（playerName-keyed），各類別皆以球員名展開
-    const HISTORY_CATS = ['tracking', 'base', 'shooting', 'clutch', 'defense', 'onoff', 'advanced', 'scoring'];
+    // gravity／leverage／shotq：Inside the Game（2026-12-19 起，--only-itg 回補 2025-26）
+    const HISTORY_CATS = ['tracking', 'base', 'shooting', 'clutch', 'defense', 'onoff', 'advanced', 'scoring', 'gravity', 'leverage', 'shotq'];
     const normalizeHistoryPlayer = (doc) => {
         if (!doc) return doc;
         const out = { stats: {}, meta: {} };
