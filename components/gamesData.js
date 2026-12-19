@@ -202,6 +202,25 @@ window.loadItg = function (season, type) {
     return (mem[id] = p);
 };
 
+// 賽後 Blueprint（NBA Inside the Game 單場報告的數值）wolves_blueprints/{比賽日}（2026-12-19 起，BlueprintGame.js 用）。
+// 報告寫入後就不再變 → 讀到就存 window.Cache 30 天；還沒有（隔天才產出）回 null、不快取
+const BLUEPRINT_TTL_MS = 30 * 24 * 3600 * 1000;
+window.loadBlueprint = function (date) {
+    if (!window.db || !window.firebaseModules || !date) return Promise.resolve(null);
+    const mem = (window.__bpMem = window.__bpMem || {});
+    if (mem[date]) return mem[date];
+    const c = window.Cache.get('bp', date);
+    if (c) return (mem[date] = Promise.resolve(c));
+    const { doc, getDoc } = window.firebaseModules;
+    const p = getDoc(doc(window.db, 'wolves_blueprints', date)).then(snap => {
+        const v = snap.exists() ? snap.data() : null;
+        if (v) window.Cache.set('bp', date, v, BLUEPRINT_TTL_MS);
+        return v;
+    });
+    p.catch(() => { if (mem[date] === p) delete mem[date]; });
+    return (mem[date] = p);
+};
+
 window.loadLineups = function (season, type) {
     if (!window.db || !window.firebaseModules) return Promise.resolve(null);
     const id = `${season}_${type}_lineups`;

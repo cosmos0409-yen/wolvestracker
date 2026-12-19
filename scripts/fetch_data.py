@@ -48,6 +48,8 @@ from nba_common import (
     itg_player_cats,
     itg_team_cats,
     write_itg_doc,
+    capture_blueprints,
+    BLUEPRINT_LOOKBACK,
     SNAPSHOT_TYPE_KEYS,
 )
 from build_bundles import upsert_game
@@ -228,6 +230,14 @@ def capture_recent_games(db, season, season_type_api, season_type_label, normali
         print(f"⚠️ 單場 Playtype 計算失敗（不影響抓取）：{e}")
 
     capture_recent_shots(db, season, season_type_api, season_type_label, game_log[-CAPTURE_LOOKBACK_GAMES:])
+
+    # 賽後 Blueprint（NBA Inside the Game 單場報告）：最近幾場還沒存、報告照理已出的才抓（每場 1 request）。
+    # 附加賽不抓；失敗不影響抓取結果，下次排程再補
+    if type_key != "playin":
+        try:
+            capture_blueprints(db, [(d, gid) for d, _api, _m, _w, gid in game_log[-BLUEPRINT_LOOKBACK:]])
+        except Exception as e:
+            print(f"⚠️ Blueprint 擷取失敗（不影響抓取）：{e}")
     return ok
 
 

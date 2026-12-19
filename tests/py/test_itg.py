@@ -126,7 +126,7 @@ class Handle(unittest.TestCase):
 
 class FakeRef:
     def __init__(self, store, k): self.store, self.k = store, k
-    def get(self):
+    def get(self, **_kw):
         v = self.store.get(self.k)
 
         class S:
@@ -240,6 +240,94 @@ class FetchGates(unittest.TestCase):
                 self.assertNotIn(bad, u)
             self.assertNotIn("{tid}", u)
         self.assertTrue(any(f"TeamID={nc.TEAM_ID}" in u for u in urls))
+
+
+def bp_player(pid, first, last, tm):
+    return {"playerId": pid, "firstName": first, "lastName": last, "nameI": f"{first[0]}. {last}", "teamAbbreviation": tm}
+
+
+def bp_report():
+    """賽後報告的最小樣本（欄位名照 2026-12-16 LAL@MIN 的真實 __NEXT_DATA__）"""
+    melo, luka = bp_player(1630163, "LaMelo", "Ball", "MIN"), bp_player(1629029, "Luka", "Doncic", "LAL")
+    return {
+        "game_header": {"gameCode": "20261216/LALMIN"},
+        "shot_difficulty": {"shotDifficulty": [
+            {"period": 1, "gameClockTime": "11:42", "shotClockTime": 11, "shotType": "2pt", "success": True, "featured": True,
+             "shooter": luka, "defender": melo, "expFieldGoalPct": 0.494, "ngssEventId": 7, "x": 65, "y": 78,
+             "attributes": {"contestDistance": 28.9, "contestHeight": 92.3, "shotVertical": 17.5, "shooterSpeed": 3.2,
+                            "shotDistance": 11.1, "releaseTime": 0.9, "result": "MADE"}},
+            {"period": 2, "gameClockTime": "3:10", "shotClockTime": None, "shotType": "3pt", "success": False,
+             "shooter": melo, "defender": None, "expFieldGoalPct": 0.31, "x": -220, "y": 40, "attributes": {"shotDistance": 24.2}},
+        ], "homeTeamSummary": "英文摘要不存"},
+        "gravity_spotlight": {"homePlayerId": 1630245, "homeOverallGravity": 6.041, "homeOffBallPerimeter": 8.078,
+                              "homeOnBallPerimeter": 6.707, "homeOffBallInterior": -1.09, "homeOnBallInterior": -16.04,
+                              "homePlayerFirstName": "Ayo", "homePlayerLastName": "Dosunmu", "homeSummary": "x",
+                              "homeGravityHeatMap": {"frames": {"total": 5532, "onBall": 1426}, "heatmaps": {"overall": {"grid": [[1]]}}}},
+        "leverage_spotlight": {"homeLeverageSpotlight": {**bp_player(1626168, "Trey", "Lyles", "MIN"),
+                                                         "leverage": {"overall": 0.3628, "turnovers": -0.153}, "summary": "x"}},
+        "defensive_spotlight": {"awayDefensiveSpotlight": {"defPlayerId": 1629680, "defPlayerFIName": "M. Thybulle", "defTeamAbbreviation": "LAL",
+                                                           "offPlayerId": 1630163, "offPlayerFIName": "L. Ball", "offTeamAbbreviation": "MIN",
+                                                           "matchupTime": "4:52", "fieldGoalMakes": 2, "fieldGoalAttempts": 6,
+                                                           "threePointMakes": 2, "threePointAttempts": 4, "assists": 4,
+                                                           "playerPointsOffFieldGoals": 6, "teamPointsOffFieldGoals": 30,
+                                                           "totalDefenseTime": "9:36", "summary": "x"}},
+        "team_top_sets": {"homeTeam": {"clusters": [{"teamClusterId": 443}]}},
+        "top_performers": {"topPerformers": [{"summary": "x"}]},
+    }
+
+
+class Blueprint(unittest.TestCase):
+    def test_doc_keeps_numbers_only(self):
+        doc = nc.blueprint_doc(bp_report(), "2026-12-16", "0022600380")
+        self.assertEqual((doc["away"], doc["home"]), ("LAL", "MIN"))
+        s0, s1 = doc["shots"]
+        self.assertEqual(s0, {"p": 1, "gc": "11:42", "sc": 11, "t3": False, "m": True, "s": 1629029, "tm": "LAL", "d": 1630163,
+                              "xfg": 0.494, "x": 65, "y": 78, "e": 7, "cd": 28.9, "ch": 92.3, "sv": 17.5, "spd": 3.2, "dist": 11.1, "rt": 0.9})
+        self.assertTrue(s1["t3"]); self.assertFalse(s1["m"])
+        self.assertNotIn("d", s1); self.assertNotIn("sc", s1)          # 沒有防守者、沒有進攻時間 → 不存
+        self.assertEqual(doc["players"]["1630163"], {"n": "L. Ball", "tm": "MIN"})
+        self.assertEqual(doc["players"]["1630245"]["n"], "A. Dosunmu")  # 引力聚焦的人也補進名單
+        self.assertEqual(doc["gravity"]["home"]["frames"], 5532)
+        self.assertEqual(doc["leverage"]["home"], {"pid": 1626168, "overall": 0.3628, "turnovers": -0.153})
+        self.assertEqual(doc["defense"]["away"]["fga"], 6)
+        text = json.dumps(doc, ensure_ascii=False)
+        for k in ("summary", "Summary", "英文摘要", "heatmaps", "clusters", "topPerformers"):
+            self.assertNotIn(k, text)                                     # 文字、heatmap、戰術群組、表現摘要都不存
+
+    def test_ready_after_next_morning(self):
+        self.assertFalse(nc.blueprint_ready("2026-12-16", now=nc.datetime(2026, 12, 17, 5, 59)))
+        self.assertTrue(nc.blueprint_ready("2026-12-16", now=nc.datetime(2026, 12, 17, 6, 0)))
+
+    def test_capture_skips_stored_and_not_ready(self):
+        db = FakeDB({"wolves_blueprints/2026-12-14": {"gameId": "old"}})
+        calls = []
+        with mock.patch.object(nc, "fetch_blueprint", lambda gid: calls.append(gid) or (bp_report() if gid != "bad" else None)), \
+             mock.patch.object(nc, "now_east", lambda: nc.datetime(2026, 12, 17, 12, 0)):
+            n = nc.capture_blueprints(db, [("2026-12-14", "a"), ("2026-12-15", "bad"), ("2026-12-16", "c"), ("2026-12-17", "d")])
+        self.assertEqual(calls, ["bad", "c"])        # 已存的不抓；12-17 的報告還沒出不抓
+        self.assertEqual(n, 1)
+        self.assertEqual(db.store["wolves_blueprints/2026-12-16"]["gameId"], "c")
+        self.assertNotIn("wolves_blueprints/2026-12-15", db.store)   # 抓不到就不寫，下次再試
+
+    def test_fetch_parses_next_data_and_rejects_missing_report(self):
+        class R:
+            def __init__(self, code, text): self.status_code, self.text = code, text
+        page = lambda rep: f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps({"props": {"pageProps": {"report": rep}}})}</script>'
+        with mock.patch.object(nc, "nba_get", lambda url, timeout=30: R(200, page(bp_report()))):
+            self.assertEqual(len(nc.fetch_blueprint("x")["shot_difficulty"]["shotDifficulty"]), 2)
+        with mock.patch.object(nc, "nba_get", lambda url, timeout=30: R(200, page({"game_header": {}}))):
+            self.assertIsNone(nc.fetch_blueprint("x"))   # 報告還沒出
+        with mock.patch.object(nc, "nba_get", lambda url, timeout=30: R(404, "")):
+            self.assertIsNone(nc.fetch_blueprint("x"))
+
+
+class SeasonVals(unittest.TestCase):
+    def test_all_league_gravity_and_leverage_by_pid(self):
+        itg = {"gravity": [{"PLAYERID": 1, "AVGGRAVITYSCORE": 3.41234}, {"PLAYERID": 2, "AVGGRAVITYSCORE": None}],
+               "leverage": [{"PLAYERID": 1, "FULL": 0.105}, {"PLAYERID": 3, "FULL": -0.02}]}
+        self.assertEqual(nc.itg_season_vals(itg), {"1": {"g": 3.4123, "l": 0.105}, "3": {"l": -0.02}})
+        self.assertIsNone(nc.itg_season_vals({"gravity": None, "leverage": None}))
+        self.assertIn("seasonVals", nc.ITG_DOC_CONTENT_KEYS)
 
 
 if __name__ == "__main__":

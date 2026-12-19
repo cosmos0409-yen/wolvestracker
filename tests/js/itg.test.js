@@ -156,3 +156,29 @@ test('對手防擋拆：占比以擋拆次數為分母、和 30 隊平均比、�
     assert.ok(Math.abs(sw.diff - 0.2) < 1e-9);
     assert.equal(I.coverageVsLeague(doc, 'BOS'), null);
 });
+
+// ── 賽後 Blueprint（2026-12-19 Phase 6）──
+const S = (s, tm, m, xfg, extra = {}) => ({ s, tm, m, xfg, t3: false, p: 1, gc: '10:00', ...extra });
+const BPDOC = { players: { 1: { n: 'L. Ball', tm: 'MIN' }, 2: { n: 'L. Doncic', tm: 'LAL' } }, shots: [
+    S(1, 'MIN', true, 0.6, { cd: 36 }), S(1, 'MIN', false, 0.4, { cd: 24, t3: true }), S(1, 'MIN', true, 0.2, { t3: true }),
+    S(3, 'MIN', false, 0.5), S(2, 'LAL', true, 0.3), S(2, 'LAL', true, 0.5, { xfg: null }),
+] };
+
+test('Blueprint 彙總：預期進球、超出預期、缺 xfg 的球不算', () => {
+    const a = I.bpAgg(I.bpShots(BPDOC, 'MIN'));
+    assert.equal(a.n, 4); assert.equal(a.m, 2); assert.ok(Math.abs(a.e - 1.7) < 1e-9);
+    assert.ok(Math.abs(a.diff - (2 - 1.7) / 4) < 1e-9);
+    assert.equal(I.bpAgg(I.bpShots(BPDOC, 'LAL')).n, 1);
+    assert.equal(I.bpAgg([]).xfg, null);
+    const t = I.bpTeam(BPDOC, 'MIN');
+    assert.equal(t.three.n, 2); assert.equal(t.two.n, 2);
+});
+
+test('Blueprint 球員列與最難進球：依出手排序、防守距離換呎、只挑進球', () => {
+    const rows = I.bpPlayers(BPDOC, 'MIN');
+    assert.deepEqual(J(rows.map(r => [r.id, r.n])), [[1, 3], [3, 1]]);
+    assert.equal(rows[0].dist, 2.5);            // (36 + 24) / 2 吋 ÷ 12
+    assert.equal(rows[1].dist, null);
+    assert.deepEqual(J(I.bpHardest(BPDOC, 'MIN').map(s => s.xfg)), [0.2, 0.6]);
+    assert.equal(I.bpName(BPDOC, 2), 'L. Doncic'); assert.equal(I.bpName(BPDOC, 9), '9');
+});

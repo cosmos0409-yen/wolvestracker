@@ -1585,7 +1585,7 @@ def itg_handle(rows):
     return {"n": len(rows), "games": len({r.get("GAME_ID") for r in rows}), "mine": mine, "top": top}
 
 
-ITG_DOC_CONTENT_KEYS = ("players", "pairs", "bsTeam", "zone", "handle", "shotqLeague", "trimmed")
+ITG_DOC_CONTENT_KEYS = ("players", "pairs", "bsTeam", "zone", "handle", "shotqLeague", "seasonVals", "trimmed")
 # 出手難度的聯盟對照（前端「和聯盟中位數比」用，2026-12-19 起）：NBA 合格名單的中位數與 P10／P90；兩分命中率自己算
 ITG_SHOTQ_LEAGUE_FIELDS = ["AVGSHOTQUALITY", "AVGSHOTQUALITY2PT", "AVGSHOTQUALITY3PT", "FGPCT", "FG3PCT",
                            "FGPCTABOVEEXPECTED", "FG3PCTABOVEEXPECTED", "AVGDEFENDERBALLDISTANCE", "AVGDEFENDERPRESSURESCORE"]
@@ -1610,6 +1610,19 @@ def itg_shotq_league(rows):
     return out
 
 
+def itg_season_vals(itg):
+    """全聯盟每人的整季引力（AVGGRAVITYSCORE）與勝負影響值（FULL）→ {PlayerID字串: {g, l}}。
+    單場頁「NBA 單場聚焦」旁邊附整季值用（單場頁不讀每日快照，2026-12-19 起）；兩支都沒抓到回 None"""
+    if itg.get("gravity") is None and itg.get("leverage") is None:
+        return None
+    out = {}
+    for cat, f, k in (("gravity", "AVGGRAVITYSCORE", "g"), ("leverage", "FULL", "l")):
+        for r in itg.get(cat) or []:
+            if r.get("PLAYERID") is not None and _num_or_none(r.get(f)) is not None:
+                out.setdefault(str(r["PLAYERID"]), {})[k] = round(r[f], 4)
+    return out
+
+
 def itg_doc(season, season_type_label, itg, tables, as_of):
     """組 wolves_games_index/{season}_{type}_itg。沒抓到的部分是 None（write_itg_doc 會沿用舊文件那一塊）。
     超過 ITG_DOC_MAX_BYTES 從擋拆組合次數最少的列開始砍、記 trimmed=True"""
@@ -1624,6 +1637,7 @@ def itg_doc(season, season_type_label, itg, tables, as_of):
         "zone": {"off": tables.get("zone_off"), "def": tables.get("zone_def")},
         "handle": itg_handle(itg["handle"]) if itg.get("handle") is not None else None,
         "shotqLeague": itg_shotq_league(itg["shotq"]) if itg.get("shotq") is not None else None,
+        "seasonVals": itg_season_vals(itg),
         "trimmed": False,
     }
 
@@ -1667,7 +1681,7 @@ def write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, a
         for s in ("off", "def"):
             if doc[k][s] is None:
                 doc[k][s] = (old.get(k) or {}).get(s)
-    for k in ("handle", "shotqLeague"):
+    for k in ("handle", "shotqLeague", "seasonVals"):
         if doc[k] is None:
             doc[k] = old.get(k)
     doc["players"] = {**(old.get("players") or {}), **doc["players"]} if old else doc["players"]
@@ -1677,6 +1691,149 @@ def write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, a
     ref.set(doc)
     print(f"✅ ITG 文件已寫入 wolves_games_index/{doc_id}：{_itg_summary(doc)}")
     return True
+
+
+# ==========================================
+# 賽後 Blueprint（NBA Inside the Game 單場報告，2026-12-19 起）
+# ==========================================
+# 網頁 www.nba.com/inside-the-game/blueprint/{GAME_ID}/postgame 的 __NEXT_DATA__（props.pageProps.report）。
+# 只存數值模組（使用者決定：不取英文摘要、影片說明）：逐球 xFG%、單場引力／勝負影響值聚焦、防守聚焦。
+# team_top_sets 不存（戰術群組只有編號、沒有名稱，次數欄也對不起來）；top_performers 與 box score 重複；heatmap 太大。
+# 報告約在比賽隔天美東 06:00 產出 → 比賽日 00:00 起算 BLUEPRINT_READY_HOURS 後才去抓；附加賽不抓（同其他 ITG 規則）
+# 存放：wolves_blueprints/{比賽日 YYYY-MM-DD}（一場一份，約 30 KB）
+BLUEPRINT_URL = "https://www.nba.com/inside-the-game/blueprint/{gid}/postgame"
+BLUEPRINT_READY_HOURS = 30
+BLUEPRINT_LOOKBACK = 5   # 每日只看最近幾場有沒有缺
+_NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S)
+# 逐球欄位：短鍵 → (來源, 欄位)；attributes 的單位：干擾距離、干擾高度、出手高度推定英吋，出手距離呎，射手速度 mph，出手時間秒
+BLUEPRINT_SHOT_ATTRS = {"cd": "contestDistance", "ch": "contestHeight", "sv": "shotVertical", "spd": "shooterSpeed",
+                        "dist": "shotDistance", "rt": "releaseTime"}
+
+
+def blueprint_ready(game_date, now=None):
+    """比賽日（美東 YYYY-MM-DD）的賽後報告照理已產出？"""
+    now = now or now_east()
+    return now >= datetime.strptime(game_date, "%Y-%m-%d") + timedelta(hours=BLUEPRINT_READY_HOURS)
+
+
+def fetch_blueprint(game_id):
+    """抓一場賽後報告 → report dict；頁面沒有報告、或沒有逐球模組 → None（下次再試）。1 個 request，不走 stats 的 block guard"""
+    try:
+        r = nba_get(BLUEPRINT_URL.format(gid=game_id), timeout=30)
+    except Exception as e:
+        print(f"⚠️ Blueprint {game_id} 連線失敗：{e}")
+        return None
+    if r.status_code != 200:
+        print(f"⚠️ Blueprint {game_id} HTTP {r.status_code}")
+        return None
+    m = _NEXT_DATA_RE.search(r.text)
+    if not m:
+        print(f"⚠️ Blueprint {game_id} 頁面沒有 __NEXT_DATA__")
+        return None
+    try:
+        rep = ((json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}).get("report") or {}
+    except ValueError:
+        print(f"⚠️ Blueprint {game_id} 解析失敗")
+        return None
+    if not ((rep.get("shot_difficulty") or {}).get("shotDifficulty")):
+        print(f"⏳ Blueprint {game_id} 還沒有賽後報告")
+        return None
+    return rep
+
+
+def _bp_side_abbrs(rep):
+    """gameCode '20261216/LALMIN' → (客隊, 主隊) 三碼"""
+    code = str(((rep.get("game_header") or {}).get("gameCode")) or "").split("/")[-1]
+    return (code[:3], code[3:6]) if len(code) == 6 else (None, None)
+
+
+def blueprint_doc(rep, game_date, game_id):
+    """賽後報告 → 只含數值的文件（見本區開頭說明）。players＝{PlayerID字串: {n: 'L. Ball', tm: 三碼}}"""
+    away, home = _bp_side_abbrs(rep)
+    players, shots = {}, []
+
+    def who(p):
+        if not p or p.get("playerId") is None:
+            return None
+        pid = p["playerId"]
+        players.setdefault(str(pid), {"n": p.get("nameI") or _abbr_name(f"{p.get('firstName', '')} {p.get('lastName', '')}".strip()),
+                                      "tm": p.get("teamAbbreviation")})
+        return pid
+
+    for s in (rep.get("shot_difficulty") or {}).get("shotDifficulty") or []:
+        sh = s.get("shooter") or {}
+        a = s.get("attributes") or {}
+        o = {"p": s.get("period"), "gc": s.get("gameClockTime"), "sc": s.get("shotClockTime"),
+             "t3": s.get("shotType") == "3pt", "m": bool(s.get("success")), "s": who(sh), "tm": sh.get("teamAbbreviation"),
+             "d": who(s.get("defender")), "xfg": s.get("expFieldGoalPct"), "x": s.get("x"), "y": s.get("y"), "e": s.get("ngssEventId")}
+        for k, f in BLUEPRINT_SHOT_ATTRS.items():
+            if _num_or_none(a.get(f)) is not None:
+                o[k] = a[f]
+        shots.append({k: v for k, v in o.items() if v is not None})
+
+    g = rep.get("gravity_spotlight") or {}
+    gravity = {}
+    for side in ("home", "away"):
+        if g.get(f"{side}PlayerId") is None:
+            continue
+        frames = ((g.get(f"{side}GravityHeatMap") or {}).get("frames")) or {}
+        gravity[side] = {"pid": g[f"{side}PlayerId"], "overall": g.get(f"{side}OverallGravity"),
+                         "offPerim": g.get(f"{side}OffBallPerimeter"), "onPerim": g.get(f"{side}OnBallPerimeter"),
+                         "offInt": g.get(f"{side}OffBallInterior"), "onInt": g.get(f"{side}OnBallInterior"),
+                         "frames": frames.get("total"), "onBallFrames": frames.get("onBall")}
+        players.setdefault(str(g[f"{side}PlayerId"]), {
+            "n": _abbr_name(f"{g.get(f'{side}PlayerFirstName', '')} {g.get(f'{side}PlayerLastName', '')}".strip()),
+            "tm": home if side == "home" else away})
+
+    lv = rep.get("leverage_spotlight") or {}
+    leverage = {}
+    for side in ("home", "away"):
+        x = lv.get(f"{side}LeverageSpotlight") or {}
+        if x.get("playerId") is None:
+            continue
+        who(x)
+        leverage[side] = {"pid": x["playerId"], **{k: v for k, v in (x.get("leverage") or {}).items() if _num_or_none(v) is not None}}
+
+    dfs = rep.get("defensive_spotlight") or {}
+    defense = {}
+    for side in ("home", "away"):
+        x = dfs.get(f"{side}DefensiveSpotlight") or {}
+        if x.get("defPlayerId") is None:
+            continue
+        for k in ("def", "off"):
+            players.setdefault(str(x[f"{k}PlayerId"]), {"n": x.get(f"{k}PlayerFIName") or "", "tm": x.get(f"{k}TeamAbbreviation")})
+        defense[side] = {"def": x["defPlayerId"], "off": x.get("offPlayerId"), "time": x.get("matchupTime"),
+                         "fgm": x.get("fieldGoalMakes"), "fga": x.get("fieldGoalAttempts"),
+                         "fg3m": x.get("threePointMakes"), "fg3a": x.get("threePointAttempts"), "ast": x.get("assists"),
+                         "pts": x.get("playerPointsOffFieldGoals"), "teamPts": x.get("teamPointsOffFieldGoals"),
+                         "total": x.get("totalDefenseTime")}
+    return {"gameId": game_id, "date": game_date, "home": home, "away": away,
+            "shots": shots, "players": players, "gravity": gravity, "leverage": leverage, "defense": defense,
+            "updatedAt": now_east().strftime("%Y-%m-%d %H:%M")}
+
+
+def capture_blueprints(db, games, dry_run=False, force=False):
+    """games：[(比賽日, GAME_ID)]。還沒存、而且照理報告已產出的場次逐場抓（每場 1 request）→ wolves_blueprints/{比賽日}。
+    force＝已存也重抓。回傳寫入（dry-run＝會寫入）的場數；單場失敗只印警告"""
+    n = 0
+    for d, gid in games:
+        if not blueprint_ready(d):
+            continue
+        if db is not None and not force and db.collection("wolves_blueprints").document(d).get(field_paths=["gameId"]).exists:
+            continue
+        rep = fetch_blueprint(gid)
+        if not rep:
+            continue
+        doc = blueprint_doc(rep, d, gid)
+        size = len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
+        tag = f"{d} [{gid}] {doc['away']}@{doc['home']}：{len(doc['shots'])} 球、{size // 1024} KB"
+        if dry_run or db is None:
+            print(f"🔍 Blueprint（未寫入）{tag}")
+        else:
+            db.collection("wolves_blueprints").document(d).set(doc)
+            print(f"✅ Blueprint 已寫入 wolves_blueprints/{tag}")
+        n += 1
+    return n
 
 
 # ==========================================

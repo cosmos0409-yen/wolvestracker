@@ -190,8 +190,34 @@
         });
     };
 
+    // ── 賽後 Blueprint（wolves_blueprints/{日期}；後端 nba_common.blueprint_doc）2026-12-19 起 ──
+    // shots：[{p 節, gc 比賽時間, sc 進攻時間, t3, m 進了沒, s 射手, tm 三碼, d 最近防守者, xfg, cd 干擾距離(吋), dist 出手距離(呎), x, y …}]
+    const bpShots = (doc, tm) => ((doc && doc.shots) || []).filter(s => !tm || s.tm === tm);
+    // 一組出手：n 球、m 進、e 預期進球（xfg 加總）、xfg 平均預期命中率、fg 實際命中率、diff＝fg − xfg
+    const bpAgg = (list) => {
+        const xs = (list || []).filter(s => typeof s.xfg === 'number');
+        const n = xs.length, m = xs.filter(s => s.m).length, e = xs.reduce((a, s) => a + s.xfg, 0);
+        return { n, m, e, xfg: n ? e / n : null, fg: n ? m / n : null, diff: n ? (m - e) / n : null };
+    };
+    const bpTeam = (doc, tm) => {
+        const sh = bpShots(doc, tm);
+        return { all: bpAgg(sh), two: bpAgg(sh.filter(s => !s.t3)), three: bpAgg(sh.filter(s => s.t3)) };
+    };
+    // 球員列：依出手由多到少；dist＝最近防守者平均距離（呎，只算有干擾距離的球）
+    const bpPlayers = (doc, tm) => {
+        const by = {};
+        bpShots(doc, tm).forEach(s => { (by[s.s] = by[s.s] || []).push(s); });
+        return Object.keys(by).map(id => {
+            const cd = by[id].filter(s => typeof s.cd === 'number');
+            return { id: Number(id), ...bpAgg(by[id]), dist: cd.length ? cd.reduce((a, s) => a + s.cd, 0) / cd.length / 12 : null };
+        }).sort((a, b) => b.n - a.n || b.m - a.m);
+    };
+    const bpHardest = (doc, tm, k = 3) => bpShots(doc, tm).filter(s => s.m && typeof s.xfg === 'number').sort((a, b) => a.xfg - b.xfg).slice(0, k);
+    const bpName = (doc, id) => (((doc && doc.players) || {})[String(id)] || {}).n || String(id);
+
     window.ITG = { COV, SCR, BHD, RULES, num, ppp, share, mix, pairsOf, pairKey, nameOf, pairRows, breakdown, topCoverage,
         teamRow, leagueSum, leagueAvg, playerAgg, bestDuos, bestScreens,
         MOVES, clockSec, segSeconds, gameHandles, playerHandles,
-        ZONE_SMALL, ZONE_ROWS, zoneTable, zoneRow, tableRank, zoneLowerBetter, coverageVsLeague };
+        ZONE_SMALL, ZONE_ROWS, zoneTable, zoneRow, tableRank, zoneLowerBetter, coverageVsLeague,
+        bpShots, bpAgg, bpTeam, bpPlayers, bpHardest, bpName };
 })();

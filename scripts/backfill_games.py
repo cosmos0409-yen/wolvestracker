@@ -17,6 +17,7 @@ Usage:
     python backfill_games.py --type regular --adv-only                   # 已有 box 的場次只補進階＋單場 On/Off（每場 2 requests）
     python backfill_games.py --type regular --onoff-only                 # 已有 box 的場次只重抓單場 On/Off（每場 1 request；2026-11-21 補存不在場節奏用）
     python backfill_games.py --type regular --matchup-only                # 既有單場只補灰狼球員的最近防守者兩分／護框（每場 2 requests）
+    python backfill_games.py --type regular --blueprint-only [--dry-run] [--force]  # 只補賽後 Blueprint（每場 1 request，已存的略過）
     python backfill_games.py --season 2023-24 --type regular --clean-players --dry-run  # 對帳找出混入的非當時隊員（0 request）
 """
 
@@ -238,7 +239,10 @@ def main():
                         help="對帳剔除單場球員文件裡混入的非當時隊員（只讀寫 Firestore，0 request）")
     parser.add_argument("--playtype-only", action="store_true",
                         help="由每日快照相減重算單場 Playtype，寫進 wolves_team_games.playtype（只讀寫 Firestore，0 request）")
-    parser.add_argument("--dry-run", action="store_true", help="搭配 --clean-players／--playtype-only：只列出、不寫入")
+    parser.add_argument("--blueprint-only", action="store_true",
+                        help="只補賽後 Blueprint（NBA Inside the Game 單場報告）→ wolves_blueprints/{日期}；已存的略過（每場 1 request）")
+    parser.add_argument("--force", action="store_true", help="搭配 --blueprint-only：已存的也重抓")
+    parser.add_argument("--dry-run", action="store_true", help="搭配 --clean-players／--playtype-only／--blueprint-only：只列出、不寫入")
     args = parser.parse_args()
 
     if args.clean_players:   # 不碰 NBA：日期取自既有索引
@@ -257,7 +261,7 @@ def main():
 
     print(f"=== 單場回補 {season} {season_type_label} ===")
     box_mode = args.box_only or args.adv_only or args.onoff_only
-    if not box_mode and not args.matchup_only:   # --box-only／--adv-only／--matchup-only 不需要球員名單，省一次 request
+    if not box_mode and not args.matchup_only and not args.blueprint_only:   # --box-only／--adv-only／--matchup-only 不需要球員名單，省一次 request
         rotation = fetch_rotation_names(season, season_type_api, args.min_gp)
         print(f"輪換球員（GP>={args.min_gp}）：{len(rotation)} 人 — {', '.join(sorted(rotation))}")
 
@@ -292,6 +296,13 @@ def main():
 
     if args.matchup_only:
         backfill_matchup_only(db, games, season, season_type_api, args.matchup_cats)
+        return
+    if args.blueprint_only:
+        if args.type == "playin":
+            print("（附加賽沒有 Inside the Game 數據，不抓 Blueprint）")
+            return
+        n = nc.capture_blueprints(db, [(d, gid) for d, _api, _m, _w, gid in games], dry_run=args.dry_run, force=args.force)
+        print(f"=== Blueprint 回補完成：{'會寫入' if args.dry_run else '寫入'} {n}／{len(games)} 場 ===")
         return
     if box_mode:
         backfill_box_only(db, games, season, season_type_api, adv_only=args.adv_only, onoff_only=args.onoff_only)
