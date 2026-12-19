@@ -7,7 +7,8 @@
 跑 fetch_data.py／backfill_history.py 的 main()，輸出 {exit, calls（抓取呼叫）, writes（Firestore 寫入）, side（旁路呼叫）}。
 參數只要被改到，假資料就跟著不同——重構時寫入內容不變＝行為不變。
 所有本地輸出（local_test_data.json、backfill 驗證檔）一律寫在暫存資料夾，不碰專案目錄（2026-11-19 曾覆蓋掉真的驗證檔）。
-情境：daily｜games_only｜force｜playin_main｜pending｜hist_regular｜hist_playoffs"""
+情境：daily｜itg_fail（Inside the Game 有兩支沒抓到）｜games_only｜force｜playin_main｜pending｜hist_regular｜hist_playoffs｜
+      hist_itg（2025-26 --only-itg）｜hist_itg_2425（2024-25 只有擋拆）"""
 import contextlib
 import hashlib
 import inspect
@@ -83,6 +84,49 @@ def fake_lineup_rows(season, season_type_api, group_quantity=5):
     return [{"players": f"G{group_quantity}-{i}", **{f[0]: h("lu", group_quantity, i, f[0]) for f in nc.LINEUP_FIELDS}} for i in range(12)]
 
 
+ITG_TEAMS = {"MIN": nc.TEAM_ID, "ATL": 1610612737, "BOS": 1610612738}
+ITG_FAIL = {"gravity", "bs_pairs_def"} if scenario == "itg_fail" else set()
+
+
+def fake_itg_table(part, season, season_type_api):
+    """Inside the Game 假回應：欄位名照真實 API（nba_common.ITG_*），數值依（part、參數）固定"""
+    CALLS.append(["fetch_itg_table", repr((part, season, season_type_api))])
+    if part in ITG_FAIL:
+        return None
+    v = lambda *k: h(part, season, season_type_api, *k)
+    if part in nc.ITG_PLAYER_FIELDS:
+        return [{"PLAYERID": int(p), "FIRSTNAME": n.split()[0], "LASTNAME": " ".join(n.split()[1:]), "JERSEYNUM": "1",
+                 **{f: v(p, f) for f in nc.ITG_PLAYER_FIELDS[part]}, "AVGROTATIONDEGREES": 0, "PTS_RANK": 3}
+                for p, n in PLAYERS.items()]
+    if part == "handle":
+        return [{"GAME_ID": f"00226000{i}", "GAME_DATE": f"10/2{i}/2026", "TEAM_ID": tid, "TEAM_ABBREVIATION": ab,
+                 "HOME_TEAM_ABBREVIATION": ab, "AWAY_TEAM_ABBREVIATION": "ATL" if ab != "ATL" else "BOS",
+                 "PLAYER_ID": 101 if ab == "MIN" else 201, "PLAYER_NAME": "Alpha One" if ab == "MIN" else "Other Guy",
+                 "HANDLE_SCORE": 60 + v(i, ab) / 10, "DRIBBLES": 5, "DEFENDER_ON_GROUND": False,
+                 "VIDEO_DATA": {"GUID": f"g{i}{ab}", "MED_URL": f"https://videos.nba.com/{i}{ab}.mp4", "MED_THUMB": "t.jpg", "VTT": "x"}}
+                for i in range(3) for ab, tid in ITG_TEAMS.items()]
+    if part.startswith("zone"):
+        return [{"TEAM_ID": tid, "TEAM_ABBREVIATION": ab, "TEAM_NAME": ab, "GP": 10, "POSS": 900, "POSS_ZONE": int(v(ab, 1)),
+                 "PCT_POSS_ZONE": v(ab, 2) / 1000, "PTS_PER_POSS_ZONE": 0.7 + v(ab, 3) / 1000, "PTS_PER_POSS_NO_ZONE": 0.8,
+                 "FG_PCT_ZONE": v(ab, 4) / 100, "FG3_PCT_ZONE": 0.3, "PCT_TOV_ZONE": v(ab, 5) / 1000, "GP_RANK": 1}
+                for ab, tid in ITG_TEAMS.items()]
+    if part.startswith("bs_team"):
+        return [{"TEAM_ID": tid, "TEAM_ABBREVIATION": ab, "TEAM_CITY": ab, "GP": 10, "TEAM_POSS": 1000, "POSS": 500 + int(v(ab)),
+                 "PTS": 560 + int(v(ab, "p")), "BALL_SCREENS": 700, **{a: int(v(ab, a)) for a in nc.ITG_BS_ACTIONS},
+                 "PCT_SC_ROLL": 0.5, "BALL_SCREENS_RANK": 2}
+                for ab, tid in ITG_TEAMS.items()]
+    if part.startswith("bs_pairs"):
+        ka, kb = nc.ITG_PAIR_IDS[part[-3:]]
+        rows = []
+        for a, b in (("101", "103"), ("103", "101"), ("101", "102")):
+            for cov, n in (("All", 40), ("Drop", 25), ("Switch", 15), ("Blitz", 0)):
+                rows.append({f"{ka}_ID": int(a), f"{ka}_NAME": PLAYERS[a], f"{kb}_ID": int(b), f"{kb}_NAME": PLAYERS[b],
+                             "TEAM_ID": nc.TEAM_ID, "SC_DEF_COVERAGE": cov, "GP": 8, "POSS": n, "PTS": n + 3, "BALL_SCREENS": n,
+                             "SC_ROLL": n // 2, "SC_POP": 0, "PCT_SC_ROLL": 0.5, "BALL_SCREENS_RANK": 1})
+        return rows
+    raise AssertionError(part)
+
+
 def fake_roster(season):
     CALLS.append(["fetch_roster_with_ids", repr(season)])
     ids = ["101", "102", "103"] if season != "2026-27" else ["101", "103", "201"]
@@ -123,6 +167,19 @@ nc.fetch_roster_with_ids = fake_roster
 nc.fetch_player_season_teams = fake_season_teams
 nc.init_firebase = lambda: DB()
 nc.write_lineups = rec("write_lineups")
+nc.fetch_itg_table = fake_itg_table
+_real_write_itg_doc = nc.write_itg_doc
+
+
+def fake_write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, as_of):
+    """記錄呼叫（parts 與各塊筆數），並用 db=None 跑真的組文件流程（驗證不會出錯）"""
+    doc = _real_write_itg_doc(None, season, season_type_api, season_type_label, itg, tables, as_of)
+    SIDE.append(["write_itg_doc", [season, season_type_api, as_of, sorted(itg)],
+                 {"pairs": {s: len((doc or {}).get("pairs", {}).get(s) or []) for s in ("off", "def")} if doc else None}])
+    return True
+
+
+nc.write_itg_doc = fake_write_itg_doc
 nc.get_current_season = lambda: "2026-27"
 nc.get_roster_season = lambda: "2026-27"
 nc.get_today_str = lambda: "2026-11-19"
@@ -139,7 +196,11 @@ with contextlib.redirect_stdout(io.StringIO()):
         if scenario.startswith("hist"):
             import backfill_history as m
             m.write_lineups = nc.write_lineups
-            sys.argv = ["x", "--season", "2024-25", "--type", "regular" if scenario == "hist_regular" else "playoffs"]
+            if scenario.startswith("hist_itg"):
+                season = "2024-25" if scenario == "hist_itg_2425" else "2025-26"
+                sys.argv = ["x", "--season", season, "--type", "regular", "--only-itg"]
+            else:
+                sys.argv = ["x", "--season", "2024-25", "--type", "regular" if scenario == "hist_regular" else "playoffs"]
             m.main()
         else:
             import build_preview
@@ -148,7 +209,7 @@ with contextlib.redirect_stdout(io.StringIO()):
             m.should_skip_write = lambda db, c, t, d: (False, None)
             m.capture_recent_games = rec("capture_recent_games")
             m.write_status = rec("write_status")
-            sys.argv = {"daily": ["x"], "games_only": ["x", "--games-only"], "playin_main": ["x"], "pending": ["x"],
+            sys.argv = {"daily": ["x"], "itg_fail": ["x"], "games_only": ["x", "--games-only"], "playin_main": ["x"], "pending": ["x"],
                         "force": ["x", "--force-type", "playoffs", "--date", "2026-06-01"]}[scenario]
             m.main()
     except SystemExit as e:

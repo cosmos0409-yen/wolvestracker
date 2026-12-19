@@ -45,6 +45,10 @@ from nba_common import (
     fetch_team_snapshot,
     fetch_player_snapshot,
     PLAYER_SNAPSHOT_CATEGORIES,
+    fetch_itg,
+    itg_player_cats,
+    itg_team_cats,
+    write_itg_doc,
 )
 
 CURRENT_SEASON = get_roster_season()  # 用來抓現役名單（7/1 起即為新一季名冊）：作為 isCurrentRoster 對照，並讓新援納入回補
@@ -210,6 +214,46 @@ def patch_lineups(season, season_type_api, season_type_label, type_key, dry_run=
         sys.exit(1)
 
 
+def patch_itg(season, season_type_api, season_type_label, doc_id, dry_run=False):
+    """只抓 Inside the Game（2025-26 起 10 requests；2024-25 只有擋拆 4 requests），
+    寫 wolves_games_index/{season}_{type}_itg，並把球員三類（PlayerID key）、全隊四類併入既有歷史快照（其他欄位不動）。
+    歷史快照沒有名次；只更新 doc 裡已有的球員（不新增人）。回補後前端 CACHE_NS.hist 要 +1"""
+    itg = fetch_itg(season, season_type_api)
+    if not itg or all(v is None for v in itg.values()):
+        print(f"❌ Inside the Game 沒有 {season} 的資料（擋拆從 2024-25、其餘從 2025-26 起），終止（不寫入）")
+        sys.exit(1)
+    missing = [k for k, v in itg.items() if v is None]
+    if missing:
+        print(f"⚠️ 沒抓到：{'、'.join(missing)}")
+    p_cats, _ = itg_player_cats(itg, key="pid")
+    t_cats, _, tables = itg_team_cats(itg)
+    db = None if dry_run else init_firebase()
+    write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, "final")
+    if not db:
+        print(f"🔍 dry-run：球員 {', '.join(f'{c} {len(v)} 位' for c, v in p_cats.items()) or '無'}；"
+              f"全隊 {', '.join(t_cats) or '無'}，略過寫入")
+        return
+    team_ref = db.collection("wolves_team_history").document(doc_id)
+    player_ref = db.collection("wolves_player_history").document(doc_id)
+    team_doc, player_doc = team_ref.get().to_dict(), player_ref.get().to_dict()
+    if not team_doc or not player_doc:
+        print(f"⚠️ {doc_id} 歷史快照不存在：只寫了 ITG 文件，快照類別沒併入（先跑完整回補再重跑 --only-itg）")
+        return
+    if t_cats:
+        team_doc.update(t_cats)
+        team_ref.set(team_doc)
+    n = {c: 0 for c in p_cats}
+    for pid_str, rec in (player_doc.get("stats") or {}).items():
+        for cat, m in p_cats.items():
+            if pid_str in m:
+                rec[cat] = m[pid_str]
+                n[cat] += 1
+    if p_cats:
+        player_ref.set(player_doc)
+    total = len(player_doc.get("stats") or {})
+    print(f"✅ {doc_id}：全隊 {', '.join(t_cats) or '無'}；球員 {', '.join(f'{c} {k}/{total}' for c, k in n.items()) or '無'} 位已併入")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Wolves Tracker 歷史賽季回補")
     parser.add_argument("--season", required=True, help="例：2022-23")
@@ -228,6 +272,9 @@ def main():
                         help="只抓球員整季進階＋得分組成（球員、全隊）與全隊進階（6 requests）併入既有歷史快照，其他類別不動")
     parser.add_argument("--only-lineups", action="store_true",
                         help="只抓二人／三人／五人全部組合（3 requests），寫 wolves_games_index/{season}_{type}_lineups（組合頁用）")
+    parser.add_argument("--only-itg", action="store_true",
+                        help="只抓 Inside the Game（2025-26 起 10 requests；2024-25 只有擋拆 4 requests），"
+                             "寫 {season}_{type}_itg 並併入既有歷史快照，其他類別不動")
     args = parser.parse_args()
 
     season = args.season
@@ -251,6 +298,9 @@ def main():
         return
     if args.only_lineups:
         patch_lineups(season, season_type_api, season_type_label, type_key, args.dry_run)
+        return
+    if args.only_itg:
+        patch_itg(season, season_type_api, season_type_label, doc_id, args.dry_run)
         return
 
     # Step 1: 抓歷史名單

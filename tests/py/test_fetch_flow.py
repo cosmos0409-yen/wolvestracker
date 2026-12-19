@@ -64,8 +64,9 @@ class DailyFlow(unittest.TestCase):
     def test_requests_and_league_wide_team_calls(self):
         d = run("daily")
         names = Counter(c[0] for c in d["calls"])
-        self.assertEqual(len(d["calls"]), 26)
+        self.assertEqual(len(d["calls"]), 26 + len(nc.ITG_PARTS))
         self.assertEqual(names["fetch_lineup_rows"], len(nc.LINEUP_GROUPS))
+        self.assertEqual(names["fetch_itg_table"], len(nc.ITG_PARTS))   # Inside the Game 每支 1 個 request
         team_calls = [c for c in d["calls"] if "'Team'" in c[1] or c[0] in ("fetch_team_advanced", "fetch_opp_shot_locations", "fetch_team_matchup_defense")]
         self.assertTrue(team_calls)
         for c in team_calls:   # 全隊一律 team_id=0 拿 30 隊（算名次，請求數不變）
@@ -73,9 +74,52 @@ class DailyFlow(unittest.TestCase):
 
     def test_side_effects(self):
         d = run("daily")
-        self.assertEqual([s[0] for s in d["side"]], ["write_lineups", "capture_recent_games", "build_preview.build", "write_status"])
+        self.assertEqual([s[0] for s in d["side"]], ["write_lineups", "write_itg_doc", "capture_recent_games", "build_preview.build", "write_status"])
         self.assertEqual(side(d, "capture_recent_games")[0][1][1], "Regular+Season")
         self.assertEqual(side(d, "write_status")[0][1][:2], ["full", True])
+
+
+class InsideTheGame(unittest.TestCase):
+    def test_snapshot_categories_and_ranks(self):
+        d = run("daily")
+        team, player = d["writes"][0][2], d["writes"][1][2]
+        for cat in ("bs_off", "bs_def", "zone_off", "zone_def"):
+            self.assertIn(cat, team)
+            self.assertEqual(team["ranks"][cat]["_n"], 3)
+        self.assertIn("PTS_PER_POSS", team["bs_off"])
+        self.assertIn("PTS_PER_POSS", team["ranks"]["bs_off"])
+        for cat in ("gravity", "leverage", "shotq"):
+            # 名冊 101、103、201 → 以數據 API 的名字為 key（和 base 一致）
+            self.assertEqual(sorted(player[cat]), sorted(player["base"]), cat)
+            self.assertIn(cat, player["ranks"])
+            self.assertIn(cat, player["ranks"]["_n"])
+        self.assertNotIn("AVGROTATIONDEGREES", player["shotq"]["Alpha One"])
+        self.assertNotIn("PTS_RANK", player["shotq"]["Alpha One"])
+        self.assertIn("_meta", player["ranks"], "原本的球員名次不能被 ITG 名次蓋掉")
+        call = side(d, "write_itg_doc")[0]
+        self.assertEqual(call[1][3], sorted(nc.ITG_PARTS))
+        self.assertEqual(call[2]["pairs"], {"off": 9, "def": 9}, "0 次的策略列不存")
+
+    def test_one_api_failing_does_not_block_writes(self):
+        d = run("itg_fail")
+        self.assertIsNone(d["exit"])
+        team, player = d["writes"][0][2], d["writes"][1][2]
+        self.assertNotIn("gravity", player)
+        self.assertIn("leverage", player)
+        self.assertIn("bs_off", team)
+        self.assertEqual(side(d, "write_itg_doc")[0][2]["pairs"]["def"], 0)
+        self.assertEqual(side(d, "write_status")[0][1][:2], ["full", True])
+
+    def test_history_only_itg(self):
+        d = run("hist_itg")
+        self.assertEqual(Counter(c[0] for c in d["calls"])["fetch_itg_table"], len(nc.ITG_PARTS))
+        self.assertEqual(side(d, "write_itg_doc")[0][1][2], "final")
+
+    def test_history_2024_25_only_ball_screens(self):
+        """2024-25 只有擋拆有資料：其他支不發 request（空打 500 會觸發重試與 block guard）"""
+        d = run("hist_itg_2425")
+        parts = [eval(c[1])[0] for c in d["calls"] if c[0] == "fetch_itg_table"]
+        self.assertEqual(sorted(parts), sorted(p for p in nc.ITG_PARTS if p.startswith("bs_")))
 
 
 class OtherModes(unittest.TestCase):

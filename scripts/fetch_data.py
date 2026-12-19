@@ -44,6 +44,11 @@ from nba_common import (
     fetch_team_advanced,
     fetch_player_snapshot,
     write_game_playtypes,
+    fetch_itg,
+    itg_player_cats,
+    itg_team_cats,
+    write_itg_doc,
+    SNAPSHOT_TYPE_KEYS,
 )
 from build_bundles import upsert_game
 import build_insights
@@ -53,7 +58,11 @@ from fetch_shotchart import capture_game_shots
 SEASON = get_current_season()  # 10/20 起切換為新賽季；前端 constants.js 同規則
 
 # 每日快照文件中參與去重比對的資料欄位
-DATA_KEYS = ["stats", "base", "tracking", "shooting", "clutch", "lineups", "defense", "onoff", "advanced", "scoring", "ranks"]
+DATA_KEYS = ["stats", "base", "tracking", "shooting", "clutch", "lineups", "defense", "onoff", "advanced", "scoring", "ranks",
+             # Inside the Game（2026-12-19 起；nba_common.ITG_*）：球員三類、全隊四類
+             "gravity", "leverage", "shotq", "bs_off", "bs_def", "zone_off", "zone_def"]
+ITG_PLAYER_KEYS = ["gravity", "leverage", "shotq"]
+ITG_TEAM_KEYS = ["bs_off", "bs_def", "zone_off", "zone_def"]
 
 # 執行結果狀態檔（本機產物、不進版控）：watchdog.py 讀它判斷 03:00 主排程有沒有完成。
 # 不能改看快照文件在不在——沒比賽的日子數據相同會被 dedup 跳過寫入
@@ -249,6 +258,95 @@ def capture_all(db, season_type_api, season_type_label, normalized_active):
 # ==========================================
 # 主程式
 # ==========================================
+# ==========================================
+# Inside the Game（2026-12-19 起；抓取與整理在 nba_common.ITG_*）
+# ==========================================
+def build_itg(season, season_type_api, name_of, roster_ids):
+    """抓 ITG（當季 10 個 request）並整理 → (itg 原始表, 球員類別, 球員名次, 全隊類別, 全隊名次, 30 隊表)。
+    抓失敗只印警告、回空的（不擋其他資料寫入）；被 NBA 擋（NBABlockedError）照常往上丟"""
+    try:
+        itg = fetch_itg(season, season_type_api)
+        p_cats, p_ranks = itg_player_cats(itg, name_of, roster_ids)
+        t_cats, t_ranks, tables = itg_team_cats(itg)
+    except NBABlockedError:
+        raise
+    except Exception as e:
+        print(f"⚠️ Inside the Game 抓取／整理失敗（其他資料照常寫入）：{type(e).__name__}: {e}")
+        return {}, {}, {"_n": {}}, {}, {}, {}
+    missing = [k for k, v in itg.items() if v is None]
+    if missing:
+        print(f"⚠️ Inside the Game 沒抓到：{'、'.join(missing)}（快照不寫這幾類，ITG 文件沿用舊的那一塊）")
+    return itg, p_cats, p_ranks, t_cats, t_ranks, tables
+
+
+def merge_player_ranks(player_ranks, p_ranks):
+    """把 ITG 球員名次併進球員快照的 ranks（{類別: {名字: {欄位: 名次}}, "_n": {類別: {欄位: 人數}}}）"""
+    for cat, v in p_ranks.items():
+        if cat != "_n":
+            player_ranks[cat] = v
+    if p_ranks.get("_n"):
+        player_ranks.setdefault("_n", {}).update(p_ranks["_n"])
+    return player_ranks
+
+
+def latest_doc_id(db, collection, today_str):
+    """今天的文件在就回今天，否則回最近一份既存文件的 id（沒有回 None）"""
+    if db.collection(collection).document(today_str).get().exists:
+        return today_str
+    prev = find_latest_existing(db, collection, today_str)
+    return prev["_doc_id"] if prev else None
+
+
+def run_itg_only(dry_run):
+    """--itg-only：只抓 Inside the Game（10＋1 個 request：ITG＋名冊），寫 ITG 文件，
+    並把球員三類、全隊四類與名次以 update 補進最新一份每日快照（今天的不在就補最近那份，會印出是哪一份）。
+    名字對照用那份快照的 base（0 request）。--dry-run 只印摘要、寫本地檔，不寫 Firestore"""
+    season_type_api, season_type_label = get_season_type()
+    if season_type_api is None or type_key_of(season_type_api) not in SNAPSHOT_TYPE_KEYS:
+        print("目前不是例行賽／季後賽（休賽期或附加賽），Inside the Game 不抓。")
+        return
+    today = get_today_str()
+    db = init_firebase()   # dry-run 也要讀（名字對照、最新快照是哪份），只是不寫
+    if not db:
+        print("❌ Firebase 初始化失敗")
+        sys.exit(1)
+    pid_doc = latest_doc_id(db, "wolves_player_stats", today)
+    team_doc = latest_doc_id(db, "wolves_team_stats", today)
+    base = ((db.collection("wolves_player_stats").document(pid_doc).get().to_dict() or {}).get("base") or {}) if pid_doc else {}
+    name_of = {str(v["playerId"]): n for n, v in base.items() if isinstance(v, dict) and v.get("playerId")}
+    roster_ids = {str(p["id"]) for p in fetch_roster_with_ids(SEASON)}
+    print(f"=== 只抓 Inside the Game（{season_type_label}；名字對照取自 {pid_doc or '（沒有快照）'}，{len(name_of)} 人）===")
+    itg, p_cats, p_ranks, t_cats, t_ranks, tables = build_itg(SEASON, season_type_api, name_of, roster_ids)
+    for cat in ITG_PLAYER_KEYS:
+        print(f"   球員 {cat}：灰狼 {len(p_cats.get(cat) or {})} 人／合格 {max((p_ranks.get('_n', {}).get(cat) or {'': 0}).values())} 人")
+    for cat in ITG_TEAM_KEYS:
+        print(f"   全隊 {cat}：{'有' if cat in t_cats else '沒有'}（{len(tables.get(cat) or {})} 隊）")
+    if dry_run:
+        doc = write_itg_doc(None, SEASON, season_type_api, season_type_label, itg, tables, today)
+        local_dir = os.environ.get("WOLVES_LOCAL_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_local")
+        os.makedirs(local_dir, exist_ok=True)
+        path = os.path.join(local_dir, "itg_dry_run.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"player": p_cats, "playerRanks": p_ranks, "team": t_cats, "teamRanks": t_ranks,
+                       "itgDoc": doc if isinstance(doc, dict) else None}, f, ensure_ascii=False, indent=1)
+        print(f"🔍 dry-run：未寫入 Firestore；內容已寫到 {path}")
+        return
+    write_itg_doc(db, SEASON, season_type_api, season_type_label, itg, tables, today)
+    if pid_doc and p_cats:
+        upd = {cat: p_cats[cat] for cat in ITG_PLAYER_KEYS if cat in p_cats}
+        upd.update({f"ranks.{cat}": p_ranks[cat] for cat in upd})
+        upd.update({f"ranks._n.{cat}": p_ranks["_n"][cat] for cat in p_cats if cat in p_ranks.get("_n", {})})
+        db.collection("wolves_player_stats").document(pid_doc).update(upd)
+        print(f"✅ 球員 {', '.join(c for c in ITG_PLAYER_KEYS if c in p_cats)} 已補進 wolves_player_stats/{pid_doc}"
+              + ("" if pid_doc == today else f"（⚠️ 今天的快照不存在，補在最近一份 {pid_doc}）"))
+    if team_doc and t_cats:
+        upd = {cat: t_cats[cat] for cat in ITG_TEAM_KEYS if cat in t_cats}
+        upd.update({f"ranks.{cat}": t_ranks[cat] for cat in upd if cat in t_ranks})
+        db.collection("wolves_team_stats").document(team_doc).update(upd)
+        print(f"✅ 全隊 {', '.join(c for c in ITG_TEAM_KEYS if c in t_cats)} 已補進 wolves_team_stats/{team_doc}"
+              + ("" if team_doc == today else f"（⚠️ 今天的快照不存在，補在最近一份 {team_doc}）"))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Wolves Tracker 每日數據抓取")
     parser.add_argument("--force-type", choices=["regular", "playoffs"],
@@ -256,9 +354,20 @@ def main():
     parser.add_argument("--date", help="強制快照 doc id 日期 YYYY-MM-DD（配合 --force-type）")
     parser.add_argument("--games-only", action="store_true",
                         help="只擷取缺漏單場（約 28 requests），不抓累積快照；watchdog.py 下午補抓昨晚那場用")
+    parser.add_argument("--itg-only", action="store_true",
+                        help="只抓 Inside the Game（約 11 requests），寫 ITG 文件並補進最新一份每日快照（不重抓其他類別）")
+    parser.add_argument("--dry-run", action="store_true", help="搭配 --itg-only：只印摘要、寫本地檔，不寫 Firestore")
     args = parser.parse_args()
     if args.games_only and args.force_type:
         parser.error("--games-only 不能和 --force-type 併用")
+    if args.itg_only and (args.games_only or args.force_type):
+        parser.error("--itg-only 不能和 --games-only／--force-type 併用")
+    if args.dry_run and not args.itg_only:
+        parser.error("--dry-run 目前只支援搭配 --itg-only")
+    if args.itg_only:
+        enable_block_guard()
+        run_itg_only(args.dry_run)
+        return
 
     force = bool(args.force_type)
     global STATUS_MODE
@@ -364,6 +473,15 @@ def main():
         player_ranks = {}
     player_cats["onoff"] = {id2name[pid]: v for pid, v in raw["onoff"].items() if pid in id2name}
 
+    # Inside the Game（2026-12-19 起，10 個 request）：球員三類＋全隊四類與名次進快照；擋拆組合等另寫 ITG 文件（下面）
+    # 名字對照用全聯盟 base 的 playerName（和其他類別的 key 一致）
+    itg, itg_p, itg_pr, itg_t, itg_tr, itg_tables = build_itg(
+        SEASON, season_type_api, {pid: (v.get("playerName") or "").strip() for pid, v in base_raw.items()}, roster_ids)
+    player_cats.update(itg_p)
+    merge_player_ranks(player_ranks, itg_pr)
+    final_team_data.update(itg_t)
+    team_ranks.update(itg_tr)   # final_team_data["ranks"] 就是這個 dict
+
     # 將 Synergy 資料轉換以球員名稱為 key 的 dict（同樣以 PlayerID 過濾）
     player_stats_map = {}
     for item in player_synergy:
@@ -420,6 +538,12 @@ def main():
                           team_base.get("GP"))
         except Exception as e:
             print(f"⚠️ 組合文件更新失敗（不影響抓取）：{e}")
+
+        # Inside the Game 文件（擋拆組合、30 隊全隊表、區域聯防、持球分數）；失敗不影響抓取結果
+        try:
+            write_itg_doc(db, SEASON, season_type_api, season_type_label, itg, itg_tables, today)
+        except Exception as e:
+            print(f"⚠️ Inside the Game 文件更新失敗（不影響抓取）：{e}")
 
         # G2：每次都對賽程補抓缺漏單場（無缺漏時只花 1 個 request 讀賽程）
         # 強制模式為補期末整季快照，不擷取單場（該場已由 backfill_games 回補）

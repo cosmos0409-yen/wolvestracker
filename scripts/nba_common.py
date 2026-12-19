@@ -15,6 +15,7 @@ from curl_cffi import requests
 import json
 import os
 import random
+import re
 import time
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -1341,6 +1342,316 @@ def write_lineups(db, season, season_type_api, season_type_label, groups, as_of,
         print(f"⏭️  組合與現有 {doc_id} 相同，略過寫入（{counts}）")
     else:
         print(f"✅ 組合已寫入 wolves_games_index/{doc_id}：{counts}；{detail}{trimmed}")
+    return True
+
+
+# ==========================================
+# NBA Inside the Game（AWS 追蹤模型，2026-12-19 起；API 調查、欄位定義、參數測試見 doc/itg-research.md）
+# ==========================================
+# ⚠️ 只有整季數字：DateFrom／LastNGames／GameID／OpponentTeamID／Location／Period 等參數不會報錯，
+#    但會被「默默忽略」、照樣回整季 → 絕對不可套 _with_date()，也不能拿來抓單場或期間。
+# ⚠️ 各支都有 NBA 自己的出賽門檻：沒達門檻的球員不會出現（指定 PlayerID 也一樣是 0 筆）。
+# 沒資料（該賽別還沒開打、或 2024-25 以前）時回 HTTP 500＋空內容；附加賽不抓（照現行規則不寫快照）。
+# 存放：球員 gravity／leverage／shotq、全隊 bs_off／bs_def／zone_off／zone_def 進每日快照（有逐日歷史，日後可相減拆單場）；
+#       擋拆組合、30 隊全隊表、持球分數片段進 wolves_games_index/{season}_{type}_itg（每天覆寫，見 write_itg_doc）
+# 新增一支：ITG_PARTS 加一列＋要留的欄位＋名次方向（ITG_*_RANKS）＋tests/py/fake_nba.py 的假回應
+ITG_URL = "https://stats.nba.com/stats/{ep}?LeagueID=00&Season={season}&SeasonType={st}{extra}"
+# part → (endpoint, 額外參數, 回應裡的陣列 key)；{tid} 換成灰狼 TeamID
+ITG_PARTS = {
+    "gravity": ("gravityleaders", "", "leaders"),
+    "leverage": ("leverageleaders", "", "leaders"),
+    "shotq": ("shotqualityleaders", "&TeamID=0", "shots"),     # 帶球隊 TeamID 會少掉出手數欄位 → 一律抓全聯盟
+    "handle": ("handlescore", "", "handleScores"),            # TeamID／PlayerID 都被忽略，只能整季整包
+    "zone_off": ("zonedefenseteamleaders", "&type=offense", "teamZoneDefense"),
+    "zone_def": ("zonedefenseteamleaders", "&type=defense", "teamZoneDefense"),
+    "bs_team_off": ("ballscreensteam", "&PerMode=Totals&TypeGrouping=offense&minBallScreens=25", "teamBallScreens"),
+    "bs_team_def": ("ballscreensteam", "&PerMode=Totals&TypeGrouping=defense&minBallScreens=25", "teamBallScreens"),
+    # minBallScreens=N＝全部組合（Y 只留約 25 次以上）；一列＝持球者 × 掩護者 × 防守策略（All＋7 種）
+    "bs_pairs_off": ("ballscreensplayer", "&PerMode=Totals&TypeGrouping=offense&minBallScreens=N&TeamID={tid}", "playerBallScreenPairs"),
+    "bs_pairs_def": ("ballscreensplayer", "&PerMode=Totals&TypeGrouping=defense&minBallScreens=N&TeamID={tid}", "playerBallScreenPairs"),
+}
+# 最早有資料的賽季：更早的不發 request（空打 500 會觸發重試、換指紋與 block guard）
+ITG_FIRST_SEASON = {"bs_team_off": "2024-25", "bs_team_def": "2024-25", "bs_pairs_off": "2024-25", "bs_pairs_def": "2024-25"}
+ITG_DEFAULT_FIRST_SEASON = "2025-26"
+
+_GRAVITY_SITUATIONS = ("ONBALLPERIMETER", "OFFBALLPERIMETER", "ONBALLINTERIOR", "OFFBALLINTERIOR")
+# 球員快照要留的欄位（原值不四捨五入：GRAVITYSCORE × GP 是逐場加總，日後相減拆單場要精確）
+ITG_PLAYER_FIELDS = {
+    # GRAVITYSCORE＝逐場簡單平均；AVG…＝依影格數加權（網頁顯示這個）；FRAMES ÷ 600＝有計算引力的分鐘
+    "gravity": ["GAMESPLAYED", "MINUTES", "FRAMES", "GRAVITYSCORE", "AVGGRAVITYSCORE"]
+               + [x for s in _GRAVITY_SITUATIONS for x in (f"{s}FRAMES", f"{s}GRAVITYSCORE", f"AVG{s}GRAVITYSCORE")],
+    # 場均；API 值是勝率變化（0.1＝10 個百分點），NBA 網頁顯示 ×10；FULL＝OFFENSE＋DEFENSE
+    "leverage": ["GAMESPLAYED", "MINUTES", "FULL", "OFFENSE", "DEFENSE", "SHOOTING", "CREATION", "REBOUNDS", "TURNOVERS", "ONBALLDEF"],
+    # AVGROTATIONDEGREES 全部是 0（欄位沒填）不留；距離、手高推定英吋；射手速度單位未確認
+    "shotq": ["AVGSHOTQUALITY", "AVGMADESHOTQUALITY", "AVGMISSEDSHOTQUALITY", "MINSHOTQUALITYONMAKE",
+              "AVGSHOTQUALITY2PT", "AVGMADESHOTQUALITY2PT", "AVGMISSEDSHOTQUALITY2PT",
+              "AVGSHOTQUALITY3PT", "AVGMADESHOTQUALITY3PT", "AVGMISSEDSHOTQUALITY3PT",
+              "FGM", "FGA", "FG2M", "FG2A", "FG3M", "FG3A", "FGPCT", "FGPCTABOVEEXPECTED", "FG3PCT", "FG3PCTABOVEEXPECTED",
+              "AVGDEFENSIVEHANDHEIGHT", "AVGDEFENDERBALLDISTANCE", "AVGSHOOTERSPEED", "AVGDEFENDERPRESSURESCORE"],
+}
+# 名次：在 NBA 回傳的合格名單內排（另記 _n）。higher＝數字大排第 1；lower＝數字小排第 1；沒列的不排
+ITG_PLAYER_RANKS = {
+    "gravity": {"higher": ["AVGGRAVITYSCORE"] + [f"AVG{s}GRAVITYSCORE" for s in _GRAVITY_SITUATIONS]},
+    "leverage": {"higher": ["FULL", "OFFENSE", "DEFENSE", "SHOOTING", "CREATION", "REBOUNDS", "TURNOVERS", "ONBALLDEF"]},
+    # 出手難度：預期命中率越低＝越難，排在前面（第 1＝出手最難）
+    "shotq": {"lower": ["AVGSHOTQUALITY", "AVGSHOTQUALITY2PT", "AVGSHOTQUALITY3PT", "MINSHOTQUALITYONMAKE", "AVGDEFENDERBALLDISTANCE"],
+              "higher": ["FGPCTABOVEEXPECTED", "FG3PCTABOVEEXPECTED", "AVGDEFENDERPRESSURESCORE"]},
+}
+# 擋拆的次數欄（PerMode=Totals 是整數）；比率由次數 ÷ BALL_SCREENS 推得，不另存 PCT_
+ITG_BS_ACTIONS = ["SCREENS_USED", "SCREENS_REJECTED", "BH_ACTION_OTHER", "BH_RESCREEN", "BH_SNAKE", "BH_REJECT_SNAKE",
+                  "DRAG_SCREENS", "DOUBLE_SCREENS", "SC_ROLL", "SC_POP", "SC_SLIP", "SC_GHOST", "SC_OTHER",
+                  "BH_DEF_OVER", "BH_DEF_UNDER", "BH_DEF_SWITCH", "BH_DEF_BLITZ", "BH_DEF_OTHER",
+                  "SC_DEF_UP_TO_TOUCH", "SC_DEF_DROP", "SC_DEF_SHOW", "SC_DEF_CONTAIN", "SC_DEF_SWITCH", "SC_DEF_BLITZ", "SC_DEF_OTHER"]
+ITG_BS_COUNTS = ["GP", "TEAM_POSS", "POSS", "PTS", "BALL_SCREENS"] + ITG_BS_ACTIONS
+# 全隊名次：進攻端每回合得分越高越好、防守端越低越好；次數／占比照多寡排（「第 n 多」，不分好壞）
+_BS_FREQ = ["BS_PG", "PCT_POSS"] + [f"PCT_{a}" for a in ITG_BS_ACTIONS]
+_ZONE_RATES = ["PTS_PER_POSS_ZONE", "PTS_PER_POSS_NO_ZONE", "FG_PCT_ZONE", "FG3_PCT_ZONE"]
+ITG_TEAM_RANKS = {
+    "bs_off": {"higher": _BS_FREQ + ["PTS_PER_POSS"]},
+    "bs_def": {"higher": _BS_FREQ, "lower": ["PTS_PER_POSS"]},
+    "zone_off": {"higher": ["PCT_POSS_ZONE"] + _ZONE_RATES, "lower": ["PCT_TOV_ZONE"]},
+    "zone_def": {"higher": ["PCT_POSS_ZONE", "PCT_TOV_ZONE"], "lower": _ZONE_RATES},
+}
+ITG_TEAM_CATS = (("bs_off", "bs_team_off"), ("bs_def", "bs_team_def"), ("zone_off", "zone_off"), ("zone_def", "zone_def"))
+# 組合列的兩個人：進攻端＝持球者、掩護者；防守端＝防守持球者、防守掩護者
+ITG_PAIR_IDS = {"off": ("BALL_HANDLER_PLAYER", "SCREENER_PLAYER"), "def": ("BALL_HANDLER_DEFENDER_PLAYER", "SCREENER_DEFENDER_PLAYER")}
+ITG_HANDLE_FIELDS = ["GAME_ID", "PERIOD", "POSSESSION", "START_GAME_CLOCK", "END_GAME_CLOCK", "PLAYER_ID", "HANDLE_SCORE",
+                     "DRIBBLES", "THROUGH_LEGS_COUNT", "BEHIND_BACK_COUNT", "HAND_SWITCH_COUNT", "TOTAL_MANEUVERS", "SPIN_COUNT",
+                     "TOTAL_DISTANCE", "MAX_SPEED", "START_DISTANCE_TO_BASKET", "END_DISTANCE_TO_BASKET", "NET_DISTANCE_CHANGE",
+                     "AVG_PRIMARY_DEFENDER_DISTANCE", "DEFENDER_ON_GROUND"]
+ITG_HANDLE_TOP_N = 25          # 另留全聯盟最高分的幾段（給「聯盟第幾」對照）
+ITG_DOC_MAX_BYTES = 900 * 1024  # 同組合文件：超過就從擋拆組合次數最少的列開始砍
+
+
+def _num_or_none(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def fetch_itg_table(part, season, season_type_api):
+    """抓一支 Inside the Game API → 列清單；沒抓到（含該季沒資料的 500）回 None。參數一律整季，不可加日期"""
+    ep, extra, key = ITG_PARTS[part]
+    url = ITG_URL.format(ep=ep, season=season, st=season_type_api, extra=extra.replace("{tid}", str(TEAM_ID)))
+    data = fetch_with_retry(url, f"ITG {part}")
+    rows = (data or {}).get(key)
+    return rows if isinstance(rows, list) else None
+
+
+def fetch_itg(season, season_type_api, parts=None):
+    """抓 Inside the Game 各支（預設全部，當季 10 個 request）→ {part: 列清單或 None}。
+    附加賽回 {}（不抓）；比 ITG_FIRST_SEASON 早的賽季不發 request、也不出現在結果裡"""
+    if type_key_of(season_type_api) not in SNAPSHOT_TYPE_KEYS:
+        return {}
+    out = {}
+    for part in (parts or ITG_PARTS):
+        if season < ITG_FIRST_SEASON.get(part, ITG_DEFAULT_FIRST_SEASON):
+            continue
+        out[part] = fetch_itg_table(part, season, season_type_api)
+    return out
+
+
+def _itg_rank(rows, key_of, spec):
+    """rows：NBA 回的合格名單；key_of(列)→鍵；spec {"higher": [...], "lower": [...]}。
+    回傳 ({鍵: {欄位: 名次}}, {欄位: 參與數})；同分取最小名次（同 rank_all）"""
+    ranks, n = {}, {}
+    for field, lower in [(f, False) for f in spec.get("higher", [])] + [(f, True) for f in spec.get("lower", [])]:
+        rk = rank_all({key_of(r): r.get(field) for r in rows}, lower=lower)
+        if not rk:
+            continue
+        n[field] = len(rk)
+        for k, v in rk.items():
+            ranks.setdefault(k, {})[field] = v
+    return ranks, n
+
+
+def itg_player_cats(itg, name_of=None, keep_ids=None, key="name"):
+    """球員三類（gravity／leverage／shotq）→ (類別 {鍵: 欄位}, 名次)。
+    key="name"：每日快照格式（playerName 為 key，name_of＝{PlayerID字串: 數據 API 的名字}，沒有時退回 ITG 的名＋姓），
+                 名次 {類別: {名字: {欄位: 名次}}, "_n": {類別: {欄位: 參與數}}}（前端 window.leagueRank 直接讀）。
+    key="pid"：歷史快照格式（PlayerID 字串為 key、不含 playerId 欄），名次一樣回傳但歷史文件不寫。
+    keep_ids：只留這些 PlayerID（名次照樣用全聯盟名單排）"""
+    name_of = name_of or {}
+    cats, ranks, n_all = {}, {}, {}
+    for cat, fields in ITG_PLAYER_FIELDS.items():
+        rows = [r for r in (itg.get(cat) or []) if r.get("PLAYERID") is not None]
+        if not rows:
+            continue
+        pid_rank, n = _itg_rank(rows, lambda r: str(r["PLAYERID"]), ITG_PLAYER_RANKS.get(cat, {}))
+        out, rk = {}, {}
+        for r in rows:
+            pid = str(r["PLAYERID"])
+            if keep_ids and pid not in keep_ids:
+                continue
+            vals = {f: r[f] for f in fields if _num_or_none(r.get(f)) is not None}
+            if key == "pid":
+                k = pid
+                out[k] = vals
+            else:
+                k = (name_of.get(pid) or f"{r.get('FIRSTNAME', '')} {r.get('LASTNAME', '')}").strip()
+                out[k] = {"playerId": int(pid), **vals}
+            if pid in pid_rank:
+                rk[k] = pid_rank[pid]
+        cats[cat] = out
+        ranks[cat] = rk
+        n_all[cat] = n
+    return cats, {**ranks, "_n": n_all}
+
+
+def _bs_team_row(r):
+    """擋拆全隊一列 → 次數欄＋推得的比率（名次與前端用）"""
+    row = {f: r[f] for f in ITG_BS_COUNTS if _num_or_none(r.get(f)) is not None}
+    bs, poss, gp, tp = row.get("BALL_SCREENS") or 0, row.get("POSS") or 0, row.get("GP") or 0, row.get("TEAM_POSS") or 0
+    if poss:
+        row["PTS_PER_POSS"] = round((row.get("PTS") or 0) / poss, 4)
+    if gp:
+        row["BS_PG"] = round(bs / gp, 2)
+    if tp:
+        row["PCT_POSS"] = round(poss / tp, 4)
+    if bs:
+        for a in ITG_BS_ACTIONS:
+            row[f"PCT_{a}"] = round((row.get(a) or 0) / bs, 4)
+    return row
+
+
+def _zone_row(r):
+    """區域聯防一列 → 所有數值欄（不留 _RANK 與球隊字串）。進攻端＝該隊碰到 zone；防守端＝該隊自己用 zone。
+    每回合得分只算半場、推定不含罰球，口徑和站內效率不同，不可並列比較（見 doc/itg-research.md 第十節）"""
+    return {k: v for k, v in r.items() if not k.endswith("_RANK") and not k.startswith("TEAM_") and _num_or_none(v) is not None}
+
+
+def itg_team_cats(itg):
+    """全隊四類 → (灰狼那列 {類別: 欄位}, 名次 {類別: {欄位: 名次, "_n": 隊數}}, 30 隊表 {類別: {三碼: 欄位}})。
+    名次格式同 league_ranks（前端 window.leagueRank 直接讀）"""
+    cats, ranks, tables = {}, {}, {}
+    for cat, part in ITG_TEAM_CATS:
+        rows = itg.get(part)
+        if not rows:
+            continue
+        shape = _bs_team_row if cat.startswith("bs") else _zone_row
+        table = {r["TEAM_ABBREVIATION"]: shape(r) for r in rows if r.get("TEAM_ABBREVIATION")}
+        tables[cat] = table
+        if "MIN" not in table:
+            continue
+        cats[cat] = table["MIN"]
+        rk, _ = _itg_rank([{"_k": k, **v} for k, v in table.items()], lambda r: r["_k"], ITG_TEAM_RANKS[cat])
+        ranks[cat] = {**rk.get("MIN", {}), "_n": len(table)}
+    return cats, ranks, tables
+
+
+def _abbr_name(name):
+    """'LaMelo Ball' → 'L. Ball'（組合頁的縮寫格式）"""
+    parts = (name or "").split()
+    return f"{parts[0][0]}. {' '.join(parts[1:])}" if len(parts) > 1 else (name or "")
+
+
+def itg_pairs(rows, side, players):
+    """擋拆組合 → [{a, b, cov, 次數欄…}]（a／b 為兩人 PlayerID，見 ITG_PAIR_IDS；cov＝All 或策略名）。
+    0 次的策略列與值為 0 的欄位不存（前端缺值當 0）；players 會補上 {PlayerID字串: 縮寫名}"""
+    ka, kb = ITG_PAIR_IDS[side]
+    out = []
+    for r in rows or []:
+        ia, ib = r.get(f"{ka}_ID"), r.get(f"{kb}_ID")
+        if not r.get("BALL_SCREENS") or ia is None or ib is None:
+            continue
+        players.setdefault(str(ia), _abbr_name(r.get(f"{ka}_NAME")) or str(ia))
+        players.setdefault(str(ib), _abbr_name(r.get(f"{kb}_NAME")) or str(ib))
+        out.append({"a": ia, "b": ib, "cov": r.get("SC_DEF_COVERAGE") or "All",
+                    **{f: r[f] for f in ITG_BS_COUNTS if _num_or_none(r.get(f))}})
+    out.sort(key=lambda x: -x.get("BALL_SCREENS", 0))
+    return out
+
+
+def _handle_row(r):
+    o = {f: r[f] for f in ITG_HANDLE_FIELDS if r.get(f) is not None}
+    m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(r.get("GAME_DATE") or ""))
+    if m:
+        o["date"] = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    team = r.get("TEAM_ABBREVIATION")
+    o["team"] = team
+    o["opp"] = r.get("HOME_TEAM_ABBREVIATION") if r.get("AWAY_TEAM_ABBREVIATION") == team else r.get("AWAY_TEAM_ABBREVIATION")
+    o["name"] = _abbr_name(r.get("PLAYER_NAME"))
+    v = r.get("VIDEO_DATA") or {}
+    if v.get("GUID"):
+        # 影片是 NBA 的：前端只連結出去、不嵌入
+        o["video"] = {"guid": v["GUID"], "url": v.get("MED_URL") or v.get("LARGE_URL"), "thumb": v.get("MED_THUMB")}
+    return o
+
+
+def itg_handle(rows):
+    """持球分數（NBA 只收 60 分以上的片段）→ {n, games, mine: 灰狼的片段, top: 全聯盟最高的幾段}"""
+    rows = rows or []
+    mine = sorted((_handle_row(r) for r in rows if r.get("TEAM_ID") == TEAM_ID),
+                  key=lambda x: (x.get("date") or "", -(x.get("HANDLE_SCORE") or 0)))
+    top = [_handle_row(r) for r in sorted(rows, key=lambda r: -(r.get("HANDLE_SCORE") or 0))[:ITG_HANDLE_TOP_N]]
+    return {"n": len(rows), "games": len({r.get("GAME_ID") for r in rows}), "mine": mine, "top": top}
+
+
+ITG_DOC_CONTENT_KEYS = ("players", "pairs", "bsTeam", "zone", "handle", "trimmed")
+
+
+def itg_doc(season, season_type_label, itg, tables, as_of):
+    """組 wolves_games_index/{season}_{type}_itg。沒抓到的部分是 None（write_itg_doc 會沿用舊文件那一塊）。
+    超過 ITG_DOC_MAX_BYTES 從擋拆組合次數最少的列開始砍、記 trimmed=True"""
+    players = {}
+    pairs = {s: (itg_pairs(itg[f"bs_pairs_{s}"], s, players) if itg.get(f"bs_pairs_{s}") is not None else None)
+             for s in ("off", "def")}
+    doc = {
+        "season": season, "seasonType": season_type_label, "asOf": as_of,
+        "updatedAt": int(datetime.now().timestamp() * 1000),
+        "players": players, "pairs": pairs,
+        "bsTeam": {"off": tables.get("bs_off"), "def": tables.get("bs_def")},
+        "zone": {"off": tables.get("zone_off"), "def": tables.get("zone_def")},
+        "handle": itg_handle(itg["handle"]) if itg.get("handle") is not None else None,
+        "trimmed": False,
+    }
+
+    def size():
+        return len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
+    while size() > ITG_DOC_MAX_BYTES:
+        lists = [v for v in pairs.values() if v]
+        if not lists:
+            break
+        max(lists, key=len).pop()   # 已依擋拆次數由多到少
+        doc["trimmed"] = True
+    return doc
+
+
+def _itg_summary(doc):
+    pr = doc.get("pairs") or {}
+    h = doc.get("handle") or {}
+    kb = len(json.dumps(doc, ensure_ascii=False).encode("utf-8")) // 1024
+    return (f"擋拆組合 進攻 {len(pr.get('off') or [])}／防守 {len(pr.get('def') or [])} 列、"
+            f"全隊表 {len((doc.get('bsTeam') or {}).get('off') or {})} 隊、區域聯防 {len((doc.get('zone') or {}).get('off') or {})} 隊、"
+            f"持球分數 灰狼 {len(h.get('mine') or [])}／全聯盟 {h.get('n', 0)} 段，{kb} KB"
+            + ("（⚠️ 超過大小上限，已砍掉次數最少的組合）" if doc.get("trimmed") else ""))
+
+
+def write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, as_of):
+    """ITG 文件 wolves_games_index/{season}_{type}_itg（每天覆寫）。
+    沒抓到的部分沿用舊文件那一塊（不會因為一支失敗就把整塊洗掉）；全部都沒抓到或附加賽 → 不寫、回 False。
+    內容和現有文件相同就略過寫入。db=None（dry-run）只印摘要、回傳組好的文件"""
+    if not itg or all(v is None for v in itg.values()):
+        print("⚠️ Inside the Game 全部沒抓到，ITG 文件不更新")
+        return False
+    doc_id = f"{season}_{type_key_of(season_type_api)}_itg"
+    doc = itg_doc(season, season_type_label, itg, tables, as_of)
+    if db is None:
+        print(f"🔍 ITG 文件（未寫入）{doc_id}：{_itg_summary(doc)}")
+        return doc
+    ref = db.collection("wolves_games_index").document(doc_id)
+    snap = ref.get()
+    old = (snap.to_dict() or {}) if snap.exists else {}
+    for k in ("pairs", "bsTeam", "zone"):
+        for s in ("off", "def"):
+            if doc[k][s] is None:
+                doc[k][s] = (old.get(k) or {}).get(s)
+    if doc["handle"] is None:
+        doc["handle"] = old.get("handle")
+    doc["players"] = {**(old.get("players") or {}), **doc["players"]} if old else doc["players"]
+    if old and all(old.get(k) == doc.get(k) for k in ITG_DOC_CONTENT_KEYS):
+        print(f"⏭️  ITG 文件與現有 {doc_id} 相同，略過寫入")
+        return True
+    ref.set(doc)
+    print(f"✅ ITG 文件已寫入 wolves_games_index/{doc_id}：{_itg_summary(doc)}")
     return True
 
 
