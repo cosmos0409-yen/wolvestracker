@@ -322,7 +322,12 @@ window.UI = (function () {
             clone.querySelectorAll('[aria-label="複製引用"],[aria-label="指標定義"],[data-export-hide],[data-face],img').forEach(el => el.remove());
             // 橫捲提示陰影（scrollHint）在靜態圖上沒有意義，匯出時還會被重複鋪滿、變成一條條直紋
             [clone, ...clone.querySelectorAll('[style*="background-attachment"]')].forEach(el => { if (el.style.backgroundAttachment) el.style.background = 'none'; });
-            clone.style.width = node.offsetWidth + 'px';
+            // 橫捲容器（手機上的寬表格）要攤開到完整寬度，否則只拍到看得見的前幾欄。node 自己或裡面的容器都可能橫捲：取超出最多的補上
+            const isScroller = (el) => /auto|scroll/.test(getComputedStyle(el).overflowX);
+            const srcAll = [node, ...node.querySelectorAll('*')], over = srcAll.filter(el => el.scrollWidth > el.clientWidth + 1 && isScroller(el));
+            const extra = Math.max(0, ...over.map(el => el.scrollWidth - el.clientWidth));
+            if (extra) [clone, ...clone.querySelectorAll('.overflow-x-auto')].forEach(el => { el.style.overflow = 'visible'; });
+            clone.style.width = node.offsetWidth + extra + 'px';
             clone.style.position = 'absolute'; clone.style.left = '0'; clone.style.top = '0';
             clone.style.transformOrigin = 'top left';
             body.appendChild(clone);
