@@ -1,2 +1,4 @@
 # 排程批次檔必須是 CRLF（cmd 對 LF 的標籤／call 解析不可靠）
 *.bat text eol=crlf
+# 字型是二進位檔，不可轉換換行
+*.woff2 binary

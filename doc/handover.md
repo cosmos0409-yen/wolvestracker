@@ -71,7 +71,7 @@
 - 單場題材：`python scripts/build_insights.py`（逐場 bundle＋box → `wolves_team_games/{date}.insights`，0 request，全部場次約 20 秒、只寫有變的；每日抓取有新場次自動跑；也算歷史定位標籤 `insights.marks`；改 `nba_common.INSIGHT_*` 門檻後先 `--dry-run --date …` 再重算，並把 `cache.js` 的 `CACHE_NS.gc.ver` +1）
 - 賽前預覽：`python scripts/build_preview.py`（賽程檔＋30 隊數據 → `wolves_games_index/{season}_preview`，每日抓取已順跑、只多 1 個 CDN request；單獨跑 3 requests，先 `--dry-run`；對照表欄位改 `nba_common.PREVIEW_TEAM_FIELDS`＋前端 `PREVIEW_LABELS`）
 - 薪資同步：`python scripts/sync_salary.py`（Google Sheet 發佈 CSV → `wolves_salary/main`；先 `--dry-run`；每日排程已順跑；Sheet 欄位見 doc/handover.md「薪資資料」）
-- 前端打包：改 `components/*.js` 後必跑 `python scripts/bundle.py`（esbuild 編 JSX＋Tailwind 產 CSS＋index.html 蓋版本號；勿手改 dist/；新電腦先 `npm ci`）
+- 前端打包：改 `components/*.js` 後必跑 `python scripts/bundle.py`（esbuild 編 JSX＋Tailwind 產 CSS＋裁切字型＋複製 React＋index.html 蓋版本號；勿手改 dist/；新電腦先 `npm ci`）
 - 網站圖示：改 `icons/icon.svg`／`icon-maskable.svg`／`og-image.svg`（分享預覽圖）後跑 `python scripts/build_icons.py`（resvg 產 apple-touch-icon、manifest PNG 與 `og-image.png`，一起提交）；刊頭站徽同一張，favicon 仍是 index.html 內嵌的 W
 - 本地預覽：`python -m http.server 8000`（Firestore lite 走 REST，localhost 可讀）
 - **自動化測試**：`python scripts/run_tests.py`（`--py`／`--js` 只跑一邊；用 Python312 跑；0 個 NBA／Firestore request）。後端 `tests/py`（unittest：賽別、時區、名次、逐場對帳、抓取流程假資料 `fake_nba.py`、前後端契約）、前端 `tests/js`（node:test，載入 `dist/components-bundle.js` 測上線程式：GameAgg、Cache、格式化、日期、引用籃、CapCalc）；`bundle.py` 打包完自動跑前端測試（失敗只警告，`--no-test` 略過）。改抓取流程、季平均規則、快取、薪資計算、前後端成對規則後必跑；新增「兩邊一起改」的規則要在 `tests/py/test_contracts.py` 加一條；測試的本地輸出一律導到暫存（`WOLVES_LOCAL_DIR`），不可寫進 `_local/`
@@ -108,7 +108,7 @@
 ### 前端架構、各頁網址與資料層
 
 - `components/*.js` 掛 `window.*`，`bundle.py` 依 ORDER 串接 → esbuild（es2018、不改名識別字）→ `dist/components-bundle.js`；Tailwind CLI → `dist/app.css`。class 必須完整寫在原始碼（不可字串拼接，否則 CLI 掃不到）
-- 提交前端改動要連 `dist/` 與 `index.html`（`?v=` 內容雜湊）一起提交
+- 提交前端改動要連整個 `dist/`（含 `dist/fonts/`、`react.js`）與 `index.html`（`?v=` 內容雜湊）一起提交
 - 圖表一律自繪 SVG（雷達 `RadarSvg`、疊圖 `LineOverlay` 等），不引入圖表套件（Recharts 已於 2026-10-28 移除，省約 120 KB gzip）
 - **開站首頁＝最新一場單場頁**（網址沒帶畫面時；當季未開打退上一季最後一場，`homePending` 期間不寫網址；再訪先顯示上次那場、背景確認，見「版面骨架與網址狀態」）
 - 版面（無側欄）：刊頭 `Masthead`（左：字標＋**「資料」群組**＝賽季下拉＋例行／季後，只在主畫面；右：頁面入口 賽程月曆 `GameCalendar`・對戰・組合・薪資｜搜尋；手機三列＝字標＋搜尋／資料群組／入口一排四格；沒有「複製連結」，2026-11-19 移除）→ 頭像列 `RosterRail`（全隊＋球員）→ 身分列 `IdentityBar`（**季別標籤**「2026-27 例行賽」純標示、手機也顯示；戰績；全隊且該季有附加賽時「附加賽 N 勝 N 敗 ↗」膠囊；時光機「數據截至」，僅當季）→ 章節列 `ChapterNav`（sticky；攻守切換只在 `TABS` 標 `sided` 的章節＝Playtype，總覽 2026-11-20 起不顯示；**黏頂時左側出現季別小標籤**「26-27 例行」，點了回頁首）→ 六章節：總覽(`OverviewTab`，含雷達)/Splits(`SplitsTab`)/投籃(`ShootingTab`)/防守/Playtype/跨季(`ComparisonTab`＋`SeasonPaceChart`)
@@ -187,13 +187,17 @@ wolvestracker/
 │   ├── appRoute.js                  ← 獨立整頁路由 useRouteState（單場／薪資／完整賽程／組合／比較／對戰的狀態、進出、網址）＋開站首頁＝最新一場
 │   └── App.js                       ← 主畫面：狀態、網址同步（主畫面部分）、期間與引用情境、畫面組裝（2026-11-19 由 1,506 行拆成約 900 行）
 ├── styles/app.css                   ← Tailwind 入口＋全站基礎樣式（背景、焦點框、減少動態）
+├── styles/fonts.json                ← 字型原始檔的固定版本與檢查碼（原始檔在 _local/fonts-src/，不進版控）
+├── sw.js                            ← Service Worker：只快取 dist/ 帶版本號的檔案與 icons/，不攔首頁與資料請求
 ├── tailwind.config.js               ← 字體、slate-500/600 對比調整
-├── package.json / package-lock.json ← 鎖定 esbuild、tailwindcss、@resvg/resvg-js 版本（npm ci）
+├── package.json / package-lock.json ← 鎖定 esbuild、tailwindcss、react／react-dom、subset-font、@resvg/resvg-js 版本（npm ci）
 ├── manifest.webmanifest             ← PWA 設定（名稱、standalone、圖示清單）
 ├── icons/                           ← 網站圖示：icon.svg／icon-maskable.svg 原稿＋build_icons.py 產的 PNG
 ├── dist/
 │   ├── components-bundle.js         ← 自動產生，勿手改（同目錄的 .map 只留本機除錯，不進版控）
-│   └── app.css                      ← 自動產生，勿手改
+│   ├── app.css                      ← 自動產生，勿手改（開頭是字型宣告）
+│   ├── react.js                     ← React＋ReactDOM 18.3.1 正式版，從 node_modules 複製
+│   └── fonts/                       ← 裁切後的字型 woff2、OFL 授權、manifest.json（用字清單）
 ├── scripts/
 │   ├── nba_common.py                ← 共用模組：SESSION/重試/欄位設定表/所有抓取函式
 │   ├── fetch_data.py                ← 每日當季數據爬蟲（含寫入前去重；--games-only 只抓單場；--itg-only 只抓 Inside the Game；執行結果寫 fetch_status.json）
@@ -206,7 +210,8 @@ wolvestracker/
 │   ├── build_insights.py            ← 單場題材：逐場 bundle＋box → wolves_team_games/{date}.insights（每日由 fetch_data 呼叫；--date／--season／--dry-run）
 │   ├── build_icons.py               ← 網站圖示：icons/*.svg → apple-touch-icon／manifest 用 PNG
 │   ├── run_tests.py                 ← 自動化測試入口（tests/py＋tests/js）
-│   └── bundle.py                    ← 前端打包（合併＋esbuild＋Tailwind＋版本號；打包完自動跑前端測試）
+│   ├── build_fonts.mjs              ← 字型裁切（bundle.py 會呼叫；用字沒變就沿用）
+│   └── bundle.py                    ← 前端打包（合併＋esbuild＋字型＋Tailwind＋版本號；打包完自動跑前端測試）
 ├── tests/                           ← py/（unittest，含 fake_nba.py 假資料抓取、test_contracts.py 前後端契約）、js/（node:test，load_bundle.js 載入打包檔）、fixtures/（薪資快照）
 ├── .gitattributes                   ← *.bat 固定 CRLF（git 取出時自動轉）
 ├── run_fetch.bat                    ← Windows 排程：當日數據＋薪資同步；fetch_log.txt 超過 2 MB 先封存到 _local/logs/（2026-11-19 起進版控）
@@ -237,24 +242,31 @@ wolvestracker/
   - `test_consistency.py` 逐場對帳（少抓且有偏低場次才算異常、多的記 over、少但沒偏低場次記 drift、低次數欄位的 0 不算可疑、快照未涵蓋的場次不比）
   - `test_fetch_flow.py`＋`fake_nba.py` 抓取流程假資料（每日、只抓單場、強制快照、附加賽期間、季後賽首日補附加賽、歷史回補）：寫入哪些文件與結構、request 清單、旁路呼叫；**新增快照類別沒加進 `DATA_KEYS` 會失敗**；本地輸出經 `WOLVES_LOCAL_DIR` 導到暫存
   - `test_contracts.py` 前後端成對規則（同一組時間點兩邊算出的資料賽季／名冊賽季／美東日期、賽別標籤與 gameId 前綴、`INSIGHT_MARK_RULES`＝`HISTORY_RULES`、`tracking_zero_filled`⇔`cleanGameStats`、單場 `playtype` 欄位⇔`GamePT.derive` 與 `tab=pt`）；`test_game_playtype.py` 單場 Playtype 相減與寫入（假 Firestore）；前端 `gamept.test.js` 單場 Playtype 計算；`tests/js/eval_bundle.js` 讓 Python 在 Node 沙盒裡呼叫前端函式
-- 前端 `tests/js/*.test.js`：`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
+- 前端 `tests/js/*.test.js`：`static`（字型檔涵蓋介面與資料的每個中文字、字型與 React 版本、首頁不連第三方程式與字型、Service Worker 快取範圍）、`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
 - 每批都做過「故意改壞」檢查（拿掉 `DATA_KEYS` 一欄、寬限天數改 0、季平均改逐場平均），測試都會失敗
 - 加測試：後端照 `test_*.py` 放 `tests/py/`（開頭 `import _common` 取得 scripts 路徑）；前端放 `tests/js/*.test.js`。沙盒建立的陣列／物件原型和 Node 主環境不同，`deepEqual` 前先 `JSON.parse(JSON.stringify(x))`
 
 ### 編輯前端
-0. 新電腦第一次：專案根目錄跑 `npm ci`（依 `package-lock.json` 安裝鎖定版本的 esbuild / tailwindcss / resvg 到 `node_modules/`，不進版控）
+0. 新電腦第一次：專案根目錄跑 `npm ci`（依 `package-lock.json` 安裝鎖定版本的 esbuild / tailwindcss / react / subset-font / resvg 到 `node_modules/`，不進版控）
    - 只有改網站圖示（`icons/*.svg`）時才需要另跑 `python scripts/build_icons.py`，並提交產出的 PNG
 1. 改 `components/*.js`
-2. `python scripts/bundle.py` 重新打包（合併 → esbuild 編譯 JSX → Tailwind 產 CSS → 蓋版本號）
+2. `python scripts/bundle.py` 重新打包（合併 → esbuild 編譯 JSX → 複製 React → 裁切字型 → Tailwind 產 CSS → 蓋版本號）
 3. `python -m http.server 8000` 啟動本地伺服器
 4. 瀏覽器開 `http://localhost:8000`，Ctrl+F5 強制重整
-5. 確認無誤後 commit `components/`、`dist/`（`components-bundle.js`、`app.css`；`.map` 已被 .gitignore 排除）與 `index.html`，推送 GitHub Pages
+5. 確認無誤後 commit `components/`、整個 `dist/`（`.map` 已被 .gitignore 排除）與 `index.html`，推送 GitHub Pages
    - `bundle.py` 每次會把產物內容雜湊寫進 `index.html` 的 `components-bundle.js?v=…`、`app.css?v=…`（Pages 一律快取 10 分鐘，不加版本號會出現「新 HTML＋舊檔」）——所以 `index.html` 也會有 diff，記得一起提交
 
 ### 前端建置（2026-10 起預先編譯）
 - 以前：瀏覽器載入 Babel Standalone（約 2.3 MB）即時編譯 JSX、Tailwind CDN（約 400 KB）即時產 CSS。現在兩者都在 `bundle.py` 事先做完，首次造訪少下載約 667 KB（壓縮後），掛載時間約 740ms → 約 100ms
 - `dist/components-bundle.js`：esbuild `--target=es2018`（`?.`／`??` 會降級，舊手機也能跑），只壓空白與語法、**不改名識別字**（元件靠頂層名稱與 `window.*` 互相引用）；`.map` 以 `--sourcemap=external` 產在 `dist/` 供本機除錯對照原始碼（bundle 不帶 `sourceMappingURL`、不進版控，線上不提供）
 - `dist/app.css`：Tailwind 3 CLI 掃 `components/**/*.js` 與 `index.html`，只輸出用到的 class。**class 必須完整寫在原始碼**，不可字串拼接（`text-${c}-400` 會掃不到）
+- `dist/react.js`：React＋ReactDOM 18.3.1 正式版（與 unpkg 的檔案逐位元相同），2026-12-22 起由自己的網站提供。原因：量測時遇過 unpkg 載不到，整頁空白
+- `dist/fonts/`：`scripts/build_fonts.mjs` 從 Google Fonts 原始檔裁出站上會出現的字（約 1,220 字），五個檔共約 350 KB（原本約 1,243 KB＋字型 CSS 102 KB）
+  - **用字**＝打包檔＋`index.html`＋Firestore 薪資與比賽索引（讀不到就沿用 `manifest.json` 的 `dataChars`）＋拉丁字母與重音字母。用字沒變就不重裁
+  - **新字怎麼辦**：介面加了新字，跑 `bundle.py` 會自動補。只在 Google Sheet 薪資備註出現的新字，下次打包前先以系統字顯示，不會缺字
+  - 粗細與符號範圍照抄原本 Google 供應的樣子：箭頭、`≥`、`●` 等不放進英數字型，仍由備援字型顯示。Noto Sans TC 原始檔沒有 `ć`、`š`、`ž`，內文仍是系統字
+  - 原始檔（約 12 MB）在 `_local/fonts-src/`，缺檔時依 `styles/fonts.json` 自動下載並核對檢查碼；要換字型版本就改這個檔
+- `sw.js`：第一次造訪時 Service Worker 還沒接手，`index.html` 會在載入 5 秒後把這次載到的 `dist/` 檔案清單交給它存，第二次開站不必再等網路。**新增 `dist/` 檔案類型要同步改 `isCacheableStatic`**（`static.test.js` 會查）
 - `index.html` 的 bundle 用 `<script defer>`，排在 React 之後依序執行；讀取層 `firestoreLite.js` 是 bundle 第一個檔案，其他元件載入時 `window.db`／`firebaseModules` 已就緒
 - 合併後未編譯的 JSX 暫存在 `.build/`（不進版控）
 
@@ -320,7 +332,7 @@ wolvestracker/
   - `TrendChart`（2026-10-19）：點帶 `wl` 時鋪勝負底色（`GameAgg.trendSeries` 逐場粒度會帶；投籃走勢從 `gameMeta` 補）；`highlight`＝要圈出的點 label，窄螢幕會自動橫捲到該點；`onPointClick`＝點擊某點（Splits 用來開單場頁）。跨季章節已改用多序列的 `LineOverlay`，不再用 `TrendChart`
 
 ### 設計系統（2026-10，`components/ui.js` → `window.UI`）
-- 字體：`font-sans`＝Noto Sans TC（內文/中文）、`font-display`＝Barlow Condensed（大數字/標題）、`font-mono`＝JetBrains Mono（小標籤/NBA 原文/表格數字），定義在 `tailwind.config.js`，字型檔由 `index.html` 的 Google Fonts 載入
+- 字體：`font-sans`＝Noto Sans TC（內文/中文）、`font-display`＝Barlow Condensed（大數字/標題）、`font-mono`＝JetBrains Mono（小標籤/NBA 原文/表格數字），定義在 `tailwind.config.js`，字型檔在 `dist/fonts/`，宣告在 `dist/app.css` 開頭
 - 背景：底色 `#0A1626`＋刊頭淡光暈＋極淡顆粒，寫在 `styles/app.css` 的 `@layer base`
 - 元件：`UI.StatCell`（指標格，數值三態：0 照常顯示／無資料「—」／不適用「—」+ tooltip）、`UI.Ledger`＋`UI.ledgerCols(n)`（細線數據表，依指標數選能整除的欄數）、`UI.PctBar`（百分位色階條，紅→月光銀→綠；**只給真的有 percentile 的資料**）、`UI.Delta`（漲跌）、`UI.DataTable`（可排序表格，手機首欄固定且限寬換行；`stackFirst` 時手機改成首欄獨占上方一行、數字欄收窄，五人陣容用）、`UI.Info` 的 `history`（點開才載入的補充段落，2026-11-04 歷史定位用）、`UI.scrollHint`（橫捲容器右緣陰影的 style 物件：還能往右捲時才出現，Box Score 與 DataTable 已套用；底色須為 #0A1626）
 - 2026-10-24 補：`UI.TabBar`（sticky 分頁列，章節列／薪資頁／單場頁共用；`numbered` 標 01 02… 快捷鍵提示、`right` 放右側控制項、`bleed` 在 `<main>` 內用負邊距撐滿）、`UI.useTabKeys`（數字鍵切分頁）。新的分頁列一律用它，不要再複製一份 JSX
@@ -367,7 +379,7 @@ wolvestracker/
   - 錯誤帶 `code`（`permission-denied`／`unavailable`／`failed-precondition`），與 SDK 同名。timestamp 讀出來是 ISO 字串（前端沒用到 Timestamp 物件）；只支援文件 ID 範圍查詢，要寫入或監聽就得換回 SDK
   - 查不存在的文件也要等一次往返，所以首頁例行賽期間只等例行賽索引；當季比賽索引 5 分鐘內同頁共用一次讀取（`loadGamesIndex`）
 - **不載圖表套件**：2026-10-28 起雷達圖改自繪 SVG（`RadarPanel.js` 的 `RadarSvg`），移除 Recharts＋prop-types（約 120 KB gzip、500 KB 未壓縮，原本每頁都要下載解析）。全站圖表都是自繪 SVG，新圖表也照做，不要再引入圖表套件
-- **不擋首屏**：React 用 `<script defer>`（與 module 型 Firebase 初始化、bundle 同屬依序執行佇列，順序不變）；Google Fonts 用 `rel="preload" onload` 非阻斷載入＋`<noscript>` 退路
+- **不擋首屏**：React 與 bundle 都用 `<script defer>` 依序執行；字型 `font-display: swap`，先以系統字顯示、到了再換
 - **對比（WCAG AA，小字 ≥ 4.5:1）**：`tailwind.config.js` 把 slate-500 改 `#8493A8`、slate-600 改 `#7C8CA2`（原生值在 `#0A1626` 上只有 3.8／2.4）。全站 slate-500/600 只當文字色用；若要拿來當底色或框線，先確認不受影響
   - 品牌色當底時字用深藍 `#0A1626`（白字在綠底 3.4、紅底 3.8 皆不足）；品牌色字配同色淡底用 `/[0.08]`
   - 結構藍 `#236192` 在深底只有 2.8，不可當小字色；連結改用月光銀
@@ -858,7 +870,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 - **欄位設定表驅動**：抓哪些欄位寫在 `nba_common.py` 的 `*_FIELDS` 設定表，不寫在程式邏輯裡；加新數據只改設定表
 - **全聯盟單次請求優先**：球員數據一律抓全聯盟再過濾（順帶解決轉隊歸屬問題）；唯一逐球員的 `shotchartdetail` 降為每週執行以控制被擋風險
 - **`REB_COL_PCT` 來源是 `REB_CHANCE_PCT`**：NBA API 已無 `REB_COLLECT_PCT` 欄位，輸出欄名保留 `REB_COL_PCT` 以相容前端與歷史資料
-- **輕量預編譯、不用打包框架**：React 仍走鎖版本 CDN（Recharts 已於 2026-10-28 移除）；JSX 與 Tailwind 由 `bundle.py` 呼叫 esbuild／tailwindcss 預先編譯，產物進版控，GitHub Pages 直接服務 main（無 CI 建置步驟）
+- **輕量預編譯、不用打包框架**：React 鎖 18.3.1、由 `dist/react.js` 提供（2026-12-22 起不用 CDN；Recharts 已於 2026-10-28 移除）；JSX 與 Tailwind 由 `bundle.py` 呼叫 esbuild／tailwindcss 預先編譯，產物進版控，GitHub Pages 直接服務 main（無 CI 建置步驟）
 - **PlayerID 為主鍵（歷史）**：跨賽季穩定，姓名僅供顯示。每日快照仍用 playerName-keyed（沿用舊結構），靠前端 normalizer 對齊
 - **歷史賽季只存終點快照**：每季 1 個文件，省 Firestore 讀寫額度；逐日 backfill 約需 5,600 次 API call，目前不做
 - **歷史賽季走前端快取**（`Cache` 的 `hist`，24 小時）：歷史快照不會變，重複造訪不必再讀 Firestore（Blaze 方案每日 5 萬次讀取免費，超過才計費）
@@ -916,7 +928,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 ### D. 效能與擴充強化點
 
 - **讀取配額是唯一會隨流量成長的**：2026-10 起開站只讀近期快照（見「效能與無障礙」），整季只在需要時才讀。寫入極寬鬆；儲存在 2026-10-19 設索引豁免後也寬鬆（見「Firestore 方案與用量」）。
-- **中文字型約 1 MB**（Noto Sans TC 切片，首次造訪下載、之後快取）：使用者 2026-10 決定先不換；若要再省，可改用系統中文字（微軟正黑體／蘋方），英數字型不受影響。
+- **中文字型**：2026-12-22 起自存並裁切（Noto Sans TC 約 256 KB，見「前端建置」）。使用者決定維持 Noto Sans TC，不換系統字
 - **每日請求預算**：目前 84/天（2026-11-13 實測：stats.nba.com 83——Synergy 40、Tracking 12、其他 31，含名冊與賽程——＋賽前預覽的 CDN 賽程檔 1；2026-11-12 加球員進階＋得分組成 +5、停抓投籃拆分 −2、最近防守者兩分／護框 +4、二人／三人組合 +2；2026-10-28 加全隊進階 +1，全隊類別改拿 30 隊不增加請求），比賽隔天另加單場每場約 28（含對手、box score、進階 box 與單場 On/Off；2026-11-12 灰狼球員最近防守者 +2）。看門狗（2026-10-26 起）正常日只加 1（讀賽程）；比賽隔天下午先抓暫定版再加約 30（隔天 03:00 定稿時同一場會再抓一次）；主排程失敗的日子補一次完整抓取約 95。2026-12-19 起 Inside the Game 每日再加 10（stats.nba.com）＋比賽隔天 Blueprint 每場 1（www.nba.com 網頁，不走 stats 的 block guard）。加新 endpoint 會同步升高 + 被擋風險。原則：**優先用「全聯盟單次請求」的 leaguedash 系列**（一次拿全隊）；逐球員的 `shotchartdetail` 才降為每週；每日只另加「單場全隊」投籃查詢（比賽隔天 +1）。真要加逐球員數據，比照 `fetch_shotchart.py` 走每週排程。
 - **單場資料是累積欄位的子集**：`nba_common.fetch_single_game()`（回補與每日共用）只抓基本數據 + tracking + 對位防守 + Hustle + 分區投籃（＋對手同樣欄位與 box score）。想讓單場也有投籃拆分 / 防守 box / 對手分區，在這個函式加對應 `fetch_*`，再重跑回補（`--start/--limit` 分批）。`SingleGamePanel` 會自動顯示新增的群組（它只渲染「有資料」的 def）。
 - **配色未抽變數**：色值以 hex 直接寫在各元件（Tailwind arbitrary values）。改配色目前靠 `sed` 全域替換 + CLAUDE.md 色票表。若之後配色常改，值得抽成 CSS 變數或 Tailwind theme extend（一次性重構所有 `[#...]` 類名）。

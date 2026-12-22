@@ -59,7 +59,7 @@ Minnesota Timberwolves 的每日 Synergy PlayType 與 NBA Tracking 數據研究�
 
 ## 技術概要
 
-- **前端**：靜態網頁（GitHub Pages），React 18 鎖版本 CDN，JSX 與 Tailwind 由 `scripts/bundle.py` 事先編譯成 `dist/`；圖表全部自繪 SVG
+- **前端**：靜態網頁（GitHub Pages），React 18 與字型都由本站提供（不靠外部 CDN），JSX 與 Tailwind 由 `scripts/bundle.py` 事先編譯成 `dist/`；圖表全部自繪 SVG
 - **資料**：Firebase Firestore（公開唯讀，前端直接打 REST，不載 Firebase SDK）
 - **抓取**：Python 腳本在本機 Windows 工作排程器執行（GitHub Actions 的機房 IP 會被 NBA 擋）
 - **薪資**：人工維護的 Google Sheet，每日同步進 Firestore

@@ -27,22 +27,15 @@
     <!-- 網站圖示：深藍底 + 綠色 W（內嵌 SVG，免額外檔案） -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230A1626'/%3E%3Cpath d='M12 18h8l5 22 7-22h4l7 22 5-22h8l-9 30h-7l-6-19-6 19h-7z' fill='%2312A150'/%3E%3C/svg%3E">
 
-    <!-- 預連線：字體、React CDN 與 Firestore REST，省掉首屏 DNS/TLS 往返 -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <!-- 預連線：Firestore REST，省掉首屏 DNS/TLS 往返。字型與 React 都在 dist/，不連第三方（2026-12-22 起） -->
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-    <!-- 非阻斷載入：字體 CSS 約 100 KB（中文字型切片多），若當一般 stylesheet 會擋住首屏繪製；
-         先以系統字顯示，字體到了再換上（display=swap）。noscript 為停用 JS 時的退路 -->
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap"></noscript>
 
-    <!-- 版本一律鎖定：未鎖版的 CDN 網址會在上游發新版時悄悄改變網站行為。
-         defer：不擋首屏繪製（載入畫面先出來），解析完依文件順序執行：React → 元件 bundle。
+    <!-- defer：不擋首屏繪製（載入畫面先出來），解析完依文件順序執行：React → 元件 bundle。
+         React 鎖定 18.3.1（package.json），由 bundle.py 從 node_modules 複製到 dist/，不靠外部 CDN。
+         字型宣告在 dist/app.css 開頭（display=swap：先以系統字顯示，字型到了再換上），檔案由 scripts/build_fonts.mjs 裁切。
          Firestore 不用 SDK（2026-12-22 起），讀取層在 bundle 的 components/firestoreLite.js。
          圖表全部自繪 SVG（2026-10-28 移除 Recharts＋prop-types，省約 120 KB gzip） -->
-    <script defer crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-    <script defer crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+    <script defer src="dist/react.js?v=2d991e0e"></script>
 
     <!-- 首頁第一輪資料（比賽索引＋賽前預覽）在程式下載期間就先送出，由 components/firestoreLite.js 接手結果。
          只在網址沒帶畫面（開站首頁）時做；賽季界線 10/20 與 constants.js 的 seasonForDate 同規則（tests/js/firestorelite.test.js 會比對），
@@ -144,7 +137,7 @@
         }
     </style>
     <!-- Tailwind 預編譯產物（python scripts/bundle.py 產生；?v= 為內容雜湊，勿手改） -->
-    <link rel="stylesheet" href="dist/app.css?v=f6934740">
+    <link rel="stylesheet" href="dist/app.css?v=c38d3bd6">
 </head>
 
 <body>
@@ -174,7 +167,13 @@
     <script defer src="dist/components-bundle.js?v=48df2ff7"></script>
     <script>
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+            // 第一次造訪時 Service Worker 還沒接手，把這次載到的 dist/ 檔案交給它存（取自瀏覽器快取，通常不必重新下載），下次開站就不用再等網路確認
+            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then((reg) => setTimeout(() => reg.active && reg.active.postMessage({
+                    keep: performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.includes('/dist/')),
+                }), 5000))
+                .catch(() => {}));
         }
     </script>
 </body>
