@@ -235,14 +235,14 @@
     );
 
     // ── 概要「NBA 單場聚焦」 ──
-    // 整季值：ITG 文件的 seasonVals（{PlayerID: {g 引力, l 勝負影響值}}；單場頁不讀每日快照）
+    // 整季值：ITG 小文件（loadItgLite）的 seasonVals（{PlayerID: {g 引力, l 勝負影響值}}；單場頁不讀每日快照）
     const useItgVals = (season, type) => {
         const [st, setSt] = useState({ key: null, v: null });
         const key = `${season}_${type}`;
         useEffect(() => {
             let off = false;
-            if (!season || !window.loadItg) return;
-            window.loadItg(season, type).then(v => { if (!off) setSt({ key, v: (v && v.seasonVals) || null }); }).catch(() => {});
+            if (!season || !window.loadItgLite) return;
+            window.loadItgLite(season, type).then(v => { if (!off) setSt({ key, v: (v && v.seasonVals) || null }); }).catch(() => {});
             return () => { off = true; };
         }, [key]);
         return st.key === key ? st.v : null;

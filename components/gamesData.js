@@ -182,25 +182,28 @@ window.loadPreview = function (season) {
 const LINEUPS_TTL_MS = 7 * 24 * 3600 * 1000;
 // Inside the Game 文件 wolves_games_index/{season}_{type}_itg（擋拆組合、30 隊擋拆／區域聯防表、持球分數；每天覆寫）。
 // 已結束賽季走 window.Cache（命名空間 itg）；計算在 itgData.js（window.ITG）
-window.loadItg = function (season, type) {
+const readItgDoc = (id, season) => {
     if (!window.db || !window.firebaseModules) return Promise.resolve(null);
-    const id = `${season}_${type}_itg`;
     const mem = (window.__itgMem = window.__itgMem || {});
     if (mem[id]) return mem[id];
     const cacheable = season !== window.CURRENT_SEASON;
     if (cacheable) {
-        const c = window.Cache.get('itg', `${season}_${type}`);
+        const c = window.Cache.get('itg', id);
         if (c) return (mem[id] = Promise.resolve(c));
     }
     const { doc, getDoc } = window.firebaseModules;
     const p = getDoc(doc(window.db, 'wolves_games_index', id)).then(snap => {
         const v = snap.exists() ? snap.data() : null;
-        if (v && cacheable) window.Cache.set('itg', `${season}_${type}`, v, LINEUPS_TTL_MS);
+        if (v && cacheable) window.Cache.set('itg', id, v, LINEUPS_TTL_MS);
         return v;
     });
     p.catch(() => { if (mem[id] === p) delete mem[id]; });
     return (mem[id] = p);
 };
+window.loadItg = (season, type) => readItgDoc(`${season}_${type}_itg`, season);
+// 小文件 …_itglite（2026-12-22 起，nba_common.itg_lite_doc）：只有 handle（灰狼片段）、seasonVals、shotqLeague。
+// 單場頁是首頁，只讀這份（完整文件七成是擋拆，讀者端要多解析約 2 MB）；小文件不存在時退回完整文件
+window.loadItgLite = (season, type) => readItgDoc(`${season}_${type}_itglite`, season).then(v => v || window.loadItg(season, type));
 
 // 賽後 Blueprint（NBA Inside the Game 單場報告的數值）wolves_blueprints/{比賽日}（2026-12-19 起，BlueprintGame.js 用）。
 // 報告寫入後就不再變 → 讀到就存 window.Cache 30 天；還沒有（隔天才產出）回 null、不快取

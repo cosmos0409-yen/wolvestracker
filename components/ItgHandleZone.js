@@ -3,7 +3,7 @@
 //   window.PlayerHandles：球員總覽「持球分數」（整季段數、招式合計、最高分 5 段；沒有片段整塊不顯示）
 //   window.ZoneSection：全隊 Playtype 章節「區域聯防」（跟章節的攻守切換：進攻端＝灰狼碰到 zone、防守端＝灰狼用 zone）
 //   window.OpponentTendencies：對戰頁「{對手} 的打法」（對手整季用多少 zone、怎麼防擋拆）
-// 資料：window.loadItg 的 handle／zone／bsTeam；計算在 itgData.js（window.ITG）。
+// 資料：window.loadItg 的 handle／zone／bsTeam（單場頁只讀小文件 window.loadItgLite）；計算在 itgData.js（window.ITG）。
 // 全部是整季快照：總覽的區塊包 UI.Locked；名次：灰狼用 window.leagueRank（只有當季快照）、對手由 30 隊表推（也只在當季顯示）
 // zone 的每回合得分是 NBA 口徑（半場、推定不含罰球），只比 zone 對人盯人，不跟站內效率並列
 (function () {
@@ -19,14 +19,15 @@
     const asOfTxt = (doc) => (doc && doc.asOf && doc.asOf !== 'final' ? `（截至 ${doc.asOf}）` : '');
 
     // 讀 ITG 文件：undefined＝載入中、null＝沒有／讀取失敗（這幾塊是附加資訊，失敗就不顯示）
-    const useItg = (season, type) => {
+    // lite＝只要持球片段時讀小文件
+    const useItg = (season, type, lite = false) => {
         const key = `${season}_${type}`;
         const [st, setSt] = useState({ key: null, v: undefined });
         useEffect(() => {
             let off = false;
             if (!season || !window.loadItg) { setSt({ key, v: null }); return; }
             setSt({ key, v: undefined });
-            window.loadItg(season, type).then(v => { if (!off) setSt({ key, v: v || null }); })
+            (lite ? window.loadItgLite : window.loadItg)(season, type).then(v => { if (!off) setSt({ key, v: v || null }); })
                 .catch(e => { console.error('itg load fail', e); if (!off) setSt({ key, v: null }); });
             return () => { off = true; };
         }, [key]);
@@ -57,7 +58,7 @@
 
     // ── 單場頁「本場精彩持球」 ──
     const GameHandles = ({ season, type, date }) => {
-        const doc = useItg(season, type);
+        const doc = useItg(season, type, true);
         if (!doc || !doc.handle) return null;   // 載入中、沒有這批數據的賽季：不佔位
         const H = doc.handle;
         const list = I().gameHandles(doc, date);

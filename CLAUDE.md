@@ -21,7 +21,7 @@
 - 聯盟名次：全隊類別 `team_id=0`＋`split_league()`；新欄位判斷方向（`RANK_LOWER_BETTER`／`RANK_SKIP`）；新命中率欄加 `PLAYER_RANK_ATT_PAIRS` →「Q: 想新增數據」
 - 快照的球員數據是整季合併（含季中轉隊前）：只算灰狼的累計值用逐場 bundle
 - 單場 Playtype 只由每日快照相減（`nc.split_game_playtypes`⇔前端 `GamePT.derive`，存 `wolves_team_games.playtype`）；單場整份 `.set()` 會洗掉它，重補後跑 `--playtype-only` →「單場數據」
-- Inside the Game API 只有整季：**不可套 `_with_date()`**（會被默默忽略）；新一支加 `ITG_PARTS`，放快照的類別加 `DATA_KEYS`；附加賽不抓；zone 的每回合得分是 NBA 口徑，不跟站內效率並列 →「Inside the Game」
+- Inside the Game API 只有整季：**不可套 `_with_date()`**（會被默默忽略）；新一支加 `ITG_PARTS`，放快照的類別加 `DATA_KEYS`；附加賽不抓；zone 的每回合得分是 NBA 口徑，不跟站內效率並列；單場頁（首頁）只讀小文件 `loadItgLite`，不可改讀完整文件 →「Inside the Game」
 - NBA 請求：逐球員 shotchartdetail 只能每週；每日只准單場全隊查詢；回補分批；全部逾時多半是指紋被擋 → FAQ「NBA API 跑失敗」
 - Tracking「整組 0」前後端同規則（`tracking_zero_filled`⇔`cleanGameStats`）；前端讀單場數值一律經 `cleanGameStats`／`cleanGameDoc`
 - 排程是 Windows Task Scheduler（不用 GitHub Actions，IP 被擋）；.bat 必 CRLF、`chcp 65001`、無中文註解、Python 絕對路徑；`run_watchdog.bat` 的 stderr 不可導到 `watchdog_log.txt`；雜物放 `_local/`

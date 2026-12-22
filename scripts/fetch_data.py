@@ -29,6 +29,7 @@ from nba_common import (
     write_lineups,
     LINEUP_GROUPS,
     player_league_ranks,
+    pack_rank_ref,
     split_league,
     fetch_single_game,
     game_docs,
@@ -508,7 +509,7 @@ def main():
         "timestamp": int(datetime.now().timestamp() * 1000),
         "stats": player_stats_map,    # Dict of Arrays
         **player_cats,                # 各類別 Dict of Dicts（PLAYER_SNAPSHOT_CATEGORIES，以球員名為 key）
-        "ranks": player_ranks,        # 球員聯盟名次（2026-11-13 起，結構見 nba_common.player_league_ranks）
+        "ranks": pack_rank_ref(player_ranks),   # 球員聯盟名次（2026-11-13 起，結構見 nba_common.player_league_ranks）
     }
 
     print("=== 資料整理完成，準備寫入 Firebase ===")

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """聯盟名次：全隊 league_ranks／split_league、球員 player_league_ranks（合格門檻、出手門檻、方向、並列）"""
+import json
 import unittest
 
-import _common  # noqa: F401
+import _common
 import nba_common as nc
 
 
@@ -62,6 +63,26 @@ class PlayerLeagueRanks(unittest.TestCase):
         self.assertEqual(self.out["_ref"]["base"]["Beta Two"]["PTS"], 2)   # 若列入：25 → 第 2（30 之後）
         # 103 出手 3 次沒過命中率門檻 → 連參考名次都沒有
         self.assertNotIn("FG_PCT", self.out["_ref"]["base"].get("Gamma Three", {}))
+
+    def test_packed_ref_is_lossless(self):
+        ref = json.loads(json.dumps(self.out["_ref"]))
+        packed = nc.pack_rank_ref(dict(self.out))
+        self.assertIsInstance(packed["_ref"], str)
+        self.assertEqual(json.loads(packed["_ref"]), ref)
+        self.assertEqual(nc.pack_rank_ref(dict(packed)), packed)   # 重複呼叫不會再包一層
+        self.assertEqual(nc.pack_rank_ref({}), {})                 # 名次計算失敗時是空的
+
+    def test_front_end_reads_both_formats(self):
+        """rankWhy 對舊快照（物件）與新快照（字串）要寫出同一句話"""
+        js = """const out = [];
+            for (const ranks of [%s, %s]) {
+                w.RankCtx = { kind: 'player', name: 'Beta Two', ranks, vals: {}, date: 'x' };
+                out.push(w.rankWhy('base', 'PTS'));
+            }
+            return out;""" % (json.dumps(self.out), json.dumps(nc.pack_rank_ref(dict(self.out))))
+        old, new = _common.eval_js(js)
+        self.assertEqual(old, new)
+        self.assertIn("若列入約第 2", new)
 
 
 if __name__ == "__main__":

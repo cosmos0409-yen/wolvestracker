@@ -1662,10 +1662,35 @@ def _itg_summary(doc):
             + ("（⚠️ 超過大小上限，已砍掉次數最少的組合）" if doc.get("trimmed") else ""))
 
 
+ITG_LITE_KEYS = ("handle", "seasonVals", "shotqLeague")   # 小文件比對用的內容欄
+
+
+def itg_lite_doc(doc):
+    """ITG 文件 → 單場頁（首頁）與「出手難度」用的小文件：灰狼持球片段、全聯盟整季引力／勝負影響值、出手難度聯盟中位數。
+    完整文件七成是擋拆組合，首頁用不到（2026-12-22 拆出）"""
+    h = doc.get("handle")
+    return {**{k: doc.get(k) for k in ("season", "seasonType", "asOf", "updatedAt", "seasonVals", "shotqLeague")},
+            "handle": {k: h.get(k) for k in ("n", "games", "mine")} if h else None}
+
+
+def write_itg_lite(db, doc_id, doc):
+    """由完整 ITG 文件（doc_id＝{season}_{type}_itg）導出 {doc_id}lite；內容相同就略過。0 個 NBA request"""
+    lite = itg_lite_doc(doc)
+    ref = db.collection("wolves_games_index").document(f"{doc_id}lite")
+    snap = ref.get()
+    old = (snap.to_dict() or {}) if snap.exists else {}
+    if old and all(old.get(k) == lite.get(k) for k in ITG_LITE_KEYS):
+        return False
+    ref.set(lite)
+    print(f"✅ ITG 小文件已寫入 wolves_games_index/{doc_id}lite（{len(json.dumps(lite, ensure_ascii=False).encode('utf-8')) // 1024} KB）")
+    return True
+
+
 def write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, as_of):
     """ITG 文件 wolves_games_index/{season}_{type}_itg（每天覆寫）。
     沒抓到的部分沿用舊文件那一塊（不會因為一支失敗就把整塊洗掉）；全部都沒抓到或附加賽 → 不寫、回 False。
-    內容和現有文件相同就略過寫入。db=None（dry-run）只印摘要、回傳組好的文件"""
+    內容和現有文件相同就略過寫入。db=None（dry-run）只印摘要、回傳組好的文件。
+    兩種情況都會接著核對小文件 {id}lite（write_itg_lite；上次沒寫成的這次補上）"""
     if not itg or all(v is None for v in itg.values()):
         print("⚠️ Inside the Game 全部沒抓到，ITG 文件不更新")
         return False
@@ -1687,9 +1712,11 @@ def write_itg_doc(db, season, season_type_api, season_type_label, itg, tables, a
     doc["players"] = {**(old.get("players") or {}), **doc["players"]} if old else doc["players"]
     if old and all(old.get(k) == doc.get(k) for k in ITG_DOC_CONTENT_KEYS):
         print(f"⏭️  ITG 文件與現有 {doc_id} 相同，略過寫入")
+        write_itg_lite(db, doc_id, old)
         return True
     ref.set(doc)
     print(f"✅ ITG 文件已寫入 wolves_games_index/{doc_id}：{_itg_summary(doc)}")
+    write_itg_lite(db, doc_id, doc)
     return True
 
 
@@ -2370,6 +2397,15 @@ def player_league_ranks(league_by_cat, base_league, player_team, team_gp, roster
                      "att_pairs": PLAYER_RANK_ATT_PAIRS, "att_thresholds": att_thr, "n_qualified": len(qualified),
                      "top": r["top"], "no_highlight": r["no_highlight"]}
     return out
+
+
+def pack_rank_ref(ranks):
+    """球員名次存檔前把 `_ref`（未達門檻者的參考名次）改存成一個 JSON 字串（2026-12-22 起）：內容不變，
+    但 Firestore 逐欄帶型別，展開成物件時讀者端要解析約 74 KB、字串只要 13 KB，而主畫面一次讀十幾份快照。
+    前端 constants.js 的 rankWhy 用到時才解析，舊快照的物件格式照樣能讀"""
+    if isinstance(ranks.get("_ref"), dict):
+        ranks["_ref"] = json.dumps(ranks["_ref"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return ranks
 
 
 def rank_all(values, lower=False):

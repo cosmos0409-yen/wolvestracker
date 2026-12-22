@@ -178,8 +178,22 @@ class ItgDoc(unittest.TestCase):
         itg["bs_pairs_def"] = None          # 這支今天沒抓到
         itg["handle"] = None
         self.assertTrue(self.write(db, itg, as_of="2026-12-20"))
-        self.assertEqual(db.store["_sets"], [self.ID], "內容相同（沒抓到的沿用舊塊）→ 不重寫")
+        self.assertEqual(db.store["_sets"], [self.ID, self.ID + "lite"], "內容相同（沒抓到的沿用舊塊）→ 不重寫")
         self.assertEqual(db.store[self.ID]["pairs"]["def"], first["pairs"]["def"])
+
+    def test_lite_doc_only_small_blocks_and_self_heals(self):
+        db = FakeDB()
+        itg = {**full_itg(), "handle": [{"TEAM_ID": nc.TEAM_ID, "GAME_ID": "1", "HANDLE_SCORE": 70, "PLAYER_NAME": "A B"},
+                                        {"TEAM_ID": 1, "GAME_ID": "2", "HANDLE_SCORE": 80, "PLAYER_NAME": "C D"}],
+               "gravity": [{"PLAYERID": 9, "AVGGRAVITYSCORE": 3.0}]}
+        self.write(db, itg)
+        lite, full = db.store[self.ID + "lite"], db.store[self.ID]
+        self.assertEqual(set(lite), {"season", "seasonType", "asOf", "updatedAt", "handle", "seasonVals", "shotqLeague"})
+        self.assertEqual(lite["handle"], {"n": 2, "games": 2, "mine": full["handle"]["mine"]})   # 全聯盟前幾名不帶
+        self.assertEqual(lite["seasonVals"], full["seasonVals"])
+        del db.store[self.ID + "lite"]                       # 上次小文件沒寫成
+        self.write(db, itg)                                  # 完整文件相同略過，小文件仍補上
+        self.assertEqual(db.store["_sets"], [self.ID, self.ID + "lite", self.ID + "lite"])
 
     def test_all_failed_does_not_write(self):
         db = FakeDB()

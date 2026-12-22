@@ -3,7 +3,7 @@
 //   window.ShotDifficulty：球員投籃章節「出手難度」（一句話結論、預期 vs 實際、出手有多難、防守有多緊）
 //   window.ItgTeamRanking：全隊總覽「灰狼進階追蹤排行」
 // 資料：每日球員快照的 gravity／leverage／shotq（以名字為 key；歷史快照經 normalizeHistoryPlayer 也是名字 key，但沒有名次），
-//   聯盟中位數來自 ITG 文件的 shotqLeague（window.loadItg）。名次＝window.leagueRank（只有當季快照）
+//   聯盟中位數來自 ITG 小文件的 shotqLeague（window.loadItgLite）。名次＝window.leagueRank（只有當季快照）
 // 用語：勝負影響值照 NBA 網頁 ×10 顯示（API 值是勝率變化，0.1＝10 個百分點）；出手難度名次「第 1」＝最難，灰字不分好壞
 (function () {
     const { useState, useEffect } = React;
@@ -106,8 +106,8 @@
         const key = `${season}_${type}`;
         useEffect(() => {
             let off = false;
-            if (!season || !window.loadItg) return;
-            window.loadItg(season, type).then(v => { if (!off) setSt({ key, v: v || null }); }).catch(() => { if (!off) setSt({ key, v: null }); });
+            if (!season || !window.loadItgLite) return;
+            window.loadItgLite(season, type).then(v => { if (!off) setSt({ key, v: v || null }); }).catch(() => { if (!off) setSt({ key, v: null }); });
             return () => { off = true; };
         }, [key]);
         return st.key === key ? st.v : undefined;

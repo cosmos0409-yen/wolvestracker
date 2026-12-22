@@ -1,7 +1,7 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
-> 前一次：2026-12-03（球員比較頁改版：在場／不在場、四個分頁＋細項子題卡片、桌機刊頭「比較」、雷達疊加隊友可開並排比較）
+> 最後更新：2026-12-22（抓取健檢：首頁改讀 ITG 小文件、球員名次 `_ref` 改字串、看門狗斷網重試）
+> 前一次：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
 
 ## 文件地圖與維護方式
 
@@ -395,6 +395,7 @@ wolvestracker/
 
 **看門狗（2026-10-26 起，設計緣由見history.md「2026-10-26 每日抓取看門狗」）**：
 - 判斷「主排程有沒有完成」＝ `fetch_status.json` 的 `full.ok` 為 true 且 `finishedAt` 在今天 00:00 之後；判斷「昨晚那場」＝ `teamgamelog` 最新一場的日期在 `wolves_player_games` 有文件。兩項都正常就只記一行「正常」
+- **網路還沒通**（2026-12-22 起；電腦剛喚醒時常見）：開始前先確認 Firestore 與 NBA 主機連得上，不通就每分鐘再試、最多 10 分鐘（`NET_WAIT_MINUTES`）；仍不通只記 log、不補抓也不對帳，交給下一次（早上模式因此不會被記成「今天已失敗過」）。賽程抓不到另隔 3 分鐘重試 2 次（`SCHEDULE_RETRIES`）
 - 手動檢查：`python scripts/watchdog.py --dry-run`（只印判斷，不補抓、不通知）；測通知：`python scripts/watchdog.py --test-notify`
 - 改檢查時間：直接改排程觸發時間即可，程式不用動；**不要早於台北 14:00**（西岸場可能還沒打完，`teamgamelog` 只列已完賽場次）
 - 暫停：工作排程器停用 `WolvesWatchdog`，主排程不受影響
@@ -482,7 +483,7 @@ wolves_player_stats/{YYYY-MM-DD}
 球員以 **playerName** 為 key（每日快照沿用舊結構）；`tracking` / `shooting` / `clutch` / `defense` 皆為 `{playerName: {...}}` 同構。
 - **灰狼球員以名冊 PlayerID 過濾，不比名字**（`pid_to_name_keyed(..., keep_ids=roster_ids)`；Synergy 比 `playerId`）。名冊 API（commonteamroster）與數據 API（leaguedash*／synergyplaytypes）的寫法可能不同——2025-26 名冊 `Terrence Shannon Jr.`、數據 `Terrence Shannon Jr`，舊版比名字時他整個從快照消失（2026-10-19 修）。key 一律取**數據 API 的寫法**；`onoff` 的名字（endpoint 本身是 `Last, First`）也取 base 的寫法、沒有才退回名冊，確保 `current.onoff[球員名]` 對得上。前端跨季比對另有 `nameKey`（去句點/重音）兜底。
 - `shooting` 2026-11-13 起只剩分區命中（`fetch_shot_locations`）；之前的快照另有投籃拆分的 `FG2A_FREQ／FG3A_FREQ／FG2_PCT／EFG_PCT` 等（停抓，前端不讀）。
-- 球員文件 2026-11-13 起另有 `ranks`（球員聯盟名次，結構見history.md「2026-11-13 球員聯盟名次」）；最近防守者與防守 box 改抓全聯盟後才用名冊過濾，快照內容不變。
+- 球員文件 2026-11-13 起另有 `ranks`（球員聯盟名次，結構見history.md「2026-11-13 球員聯盟名次」）；最近防守者與防守 box 改抓全聯盟後才用名冊過濾，快照內容不變。`ranks._ref`（未達門檻者的參考名次）2026-12-22 起存成 JSON 字串（`nc.pack_rank_ref`，內容不變、讀者端少解析約 60 KB／份），之前是物件；前端 `rankRefOf` 兩種都讀。
 - `defense`（球員）= 對位防守 + Hustle + 防守 box 合併；`defense`（球隊）= Hustle + 防守 box + 對手分區（`*_OPP_FG_PCT` 等扁平欄位）+ 全隊最近防守者（`D_FG_PCT` 等，2026-11-12 起）。最近防守者（球員與全隊）2026-11-12 起另有兩分 `D_FG2*`／`NORMAL_FG2_PCT` 與護框 `D_RIM*`／`NORMAL_RIM_PCT`（見history.md「2026-11-12 護框與兩分／三分防守」）。
 
 ### 投籃熱圖（`fetch_shotchart.py` 每週整季覆寫＋`fetch_data.py` 每日增量）
@@ -568,6 +569,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - **只有整季數字**：ITG API 的日期、場次、對手參數都會被默默忽略（不報錯、照回整季），所以**絕對不能套 `_with_date()`**；各支有 NBA 自己的出賽／出手門檻，未達門檻的人抓不到（前端寫「未達 NBA 門檻」）。附加賽不抓。抓取都在 `nba_common.py` 的 `ITG_*` 區塊（`ITG_PARTS` 一支一行、`ITG_PLAYER_FIELDS` 要留的欄位、`ITG_FIRST_SEASON` 最早有資料的賽季），失敗只印警告、不擋其他寫入
 - **每日快照**（`DATA_KEYS` 已含）：球員 `gravity`／`leverage`／`shotq`（playerName 為 key，每列含 `playerId`；名次在 `ranks`，名次排在 NBA 公布的合格名單內）；全隊 `bs_off`／`bs_def`（擋拆，次數欄＋推得的 `PCT_*`、`PTS_PER_POSS`、`BS_PG`）與 `zone_off`／`zone_def`（區域聯防），名次在 `ranks`。歷史快照（`--only-itg`）是 PlayerID key、沒有名次
 - **ITG 文件 `wolves_games_index/{season}_{type}_itg`**（每天覆寫，約 430 KB，上限 `ITG_DOC_MAX_BYTES` 900 KB 超過從擋拆組合次數最少的列砍並記 `trimmed`）：`{ season, seasonType, asOf, updatedAt, players: {PlayerID: 縮寫名}, pairs: {off, def}（灰狼擋拆組合，一列＝持球者 a × 掩護者 b × 防守策略 cov，只存次數、0 不存）, bsTeam: {off, def}（30 隊擋拆）, zone: {off, def}（30 隊區域聯防）, handle: { n, games, mine: 灰狼持球片段（含 date、opp、video.url／thumb）, top: 全聯盟最高 25 段 }, shotqLeague（出手難度合格名單的中位數與 P10／P90）, seasonVals: {PlayerID: {g 整季引力, l 整季勝負影響值}}（全聯盟；單場頁「NBA 單場聚焦」附整季值用，2026-12-19 加）, trimmed }`。哪一塊沒抓到就沿用舊文件那一塊；內容相同略過寫入
+- **小文件 `wolves_games_index/{season}_{type}_itglite`**（2026-12-22 起，約 60 KB）：由完整文件導出（`nc.write_itg_lite`，每次寫 ITG 文件時一起核對，0 request），只有 `handle: {n, games, mine}`、`seasonVals`、`shotqLeague`。單場頁（首頁）與「出手難度」經 `gamesData.loadItgLite` 讀它（傳輸 90 → 14 KB、解析 2.6 → 0.28 MB；沒有小文件時退回完整文件）；擋拆、區域聯防、總覽持球分數、對戰頁仍讀完整文件（`loadItg`）。**單場頁要用新的 ITG 內容時加進 `itg_lite_doc`＋`ITG_LITE_KEYS`，不要改讀完整文件**
 - **口徑**：引力 `AVGGRAVITYSCORE`＝影格加權（網頁顯示的值），`GRAVITYSCORE` × GP＝逐場總和（日後可快照相減拆單場）；勝負影響值 API 值＝勝率變化，畫面照 NBA 網頁 ×10；出手難度的「第 1」＝最難（不分好壞）；**區域聯防的每回合得分是 NBA 口徑（只算半場、推定不含罰球，聯盟平均約 0.79），只拿來比 zone 對人盯人，不可跟站內效率並列**；持球分數 NBA 只收 60 分以上的片段，影片是 NBA 的、只連結不嵌入
 - **賽後 Blueprint `wolves_blueprints/{比賽日}`**（一場一份約 35 KB）：來源是 `www.nba.com/inside-the-game/blueprint/{GAME_ID}/postgame` 的 `__NEXT_DATA__`，報告約在比賽隔天美東 06:00 產出。只存數值（使用者決定）：`{ gameId, date, home, away, shots: [{ p 節, gc 比賽時間, sc 進攻時間, t3, m 進了沒, s 射手, tm, d 最近防守者, xfg 預期命中率, x, y（同 shotchartdetail 座標）, e, cd 干擾距離(吋), ch, sv, spd, dist 出手距離(呎), rt }], players: {PlayerID: {n, tm}}, gravity: {home, away}, leverage: {home, away}, defense: {home, away}（防守聚焦）, updatedAt }`。不存：英文摘要與影片說明、戰術群組（只有編號沒有名稱）、表現摘要（與 box 重複）、引力熱圖（太大）。NBA 約涵蓋 95% 的出手（補籃這類不評分），前端寫「涵蓋 N／全場 M 球」。抓取 `nc.capture_blueprints`（已存的略過、報告未出就下次再試）
 
@@ -915,6 +917,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 - 未來構想｜【灰狼首頁（Hub）】（2026-12-07 評估，暫緩未排程）：整合戰情看板（沿用現有 `preview`／`games_index`／`team_stats`）＋ 灰狼新聞（公開 RSS／Atom 彙整）＋ YouTube 頻道 Atom RSS（免 API Key，前端 Facade 延遲嵌入）＋ 選配 Bluesky 隨隊記者流或 Google Sheet 精選社群／自家 FB 粉專（外部 IG／FB 粉專反爬與 API 門檻過高，不硬爬，改外連或 Sheet 策展）。**執行方式依使用者偏好走本機排程每日更新一次**（不走 GitHub Actions），獨立腳本寫入單一 Firestore 文件 `wolves_feed/main`（前端 1 次 `getDoc`＋快取），並與站內球員頁／`GamePage` 雙向串連（新聞標題比對名冊掛數據傳送門、單場頁自動配賽後影片）
 - 對戰分析後續（原 B2；2026-12-15 使用者決定**要做**，待排計畫，緣由見 history.md「對戰分析後續構想」）：對手 Tracking／Hustle 逐場資料從 2026-10 起才有，累積幾季後可加「對手端進階數據」；2022-23～2024-25 補 box score（`--box-only`，約 290 場 × 4 requests）就能讓每節分差、對手 box 涵蓋整個近三季；「急停出手數」等出手次數類指標是否改 `neutral: true`
 - 薪資：Sheet 的 2025-26、2026-27 奢侈稅率（1.0／1.25／3.5／4.75，累犯 3.0～6.75）與 2024-25（1.5／1.75／2.5／3.25）不同——2026-12-15 使用者已核對；其他待確認數字見 history.md「2026-10-20 薪資頁（Cap Sheet）」的後續清單
+- **切入次數已知落差（2026-12-22 查證，不要重抓）**：看門狗記的「切入次數逐場比整季多約 7%」全部來自開季前 4 場（10/21～10/26：我們存 62／78／75／73，NBA 現值 54／39／23／51；其他 25 場完全一致，觸球數幾乎沒變）。NBA 11 月曾往上補正、之後又改低，現值明顯偏離平常（平均約 62），重抓會蓋掉較合理的數字。整季快照的切入次數與名次因此偏低，引用時留意
 - Inside the Game 後續（2026-12-19）：引力／擋拆單場化（快照相減，見 FAQ「Inside the Game」）；2025-26 的 Blueprint 未回補（要的話 `backfill_games.py --season 2025-26 --type regular --blueprint-only`，約 82 requests，先確認 NBA 舊報告還在）
 - 2026-11-19 已清：早期 `debug_*.py`／`test_*.py`、`run_backfill_next.bat`、`scripts/backfill_queue.txt`、舊回補驗證檔與 log 都搬到 `_local/`（未刪除）
 - `AGENTS.md`（給其他 AI 工具的 2026-07 舊副本，已被 .gitignore 忽略、不進版控）內容過時，以 CLAUDE.md 為準

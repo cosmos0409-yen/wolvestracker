@@ -7,6 +7,7 @@ Wolves Tracker - 每日抓取看門狗（排程 WolvesWatchdog，台北 15:00 �
   1. 今天主排程沒完成（fetch_status.json 的 full 不是今天且成功）→ 完整抓取（約 95 requests）
   2. 主排程有完成，但賽程上最新一場不在 wolves_player_games → 只抓單場（--games-only，約 24 requests）
 補抓的單場未過定稿門檻（final=False），隔天 03:00 主排程照定稿規則重抓。
+網路沒通時先等（最多 10 分鐘），仍不通就只記 log、交給下一次；賽程抓不到隔 3 分鐘重試 2 次。
 一切正常只花 1 個 request（讀賽程）、不通知；有補抓或失敗才跳 Windows 桌面通知。結論逐日記在 watchdog_log.txt。
 
 早上模式 --morning（排程 WolvesWatchdogMorning：每日 09:00＋登入＋解鎖螢幕）：筆電用電池待命時 03:00 不會被喚醒，
@@ -26,6 +27,7 @@ Wolves Tracker - 每日抓取看門狗（排程 WolvesWatchdog，台北 15:00 �
 import argparse
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -45,6 +47,11 @@ FETCH_PROC_PATTERN = "*fetch_data.py*"  # 偵測執行中的抓取（含手動�
 WAIT_MAIN_START_MINUTES = 10  # 主排程錯過時，等它開機補跑啟動最多這麼久
 WAIT_MAIN_MINUTES = 60        # 主排程（或手動的 fetch_data.py）執行中，等它跑完最多這麼久
 FETCH_TIMEOUT_MINUTES = 45
+# 電腦剛喚醒時網路常還沒通（2026-11-28、12-20 都因此放棄檢查）：先等網路，賽程抓不到再隔幾分鐘重試
+NET_HOSTS = ("firestore.googleapis.com", "stats.nba.com")
+NET_WAIT_MINUTES = 10
+SCHEDULE_RETRIES = 2
+SCHEDULE_RETRY_MINUTES = 3
 
 # Windows PowerShell 5.1 內建的 AppUserModelID，免註冊即可發 toast（pwsh 7 沒有 WinRT，不能用）
 TOAST_SCRIPT = r"""
@@ -135,6 +142,28 @@ def wait_for_main(dry_run):
     return "", s["running"]
 
 
+def network_up():
+    """資料庫與 NBA 的主機都連得上（只開 TCP 連線，不發 request）"""
+    for host in NET_HOSTS:
+        try:
+            socket.create_connection((host, 443), timeout=5).close()
+        except OSError:
+            return False
+    return True
+
+
+def wait_for_network():
+    """網路沒通就每分鐘再試，最多等 NET_WAIT_MINUTES 分鐘；回傳最後通不通"""
+    if network_up():
+        return True
+    print(f"網路還沒通，最多等 {NET_WAIT_MINUTES} 分鐘…")
+    for _ in range(NET_WAIT_MINUTES):
+        time.sleep(60)
+        if network_up():
+            return True
+    return False
+
+
 def read_status(mode):
     try:
         with open(STATUS_PATH, encoding="utf-8") as f:
@@ -173,6 +202,18 @@ def latest_watched_game(season, season_type_api):
         games.append(latest_game(season, playin_api))
     games = [g for g in games if g]
     return max(games, key=lambda g: g[0]) if games else None
+
+
+def latest_watched_game_retry(season, season_type_api, retries=SCHEDULE_RETRIES):
+    """賽程抓不到時隔 SCHEDULE_RETRY_MINUTES 分鐘再試，最多再試 retries 次（次數少，免得被擋時一直敲）"""
+    game = latest_watched_game(season, season_type_api)
+    for i in range(retries):
+        if game is not None:
+            break
+        print(f"賽程抓不到，{SCHEDULE_RETRY_MINUTES} 分鐘後再試（{i + 1}/{retries}）…")
+        time.sleep(SCHEDULE_RETRY_MINUTES * 60)
+        game = latest_watched_game(season, season_type_api)
+    return game
 
 
 def game_captured(db, d):
@@ -312,6 +353,10 @@ def main():
         watch(args)
         return
     # 一般模式（15:00）：補抓判斷跑完（含提早 return 或補抓失敗 sys.exit）後，最後一步逐場對帳
+    if not args.dry_run and not wait_for_network():
+        # 沒網路時補抓、對帳都做不了（對帳會卡 5 分鐘才逾時）；不寫失敗狀態，下一次看門狗照常判斷
+        log(f"⚠️ 等了 {NET_WAIT_MINUTES} 分鐘網路仍不通，本次不檢查，交給下一次看門狗")
+        return
     try:
         watch(args)
     finally:
@@ -342,6 +387,10 @@ def watch(args):
             if args.dry_run:
                 print("[dry-run][早上] 今天主排程還沒到觸發時間，不用補")
             return
+        # 沒網路就別開始抓：抓失敗會記成「今天已失敗過」，之後解鎖就不再重試
+        if not args.dry_run and not wait_for_network():
+            log(f"⚠️ [早上] 等了 {NET_WAIT_MINUTES} 分鐘網路仍不通，先不補抓，下次解鎖或 15:00 再試")
+            return
     wait_note, still_running = wait_for_main(args.dry_run)
     if args.morning and (ran_today("full", since) or failed_today("full", since)):
         return   # 等到主排程自己補跑完成；它失敗了也不接著重試（同上，留給 15:00）
@@ -364,9 +413,9 @@ def watch(args):
         mode, fetch_args = "full", []
         reason = f"{'[早上] ' if args.morning else ''}今天主排程沒完成（{why}）"
     else:
-        game = latest_watched_game(season, season_type_api)
+        game = latest_watched_game_retry(season, season_type_api, 0 if args.dry_run else SCHEDULE_RETRIES)
         if game is None:
-            log("⚠️ 主排程已完成，但賽程抓不到，無法確認昨晚比賽（不補抓）")
+            log("⚠️ 主排程已完成，但賽程重試後仍抓不到，無法確認昨晚比賽（不補抓）")
             return
         if game_captured(db, game[0]):
             # 報主排程用的指紋；看門狗自己讀賽程時換過也要報

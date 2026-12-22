@@ -457,6 +457,18 @@ window.rankGateText = (key, rules) => {
     const r = rankAttRule(key, rules || {});
     return r ? `${RANK_ATT_LABELS[r.att] || r.att}場均 ≥ ${+r.thr.toFixed(2)} 次${r.fixed ? '' : '（合格名單 P25）'}` : '';
 };
+// 參考名次 _ref：2026-12-22 起的快照存成 JSON 字串（nba_common.pack_rank_ref），之前是物件；用到才解析、同一份只解析一次
+const _rankRefMemo = { raw: null, val: {} };
+const rankRefOf = (R) => {
+    const raw = (R || {})._ref;
+    if (typeof raw !== 'string') return raw || {};
+    if (_rankRefMemo.raw !== raw) {
+        let val = {};
+        try { val = JSON.parse(raw) || {}; } catch (e) { console.error('rank _ref parse fail', e); }
+        _rankRefMemo.raw = raw; _rankRefMemo.val = val;
+    }
+    return _rankRefMemo.val;
+};
 // 球員格子沒有名次時的原因（「?」小卡用）：未達出賽門檻（附若列入名次）／這項出手未達門檻。沒有名次也沒有原因（如 Clutch）回 null
 window.rankWhy = (cats, key) => {
     const ctx = window.RankCtx;
@@ -465,7 +477,7 @@ window.rankWhy = (cats, key) => {
     const cs = [].concat(cats).filter(c => typeof ((R._n || {})[c] || {})[key] === 'number');
     if (!meta || !cs.length) return null;
     if (!meta.qualified) {
-        const ref = cs.map(c => (((R._ref || {})[c] || {})[ctx.name] || {})[key]).find(v => typeof v === 'number');
+        const ref = cs.map(c => ((rankRefOf(R)[c] || {})[ctx.name] || {})[key]).find(v => typeof v === 'number');
         return `出賽 ${meta.gp}／${meta.teamGp} 場、每場 ${meta.mpg} 分鐘，未達排名門檻（出賽 ≥ ${Math.round(rules.gp_ratio * 100)}% 球隊場數、每場 ≥ ${rules.min_mpg} 分鐘），不列入排名`
             + (typeof ref === 'number' ? `；若列入約第 ${ref}（僅供參考）` : '');
     }
