@@ -315,7 +315,13 @@ window.UI = (function () {
             frame.children[2].children[1].textContent = `${location.host}${location.pathname}`;
             const body = frame.querySelector('[data-body]');
             const clone = node.cloneNode(true);
-            clone.querySelectorAll('[aria-label="複製引用"],[aria-label="指標定義"],[data-export-hide]').forEach(el => el.remove());
+            // cloneNode 只複製 <canvas> 元素、不含畫面內容（投籃分布的熱區會變空白）：逐個畫過去。要在移除元素之前做，兩邊順序才對得上
+            const srcCanvas = node.querySelectorAll('canvas');
+            clone.querySelectorAll('canvas').forEach((cv, i) => { if (cv.width && cv.height) cv.getContext('2d').drawImage(srcCanvas[i], 0, 0); });
+            // 圖片（頭像、隊徽）跨網域讀不到，留著會讓整張匯出失敗；配圖本來就不放頭像，連載入失敗時的縮寫圓圈一起拿掉
+            clone.querySelectorAll('[aria-label="複製引用"],[aria-label="指標定義"],[data-export-hide],[data-face],img').forEach(el => el.remove());
+            // 橫捲提示陰影（scrollHint）在靜態圖上沒有意義，匯出時還會被重複鋪滿、變成一條條直紋
+            [clone, ...clone.querySelectorAll('[style*="background-attachment"]')].forEach(el => { if (el.style.backgroundAttachment) el.style.background = 'none'; });
             clone.style.width = node.offsetWidth + 'px';
             clone.style.position = 'absolute'; clone.style.left = '0'; clone.style.top = '0';
             clone.style.transformOrigin = 'top left';
@@ -488,14 +494,14 @@ window.UI = (function () {
         const round = shape === 'rect' ? 'rounded' : 'rounded-full';
         const box = `${shape === 'rect' ? '' : FACE_SIZE[size] || FACE_SIZE.sm} ${className} shrink-0 ${round} bg-white/[0.06] ${hi ? 'ring-2 ring-[#12A150]' : ''}`;
         if (bad || !id) return (
-            <span aria-hidden="true" className={`${box} inline-flex items-center justify-center font-medium uppercase text-slate-400`}>{initialsOf(name)}</span>
+            <span data-face aria-hidden="true" className={`${box} inline-flex items-center justify-center font-medium uppercase text-slate-400`}>{initialsOf(name)}</span>
         );
-        return <img src={headshotUrl(id)} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} decoding="async"
+        return <img data-face src={headshotUrl(id)} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} decoding="async"
             onError={() => setBad(true)} className={`${box} object-cover object-top`} />;
     };
     // 重疊的一排頭像（二人／三人組合、摘要格）：後一張往左疊、外框用底色隔開
     const FaceStack = ({ ids, names = {}, size = 'sm', hi = [] }) => (
-        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+        <span data-face className="inline-flex shrink-0 items-center" aria-hidden="true">
             {ids.map((id, i) => (
                 <span key={id} className={`inline-flex rounded-full ring-2 ring-[#0A1626] ${i ? (size === 'xs' ? '-ml-1.5' : '-ml-2') : ''}`}>
                     <Face id={id} name={names[id]} size={size} hi={hi.includes(id)} />
