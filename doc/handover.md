@@ -110,7 +110,7 @@
 - `components/*.js` 掛 `window.*`，`bundle.py` 依 ORDER 串接 → esbuild（es2018、不改名識別字）→ `dist/components-bundle.js`；Tailwind CLI → `dist/app.css`。class 必須完整寫在原始碼（不可字串拼接，否則 CLI 掃不到）
 - 提交前端改動要連 `dist/` 與 `index.html`（`?v=` 內容雜湊）一起提交
 - 圖表一律自繪 SVG（雷達 `RadarSvg`、疊圖 `LineOverlay` 等），不引入圖表套件（Recharts 已於 2026-10-28 移除，省約 120 KB gzip）
-- **開站首頁＝最新一場單場頁**（網址沒帶畫面時；當季未開打退上一季最後一場，`homePending` 期間不寫網址）
+- **開站首頁＝最新一場單場頁**（網址沒帶畫面時；當季未開打退上一季最後一場，`homePending` 期間不寫網址；再訪先顯示上次那場、背景確認，見「版面骨架與網址狀態」）
 - 版面（無側欄）：刊頭 `Masthead`（左：字標＋**「資料」群組**＝賽季下拉＋例行／季後，只在主畫面；右：頁面入口 賽程月曆 `GameCalendar`・對戰・組合・薪資｜搜尋；手機三列＝字標＋搜尋／資料群組／入口一排四格；沒有「複製連結」，2026-11-19 移除）→ 頭像列 `RosterRail`（全隊＋球員）→ 身分列 `IdentityBar`（**季別標籤**「2026-27 例行賽」純標示、手機也顯示；戰績；全隊且該季有附加賽時「附加賽 N 勝 N 敗 ↗」膠囊；時光機「數據截至」，僅當季）→ 章節列 `ChapterNav`（sticky；攻守切換只在 `TABS` 標 `sided` 的章節＝Playtype，總覽 2026-11-20 起不顯示；**黏頂時左側出現季別小標籤**「26-27 例行」，點了回頁首）→ 六章節：總覽(`OverviewTab`，含雷達)/Splits(`SplitsTab`)/投籃(`ShootingTab`)/防守/Playtype/跨季(`ComparisonTab`＋`SeasonPaceChart`)
 - 單場比賽頁 `GamePage`（`#game=日期[&tab=box|compare|shots|pt][&bx=adv][&p=球員]`，獨立整頁；**附加賽場次**（`window.gameTypeOfId`／`typeKeyOfLabel`）：比分看板加「附加賽」膠囊、賽程條只列附加賽、「本場 vs 例行賽平均」（`avgType`）、球員連結帶回例行賽、沒有本場題材與歷史定位、引用標頭寫「附加賽」不寫 G 場次；開站首頁「最新一場」也算附加賽（例行賽期間預覽文件有已開打的 005 場次才多讀附加賽索引），取代主區，**不掛章節列**、用「← 回主畫面」返回）：賽程條＋比分看板常駐（手機另有精簡比分區），下方單場分頁 概要（本場焦點→本場題材→本場 vs 季平均，題材讀單場文件 `insights`、文案在前端組；本場 vs 季平均只在灰狼場次前 3 名的格子標「灰狼第 N 高」（`insights.marks`），Box Score 展開列「?」點開才讀該員各季 bundle 算歷史定位，門檻 `HISTORY_RULES`，與 `INSIGHT_MARK_RULES` 的 min_att／min_n 同值）／Box Score／對比／投籃／Playtype（全隊單場 Playtype，`GamePlaytype.js`，單場文件有 `playtype` 才出現）（沒內容的分頁不顯示、舊場次無 box 時第二頁叫「球員進階」；`p=` 只在 Box Score，舊連結只帶 `p=` 視為 `tab=box`；賽程條換場次保留分頁與 `bx`）；Box Score「傳統｜進階」（`bx=adv`，進階 box＋灰狼「不在場」，2026-27 起才有，舊場次不出現切換）；對手球員列點開只有本場數據一行可加入引用籃（主體「名字（拓荒者）」，展開狀態不寫網址）；球員效率一律是**在場**效率，不在場只能用單場 On/Off 官方數字、不可由全隊減在場推算；賽程月曆讀 `loadSeasonSchedule`（例行＋季後合併），單場頁跟著該場賽季、其餘跟刊頭所選賽季；**預覽模式**：沒有單場文件、但當季預覽文件（`gamesData.loadPreview`）有這天 → `PreviewPanel`（雙方對照＋英文序數名次 `window.ordinal`、交手、近況），賽程條尾端「下一場」卡、月曆未開打格子（虛框）也來自預覽文件；灰狼球員一律用 box `personId` 對 players 文件 `playerId`，不用名字；點指標一律跳 Splits 逐場走勢（`m=`/`hl=`）
 - 薪資頁 `CapPage`（`#cap[&s=賽季][&tab=contracts|picks|rules]`，獨立整頁）：四分頁＋分頁列上唯一的賽季選單（刊頭在薪資頁隱藏賽季／賽別／日期）；狀態資訊用狀態列＋色點，膠囊只給可點控制項；縮寫金額要能懸停看完整金額；球員對應一律用 `playerId`；薪資×表現可用 Sheet `settings.show_value` 關閉、公式常駐
@@ -133,10 +133,10 @@
 - 單場 Tracking 是賽後 12 小時內擷取，NBA 之後可能補正（2026-11-12 發現開季頭 4 場切入次數少一半）；看門狗每天自動比對全隊，通知後用 `backfill_games.py --dates` 重抓（見 doc/handover.md FAQ）
 - 最近防守者的「場均」分母只算有防守到出手的場次（快照另存 `D_GP`）：「樣本小 · N 次」用場均 × `D_GP`，不可用 base 出賽場數
 - 單場數值讀進來一律經 `cleanGameStats`／`cleanGameDoc`（`gamesData.js`）：NBA 未釋出時回的 C&S／Pull Up「整組 0」（同時缺 `TOUCHES`）與 0 分母命中率清成 `null` 顯示「—」，不當真的 0；新增讀 bundle／單場文件的地方要套用。抓取端同規則 `nba_common.tracking_zero_filled` 標 `partial` 讓每日補抓重抓，改規則兩邊一起改
-- 當季快照先只讀近期（`snapshotWindowStart`），選日期／開走勢／賽別不足時才補讀整季（`snapFull`）；Firestore 只用 doc id **升冪範圍**查詢（`orderBy desc`／`limitToLast` 需索引會被拒）；前端用 **Firestore lite**（沒有 `onSnapshot`，一律 `getDoc`／`getDocs` 並接住錯誤）
+- 當季快照分段讀（3 天 → 10 天 → 整季，`SNAPSHOT_STAGES`），選日期／開走勢直接讀整季；Firestore 只用 doc id **升冪範圍**查詢（`orderBy desc`／`limitToLast` 需索引會被拒）；前端讀取層是 `firestoreLite.js`（不用 Firebase SDK；只有 `getDoc`／`getDocs`，錯誤要接住）
 - 場數少於 `SMALL_SAMPLE_GAMES`（10）時用 `window.smallSampleNote` 提示樣本小（Playtype、單場頁季平均）
 - 次數類指標（觸球、切入次數等）在 defs 加 `neutral: true`：單場頁／疊圖不標好壞色
-- 讀 Firestore 的 effect 必等匿名登入（`isCloud`），否則被安全規則拒絕且錯誤不會自動清掉
+- 讀 Firestore 的 effect 一律帶 `isCloud` 條件（讀取層就緒；2026-12-22 起開站就是 true，保留條件是為了讀取層沒載入時不報錯）
 - 複製引用格式含當下畫面網址（`UI.citeLine`）；PageSpeed 效能分數是推算、會跳動，以實測與無障礙/傳輸量為準（見 doc/handover.md「效能與無障礙」）
 - 刊頭賽季選單只列年份（`SEASON_YEAR_OPTIONS`），例行/季後切換常駐（預設依時節，歷史賽季也能切；App `changeYear`/`changeType` 對回 `selectedSeasonKey`＋`seasonTypeView`，網址格式不變）；時光機（截至某日，影響所有章節）在身分列，不在刊頭；雷達軸自選在 `RadarPanel`
 
@@ -146,8 +146,9 @@
 
 ```
 wolvestracker/
-├── index.html                       ← HTML 骨架 + Firebase 初始化，引用 dist/components-bundle.js
+├── index.html                       ← HTML 骨架 + 首頁第一輪資料預先讀取，引用 dist/components-bundle.js
 ├── components/                      ← React 元件原始碼（編輯這裡）
+│   ├── firestoreLite.js             ← Firestore 唯讀讀取層 window.db／firebaseModules（REST、合併讀取、免預檢），bundle 第一個檔案
 │   ├── Icons.js                     ← SVG icon set，掛 window.Icons
 │   ├── cache.js                     ← 前端 localStorage 快取 window.Cache（CACHE_NS 命名空間與版本、開站清理、存滿刪最舊）
 │   ├── ui.js                        ← 設計系統 window.UI（StatCell/Ledger/DataTable/Seg/TabBar/Section/PctBar、複製引用、匯出）
@@ -236,7 +237,7 @@ wolvestracker/
   - `test_consistency.py` 逐場對帳（少抓且有偏低場次才算異常、多的記 over、少但沒偏低場次記 drift、低次數欄位的 0 不算可疑、快照未涵蓋的場次不比）
   - `test_fetch_flow.py`＋`fake_nba.py` 抓取流程假資料（每日、只抓單場、強制快照、附加賽期間、季後賽首日補附加賽、歷史回補）：寫入哪些文件與結構、request 清單、旁路呼叫；**新增快照類別沒加進 `DATA_KEYS` 會失敗**；本地輸出經 `WOLVES_LOCAL_DIR` 導到暫存
   - `test_contracts.py` 前後端成對規則（同一組時間點兩邊算出的資料賽季／名冊賽季／美東日期、賽別標籤與 gameId 前綴、`INSIGHT_MARK_RULES`＝`HISTORY_RULES`、`tracking_zero_filled`⇔`cleanGameStats`、單場 `playtype` 欄位⇔`GamePT.derive` 與 `tab=pt`）；`test_game_playtype.py` 單場 Playtype 相減與寫入（假 Firestore）；前端 `gamept.test.js` 單場 Playtype 計算；`tests/js/eval_bundle.js` 讓 Python 在 Node 沙盒裡呼叫前端函式
-- 前端 `tests/js/*.test.js`：`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
+- 前端 `tests/js/*.test.js`：`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
 - 每批都做過「故意改壞」檢查（拿掉 `DATA_KEYS` 一欄、寬限天數改 0、季平均改逐場平均），測試都會失敗
 - 加測試：後端照 `test_*.py` 放 `tests/py/`（開頭 `import _common` 取得 scripts 路徑）；前端放 `tests/js/*.test.js`。沙盒建立的陣列／物件原型和 Node 主環境不同，`deepEqual` 前先 `JSON.parse(JSON.stringify(x))`
 
@@ -254,11 +255,14 @@ wolvestracker/
 - 以前：瀏覽器載入 Babel Standalone（約 2.3 MB）即時編譯 JSX、Tailwind CDN（約 400 KB）即時產 CSS。現在兩者都在 `bundle.py` 事先做完，首次造訪少下載約 667 KB（壓縮後），掛載時間約 740ms → 約 100ms
 - `dist/components-bundle.js`：esbuild `--target=es2018`（`?.`／`??` 會降級，舊手機也能跑），只壓空白與語法、**不改名識別字**（元件靠頂層名稱與 `window.*` 互相引用）；`.map` 以 `--sourcemap=external` 產在 `dist/` 供本機除錯對照原始碼（bundle 不帶 `sourceMappingURL`、不進版控，線上不提供）
 - `dist/app.css`：Tailwind 3 CLI 掃 `components/**/*.js` 與 `index.html`，只輸出用到的 class。**class 必須完整寫在原始碼**，不可字串拼接（`text-${c}-400` 會掃不到）
-- `index.html` 的 bundle 用 `<script defer>`：與 `type="module"` 的 Firebase 初始化同屬「解析完依序執行」，保證元件在 Firebase 之後執行
+- `index.html` 的 bundle 用 `<script defer>`，排在 React 之後依序執行；讀取層 `firestoreLite.js` 是 bundle 第一個檔案，其他元件載入時 `window.db`／`firebaseModules` 已就緒
 - 合併後未編譯的 JSX 暫存在 `.build/`（不進版控）
 
 ### 版面骨架與網址狀態（2026-10 Phase 3）
-- **開站首頁＝最新一場單場頁**（2026-10-23）：網址沒帶畫面時 App `homePending` → `loadSeasonSchedule(CURRENT_SEASON)` 取最後一場開單場頁；當季未開打就推算上一季（不讀手動維護的 `HISTORY_SEASONS`）；找的期間不寫網址、主區顯示「載入最新一場…」；連不上雲端 8 秒後退回總覽；`hashchange` 會取消 pending。分享連結（`v=`/`game=`/`cap`）不受影響
+- **開站首頁＝最新一場單場頁**（2026-10-23；2026-12-22 改成再訪先顯示）：網址沒帶畫面時由 `appRoute.js` 處理
+  - `homeLook`＝還在找／確認最新一場；`homePending`＝畫面上還沒東西可看。上次的最新一場記在 `Cache` 的 `home`（鍵 `last`），單場文件還在快取（`gc`，本季 1 天）→ 立刻顯示那一場，背景讀索引確認
+  - 有更新的一場：先把單場文件讀好再換，畫面不閃回載入中；讀者已切分頁、展開球員、換場次或往下捲就不換（`AppLogic.homeSwap`，有測試），賽程條仍看得到新的一場
+  - 沒有上次紀錄：照舊顯示「載入最新一場…」，找到才開；當季未開打就推算上一季（不讀手動維護的 `HISTORY_SEASONS`）。`hashchange` 或回主畫面會停止尋找。分享連結（`v=`/`game=`/`cap`）不受影響
 - 由上而下：`Masthead`（2026-11-19 改版：左＝字標、期別行（主畫面只寫「灰狼數據帳本 · 連線狀態」）、「資料」群組＝賽季下拉（只列年份）＋例行·季後（常駐，只在主畫面）；右＝頁面入口 賽程月曆 `GameCalendar`（`navStyle`）・對戰・組合・薪資｜搜尋。手機三列：字標＋搜尋／資料群組占滿一列／入口一排四格；lg 以上單列，1024～1279 賽程膠囊省對手縮寫。「複製連結」已移除）→ 休賽/陳舊細條 → `RosterRail`（全隊＋球員頭像 chips，尾端「本季無數據」淡色 chips：當季只提示＋「查看最近一季」按鈕，歷史賽季才直接 `jumpToPlayerHistory` 探測）→ `IdentityBar`（4 個主數字，與總覽同源 `GameAgg.seasonToDate`；時光機「數據截至」日期＋「回最新」，僅當季，2026-10-23 從刊頭搬來——它影響所有章節，放每章都看得到的地方）→ `ChapterNav`（`UI.TabBar`，sticky，01–06 章節＋攻守視角「進攻端／防守端」；攻守只在 `TABS` 標 `sided` 的章節顯示）→ 內容。單場／薪資／對戰是獨立整頁，**不掛章節列**，左上「← 回主畫面」（App `backBtn`）
 - 舊左側欄已移除；雷達＋疊加比較由 App 組成 `radarSlot` 傳入 `OverviewTab`
 - 網址 hash（`components/urlState.js`）：`#v=player&p=1630183-jaden-mcdaniels&tab=shooting&s=2024-25&t=playoffs&d=2026-06-15&side=def`，只寫非預設值；**有 `v=` 時完全以網址為準**，沒寫的項目＝預設（當季/總覽/進攻/最新日），不退回 localStorage——否則同一條連結會因電腦不同而開出不同畫面
@@ -350,13 +354,18 @@ wolvestracker/
 - 已知資料缺口：2025-26 球員季後賽 06-15 快照的 Playtype `freq`（POSS_PCT）NBA 全回 0 → 前端視為「未提供」顯示「—」，**不自行用 possTotal 推算**（NBA 不列低回合數類型，推算值失真）
 
 ### 效能與無障礙（2026-10 Phase 6）
-- **當季快照先只讀近期**（`App.js` 的 `snapFull`／`snapFullReady`，`constants.js` 的 `snapshotWindowStart()`）：
-  - 開站只讀最近幾天：賽季中＝今天往前 10 天；休賽期＝6/30 往前 30 天。整季約 120 份、首次傳輸近 9 MB，第一屏只需要「當期＋前一期」
-  - 何時補讀整季：選了日期、開走勢 Modal、目前賽別在近期快照裡不足兩份、或近期查詢回 `failed-precondition`（缺索引）
+- **當季快照分段讀**（`appData.js` 的 `snapStage`，`constants.js` 的 `SNAPSHOT_STAGES`／`snapshotWindowStart(days)`；2026-12-22 由固定 10 天改成先 3 天）：
+  - 賽季中依序讀 3 天 → 10 天 → 整季；休賽期從 6/30 往前 30 天 → 整季。第一屏只需要「當期＋前一期」，10 天的球員快照未壓縮約 7.5 MB、3 天約 2.2 MB，整季約 120 份
+  - 何時往下一段：任一集合不到兩份，或目前賽別在已讀範圍不足兩份（兩個集合都到齊才判斷，`snapStageReady`）。選了日期、開走勢 Modal、或近期查詢回 `failed-precondition` → 直接整季（`setSnapFull`）
   - 補讀期間顯示載入骨架，**不可**顯示「沒有快照」，也不可把最新一天的數字標成所選日期（`showSkeleton` 的兩個條件）
   - 只用 doc id 範圍查詢：`orderBy(documentId,'desc')`／`limitToLast` 需要 `__name__` 降冪索引，已實測會被拒
   - 權限或網路錯誤**不**改讀整季（改讀也不會好），照常顯示錯誤
-- **Firestore lite（2026-10-28 起）**：`index.html` 改載 `firebase-firestore-lite.js`（30.6 KB gzip，完整版 111 KB）。完整版走 WebChannel 長連線，讀取一輪一輪排隊；lite 每次 `getDoc`／`getDocs` 是獨立 REST 請求、真正並行。沒有 `onSnapshot`／離線快取（資料每天才更新，重新整理即可；斷網時直接報錯，不會有「快取空結果」被誤當沒資料）。冷啟動到首頁比分看板，實測正式站舊版 2.98／3.38／3.39 秒 → 新版 2.68／1.89／1.77 秒（預覽窗格在背景、數字僅供相對比較）。Firestore 單次讀取本身延遲約 240～1130 毫秒浮動，查不存在的文件也要近 1 秒，所以首頁例行賽期間只讀例行賽索引、不等季後賽索引；當季比賽索引 5 分鐘內同頁共用一次讀取（`loadGamesIndex`）
+- **讀取層 `firestoreLite.js`（2026-12-22 起，取代 Firebase SDK）**：規則是公開唯讀，前端直接打 Firestore REST，介面仍是 `window.db`＋`window.firebaseModules`（`getDoc`／`getDocs`…），呼叫端不用改
+  - **不觸發預檢**：不帶自訂標頭、內容型別是 fetch 預設的 text/plain。SDK 每次都帶標頭，第一輪讀取要先等一次 OPTIONS（約 1 秒），另外多載約 51 KB。這種寫法不是官方文件保證的用法，失敗會自動改用 `application/json` 標準寫法再試一次；**不可在 `send` 加標頭**（測試會擋）
+  - **自動合併**：同一個 microtask 內的 `getDoc` 併成一次 `batchGet`（實測 5 份合併約 0.56 秒、各自讀中位數約 1.3 秒）。體積大的集合列在 `BIG`，自成一批，不拖住小文件。合併批次被拒時逐份重讀，只有出問題的那份報錯
+  - **首頁第一輪先送出**：`index.html` 的 `early-docs` 腳本在 bundle 下載期間就先讀比賽索引＋賽前預覽，讀取層接手一次。腳本自己算賽季，界線要和 `seasonForDate` 相同（`tests/js/firestorelite.test.js` 比對），改 10/20 界線時三邊一起改
+  - 錯誤帶 `code`（`permission-denied`／`unavailable`／`failed-precondition`），與 SDK 同名。timestamp 讀出來是 ISO 字串（前端沒用到 Timestamp 物件）；只支援文件 ID 範圍查詢，要寫入或監聽就得換回 SDK
+  - 查不存在的文件也要等一次往返，所以首頁例行賽期間只等例行賽索引；當季比賽索引 5 分鐘內同頁共用一次讀取（`loadGamesIndex`）
 - **不載圖表套件**：2026-10-28 起雷達圖改自繪 SVG（`RadarPanel.js` 的 `RadarSvg`），移除 Recharts＋prop-types（約 120 KB gzip、500 KB 未壓縮，原本每頁都要下載解析）。全站圖表都是自繪 SVG，新圖表也照做，不要再引入圖表套件
 - **不擋首屏**：React 用 `<script defer>`（與 module 型 Firebase 初始化、bundle 同屬依序執行佇列，順序不變）；Google Fonts 用 `rel="preload" onload` 非阻斷載入＋`<noscript>` 退路
 - **對比（WCAG AA，小字 ≥ 4.5:1）**：`tailwind.config.js` 把 slate-500 改 `#8493A8`、slate-600 改 `#7C8CA2`（原生值在 `#0A1626` 上只有 3.8／2.4）。全站 slate-500/600 只當文字色用；若要拿來當底色或框線，先確認不受影響
@@ -458,6 +467,8 @@ Set-ScheduledTask -InputObject $m
 - `http://localhost:8000/*`（本地開發）
 - `http://localhost/*`
 - GitHub Pages 網域
+
+> 2026-12-22 起前端讀取不帶 API Key（公開唯讀不需要），這份白名單暫時沒有作用；日後若又改用 Firebase SDK 才需要。
 
 少了 localhost 會出現 `auth/requests-from-referer-...-are-blocked`。
 
@@ -580,7 +591,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - **專案是 Blaze（即付即用），不是 Spark**（Firebase Console 專案總覽可見）。免費額度：儲存 1 GiB、讀取 5 萬次/天等；**超過不會停擺而是開始計費**（單價見 Google Cloud 價目，本手冊不記數字以免過期）。單欄位索引設定上限 1,000 個（開帳單的專案）。
 - **儲存量要連索引一起算**：Firestore 預設替每個欄位（含 map 裡每個子欄位、整個 map 值）建遞增＋遞減索引、陣列建 array-contains。我們的文件是深層巢狀數值，2026-10-19 依官方 storage-size 規則逐份估算：資料 25 MiB、**索引約 157 MiB**（`wolves_player_games` 單場一份資料 19 KB、索引約 305 KB）。照此每季約 +139 MiB，約 6 季後會超過免費額度。
 - **已處理：所有集合都設 `*` 索引豁免**（見下節），每季增量估計降到約 16～19 MiB（≈ 只剩資料本身）。
-- 讀取次數：前端開站只讀近期快照（約 10–15 份），需要整季時才讀整個當季 collection（約 120 份）；逐場用 bundle（一份 = 1 次讀取）。個人用量離 50,000/天 很遠。
+- 讀取次數：前端開站只讀近期快照（全隊＋球員各約 3 份），需要整季時才讀整個當季 collection（約 120 份）；逐場用 bundle（一份 = 1 次讀取）。個人用量離 50,000/天 很遠。
 - 實際儲存量：服務帳戶無 Monitoring 權限，需用自己的帳號到 Google Cloud Console → 監控 → Metrics Explorer → 資源「Firestore Database」的 storage 指標查看。
 
 ### Firestore 索引豁免（2026-10-19 起）
@@ -623,7 +634,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 其他（如 `'2024-25_playoffs'`）：history mode，`getDoc` 一次拿賽季終點快照，date 顯示賽季 label，日期切換隱藏
 
 ### localStorage 快取
-- 2026-11-19 起所有資料快取統一走 `window.Cache`（`components/cache.js`）：鍵 `wt_c_{命名空間}_{版本}_{key}`、值 `{ e: 到期, t: 寫入時間, v }`。命名空間與用途：`gc` 單場兩份文件（本季 1 天、舊季 7 天；單場頁、對戰頁、總覽單場面板共用 `loadGameDocs`）、`idx` 舊賽季比賽索引（30 天）、`pv` 賽前預覽（3 小時）、`lu` 舊賽季組合（7 天）、`hist` 歷史快照（24 小時）、`itg` 舊賽季 Inside the Game 文件（7 天）、`bp` 賽後 Blueprint（30 天；報告寫入後不再變，`--force` 重抓後要 +1）。換版只改 `CACHE_NS` 的 `ver`；開站時 `Cache.purge()` 清掉過期、版本不對與舊格式（`wt_gc_`／`wt_game_`／`wt_history_` 等）的鍵；存滿時 `evict` 依寫入時間刪最舊的四分之一再重寫（最多 4 輪）。除錯：瀏覽器 console `Cache.stats()` 看各命名空間筆數與 KB
+- 2026-11-19 起所有資料快取統一走 `window.Cache`（`components/cache.js`）：鍵 `wt_c_{命名空間}_{版本}_{key}`、值 `{ e: 到期, t: 寫入時間, v }`。命名空間與用途：`home` 上次開站的最新一場日期（30 天）、`gc` 單場兩份文件（本季 1 天、舊季 7 天；單場頁、對戰頁、總覽單場面板共用 `loadGameDocs`）、`idx` 舊賽季比賽索引（30 天）、`pv` 賽前預覽（3 小時）、`lu` 舊賽季組合（7 天）、`hist` 歷史快照（24 小時）、`itg` 舊賽季 Inside the Game 文件（7 天）、`bp` 賽後 Blueprint（30 天；報告寫入後不再變，`--force` 重抓後要 +1）。換版只改 `CACHE_NS` 的 `ver`；開站時 `Cache.purge()` 清掉過期、版本不對與舊格式（`wt_gc_`／`wt_game_`／`wt_history_` 等）的鍵；存滿時 `evict` 依寫入時間刪最舊的四分之一再重寫（最多 4 輪）。除錯：瀏覽器 console `Cache.stats()` 看各命名空間筆數與 KB
 - 歷史快照（`hist`）存 `{ team, player }` 原始 doc 24 小時；切換到歷史賽季先查快取、沒有才讀 Firestore，跨季比較逐季共用同一份。**歷史快照有任何回補（加欄位或重跑 `backfill_history.py`）都要把 `CACHE_NS.hist.ver` +1**，否則讀者 24 小時內看不到
 - 其他換版時機：清理 Firestore 單場資料、或單場文件新增前端要讀的欄位 → `gc` +1；賽前預覽文件格式改了 → `pv` +1；舊賽季組合文件重寫 → `lu` +1
 - 不經 `Cache` 的（不是快取、不會被清）：偏好 `wt_pref_*`、雷達軸 `wt_radar_axes_*`、引用籃 `wt_quote_*`。2026-11-19 前各處自有快取鍵（`wt_gc_v7_`、`wt_game_v4_`、`wt_history_v*_`、`wt_pv_v1_`、`wt_games_index_v3_` 等）的換版歷程見 history.md 更新紀錄
@@ -737,7 +748,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 忘了跑 `python scripts/bundle.py`（新電腦還要先 `npm ci`）。或瀏覽器有快取，按 Ctrl+F5。
 
 ### Q: 本地開發出現 `auth/requests-from-referer-...-are-blocked`
-Google Cloud Console 的 API Key 白名單沒加 `http://localhost:8000/*`。
+Google Cloud Console 的 API Key 白名單沒加 `http://localhost:8000/*`。2026-12-22 起前端不用 API Key，不該再出現。
 
 ### Q: 切換歷史賽季出現 `Missing or insufficient permissions`
 Firestore Rules 沒涵蓋 history collections。貼上本文件「Firestore 安全規則」整段重新發佈。
@@ -890,7 +901,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 - **GitHub Pages 偶發 `Deployment failed, try again later`**：GitHub 暫時性，`gh run rerun <id>` 重跑即可，不是程式問題。
 - **Firestore 查詢只用 doc id 升冪範圍**：`orderBy(documentId(),'desc')`、`limitToLast` 都需要另建索引，會回 `failed-precondition`；讀取錯誤一定要接住並顯示（`getDocs(...).catch`），否則失敗時畫面永遠停在骨架。
 - **slate-500/600 已被改成較亮的自訂值**（對比 AA）：看到 `text-slate-500` 不等於 Tailwind 原生色。
-- **讀 Firestore 要等匿名登入完成（`isCloud`）**（2026-10-19 修）：安全規則要求已登入。原本當季快照訂閱只檢查 `window.db`，登入較慢時先被拒，錯誤狀態又只在換賽季時清除，畫面卡在「讀取失敗」。新增讀取的 effect 一律加 `isCloud` 條件
+- **讀取層就緒才讀 Firestore（`isCloud`）**：2026-12-07 前規則要求匿名登入，沒等登入就讀會被拒、畫面卡在「讀取失敗」。現在公開唯讀且讀取層同步就緒，新增讀取的 effect 仍一律加 `isCloud` 條件
 - **`UI.Section` 的 `right` 區手機會自行換行，但放很多按鈕（球員 chips 等）仍會撐寬版面**：改放區塊內容第一行
 - **Bash heredoc 裡的 Python 若含 JSX／反引號／`'''`** 容易解析失敗：改寫成檔案再執行
 - **季末／每日快照的球員數據是「整季合併」**（`backfill_history.py` 不加 TeamID 篩選）：季中轉隊的球員含他隊比賽。要「只算灰狼」的累計值，一律用逐場 bundle（2026-10-20 薪資×表現踩過）

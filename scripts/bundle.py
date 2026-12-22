@@ -37,6 +37,7 @@ TAILWIND = ROOT / "node_modules" / "tailwindcss" / "lib" / "cli.js"
 
 # 依依賴順序排列（上層被下層引用）
 ORDER = [
+    "firestoreLite.js",   # 建立 window.db／firebaseModules／isCloudEnabled，要在所有元件之前
     "Icons.js",
     "cache.js",
     "ui.js",

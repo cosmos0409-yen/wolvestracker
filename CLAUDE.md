@@ -16,7 +16,7 @@
 ## 後端與資料
 - 抓取邏輯集中在 `nba_common.py`：新數據改 `*_FIELDS`、快照類別改 `TEAM_/PLAYER_SNAPSHOT_CATEGORIES` 並加進 `fetch_data.py` 的 `DATA_KEYS`，不在各腳本重寫
 - 賽別一律 `nc.season_type()`／`nc.type_key_of()`；附加賽 `playin` 只有單場（`{season}_playin`），不寫快照、不進例行／季後的任何平均
-- 美東時間一律 `nc.now_east()`；資料賽季 `get_current_season()`＝前端 `seasonForDate()`（美東 10/20），名冊／薪資賽季 `get_roster_season()`＝`capSeasonForDate()`（7/1）；改界線兩邊一起改
+- 美東時間一律 `nc.now_east()`；資料賽季 `get_current_season()`＝前端 `seasonForDate()`（美東 10/20），名冊／薪資賽季 `get_roster_season()`＝`capSeasonForDate()`（7/1）；改界線要連 `index.html` 的 `early-docs` 一起改
 - 鍵：每日快照球員用 playerName、歷史快照用 PlayerID（前端 `normalizeHistoryPlayer` 對齊），勿更動；單場與網址一律用 PlayerID 對人
 - 聯盟名次：全隊類別 `team_id=0`＋`split_league()`；新欄位判斷方向（`RANK_LOWER_BETTER`／`RANK_SKIP`）；新命中率欄加 `PLAYER_RANK_ATT_PAIRS` →「Q: 想新增數據」
 - 快照的球員數據是整季合併（含季中轉隊前）：只算灰狼的累計值用逐場 bundle
@@ -30,7 +30,7 @@
 
 ## Firestore 與快取
 - 新集合必做兩件事：`firestore.rules` 加 read 規則並發佈（漏了會 `Missing or insufficient permissions`）、Console 加 `*` 索引豁免（服務帳號改不了）→「Firebase 設定」
-- 只能 doc id 升冪範圍／`getDoc`／整集合讀（欄位查詢、`orderBy desc`、`limitToLast` 會被拒）；前端 lite 無 `onSnapshot`、錯誤要接住；讀取 effect 必等 `isCloud`
+- 只能 doc id 升冪範圍／`getDoc`／整集合讀（欄位查詢、`orderBy desc`、`limitToLast` 會被拒）；讀取層 `firestoreLite.js`（無 SDK）不可加請求標頭；錯誤要接住、讀取 effect 必等 `isCloud`
 - 前端資料快取一律 `window.Cache`（不自己 `localStorage.setItem`）：清理或新增前端要讀的單場欄位 → `CACHE_NS.gc.ver` +1；歷史快照回補 → `hist` +1；Blueprint `--force` 重抓 → `bp` +1 →「localStorage 快取」
 
 ## 前端

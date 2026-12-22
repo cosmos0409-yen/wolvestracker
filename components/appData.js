@@ -1,6 +1,6 @@
-// App.js 的資料載入 hooks（Firestore 讀取都要等匿名登入 isCloud，否則被安全規則拒絕、錯誤狀態不會自己清掉）。
+// App.js 的資料載入 hooks。isCloud＝讀取層已就緒（firestoreLite.js 在 bundle 最前面同步建立，2026-12-22 起開站就是 true）。
 // 2026-11-19 由 App.js 拆出（技術債 F 批）。各 hook 掛在 window，與 App.js 同一個打包作用域，所以一律寫 React.useState 等
-//   useCloudReady       移除載入畫面、等 firebase-ready → isCloud
+//   useCloudReady       移除載入畫面、回傳 isCloud
 //   useSeasonSnapshots  主畫面快照：當季每日快照（先近期、需要時整季）／歷史期末快照；跨季比較與雷達疊加的載入
 //   useScheduleData     比賽索引（單場面板）、整季賽程（刊頭月曆）、賽前預覽（未開打場次）
 //   useSeasonGames      逐場 bundle（總覽季平均、Splits、期間篩選）＋條件戰績需要的全隊／其他球員逐場
@@ -8,25 +8,14 @@
     const { useState, useEffect, useMemo, useRef } = React;
 
     window.useCloudReady = function () {
-        const [isCloud, setIsCloud] = useState(window.isCloudEnabled);
-        const [, setErrTick] = useState(0);
         useEffect(() => {
             const loadingScreen = document.getElementById('loading-screen');
             if (loadingScreen) {
                 loadingScreen.style.opacity = '0';
                 setTimeout(() => loadingScreen.remove(), 500);
             }
-            const handleCloudReady = () => setIsCloud(true);
-            const handleCloudErr = () => setErrTick(n => n + 1);
-            window.addEventListener('firebase-ready', handleCloudReady);
-            window.addEventListener('firebase-error', handleCloudErr);
-            if (window.isCloudEnabled) setIsCloud(true);
-            return () => {
-                window.removeEventListener('firebase-ready', handleCloudReady);
-                window.removeEventListener('firebase-error', handleCloudErr);
-            };
         }, []);
-        return isCloud;
+        return !!window.isCloudEnabled;
     };
 
     // selectedSeasonKey：'current'＝當季 getDocs 範圍查詢；其他＝歷史期末快照 getDoc（＋Cache hist）。
@@ -41,9 +30,23 @@
         // 當季快照是否已收到回應（用來區分「還在載入」與「真的一份都沒有」）
         const [curSnapReceived, setCurSnapReceived] = useState(false);
         const [snapError, setSnapError] = useState(null);   // 當季快照讀取失敗訊息
-        // 當季快照先只讀最近幾天（第一屏只需要「當期＋前一期」），整季序列等真的用到才補讀（由 App 判斷 needFullSnap）。
-        // 整季約 120 份、首次傳輸近 9 MB，每次開站都整包讀會拖慢手機首屏，也吃 Firestore 每日讀取額度
-        const [snapFull, setSnapFull] = useState(false);
+        // 當季快照分段讀（第一屏只需要「當期＋前一期」）：0＝近 3 天、1＝近 10 天、2＝整季（SNAPSHOT_STAGES）。
+        // 整季約 120 份、首次傳輸近 9 MB，每次開站都整包讀會拖慢手機首屏，也吃 Firestore 每日讀取額度。
+        // 由 App 判斷何時往下一段（moreSnaps）或直接要整季（setSnapFull）
+        const FULL = window.SNAPSHOT_STAGES.length;
+        const [snapStage, setSnapStage] = useState(0);
+        const snapFull = snapStage >= FULL;
+        const setSnapFull = () => setSnapStage(FULL);
+        const [snapStageReady, setSnapStageReady] = useState(-1);    // 兩個集合都已到達的那一段（App 靠它判斷「這段真的不夠」）
+        // 從某一段往下一段；休賽期各段起始日相同，直接跳整季，不重讀一樣的範圍。
+        // 兩個集合可能同時要求往下，所以以「來源段＋1」為準、只升不降
+        const nextStage = (from) => {
+            const start = (i) => window.snapshotWindowStart(window.SNAPSHOT_STAGES[i]);
+            let n = from + 1;
+            while (n < FULL && start(n) === start(from)) n++;
+            setSnapStage(cur => Math.max(cur, n));
+        };
+        const moreSnaps = () => nextStage(snapStage);
         const [snapFullReady, setSnapFullReady] = useState(false);   // 整季資料已從伺服器到達
         const lastSnapSeasonRef = useRef(null);
 
@@ -69,7 +72,7 @@
         useEffect(() => {
             if (!enabled || !window.db || !window.firebaseModules || !isCloud) return;
             const { collection, getDocs } = window.firebaseModules;
-            // snapFull 從「最新幾份」升級成「整季」時也會重跑本 effect：此時不可清日期、不可回到載入中，
+            // 往下一段讀（3 天 → 10 天 → 整季）時也會重跑本 effect：此時不可清日期、不可回到載入中，
             // 舊資料留在畫面上直到整季資料到達
             const seasonChanged = lastSnapSeasonRef.current !== selectedSeasonKey;
             lastSnapSeasonRef.current = selectedSeasonKey;
@@ -77,6 +80,7 @@
                 setSelectedDate(pendingDateRef.current || '');
                 pendingDateRef.current = null;
                 setCurSnapReceived(false);
+                setSnapStageReady(-1);   // 別季的資料還在畫面上，不可拿來判斷「這段不夠」
                 setSnapError(null);
             }
 
@@ -87,13 +91,13 @@
                 // 只有下界會一併撈進來、new Date(id) 變 NaN 污染排序。只讀近期時只是把下界往後移
                 const { query, where, documentId } = window.firebaseModules;
                 const partial = !snapFull;
-                const since = partial ? window.snapshotWindowStart() : window.SNAPSHOT_SINCE;
+                const since = partial ? window.snapshotWindowStart(window.SNAPSHOT_STAGES[snapStage]) : window.SNAPSHOT_SINCE;
                 const recent = (name) => query(collection(window.db, name),
                     where(documentId(), '>=', since), where(documentId(), '<=', window.SNAPSHOT_UNTIL));
                 // 錯誤一定要接住並顯示：被安全規則擋下或缺索引時，不處理畫面就永遠停在骨架
                 const onErr = (which) => (err) => {
                     // 近期查詢因「缺索引」被拒（failed-precondition）→ 退回整季查詢；權限、網路錯誤改讀整季也不會好，照常顯示錯誤
-                    if (partial && err && err.code === 'failed-precondition') { console.warn(`snapshot ${which} partial query failed, loading full season`, err); setSnapFull(true); return; }
+                    if (partial && err && err.code === 'failed-precondition') { console.warn(`snapshot ${which} partial query failed, loading full season`, err); setSnapFull(); return; }
                     console.error(`snapshot ${which} failed`, err);
                     setSnapError(`${which}：${err.code || err.message || err}`);
                     setCurSnapReceived(true);
@@ -101,14 +105,17 @@
                 // lite 版沒有離線快取：斷網時 getDocs 直接丟錯（走 onErr）。cancelled：快速切換賽季／升級整季時，
                 // 較晚回來的舊查詢不可覆寫新資料
                 let cancelled = false;
+                const arrived = new Set();
                 const load = (name, setter) => getDocs(recent(name)).then((snapshot) => {
                     if (cancelled) return;
-                    if (partial && snapshot.size < 2) { setSnapFull(true); return; }
+                    if (partial && snapshot.size < 2) { nextStage(snapStage); return; }
                     const data = snapshot.docs.map(d => ({ ...d.data(), date: d.id }));
                     data.sort((a, b) => new Date(b.date) - new Date(a.date));
                     setter(data);
                     setCurSnapReceived(true);
                     if (!partial) setSnapFullReady(true);
+                    arrived.add(name);
+                    if (arrived.size === 2) setSnapStageReady(snapStage);
                 }).catch((err) => { if (!cancelled) onErr(name)(err); });
                 load('wolves_team_stats', setTeamHistory);
                 load('wolves_player_stats', setPlayerHistory);
@@ -141,7 +148,7 @@
                 }
             })();
             return () => { cancelled = true; };
-        }, [selectedSeasonKey, isCloud, snapFull, enabled]);
+        }, [selectedSeasonKey, isCloud, snapStage, enabled]);
 
         // 依 docId 載入並 normalize，結果存入 compareCache（記憶體層，單次瀏覽內不失效）
         const loadHistoryByDocId = async (docId) => {
@@ -159,7 +166,7 @@
             return loadHistoryByDocId(`${opt.season}_${opt.type}`);
         };
         // 跨季比較／球員比較的某一季：current_{regular|playoffs} 讀當季某賽別最新的每日快照（組成與歷史 doc 同形的
-        // { team, player }），其餘讀歷史期末快照。正在看當季就直接用已載入的序列；看舊賽季時另讀近期快照，近期沒有才讀整季
+        // { team, player }），其餘讀歷史期末快照。正在看當季就直接用已載入的序列；看舊賽季時另讀近期快照（同樣 3 天 → 10 天 → 整季）
         const loadComparisonSeason = async (key) => {
             const m = /^current_(regular|playoffs)$/.exec(key || '');
             if (!m) return loadHistoryByDocId(key);
@@ -176,7 +183,7 @@
                         where(documentId(), '>=', since), where(documentId(), '<=', window.SNAPSHOT_UNTIL)));
                     return L.latestOfType(snap.docs.map(d => ({ ...d.data(), date: d.id })), label);
                 };
-                for (const since of [window.snapshotWindowStart(), window.SNAPSHOT_SINCE]) {
+                for (const since of [...new Set([...window.SNAPSHOT_STAGES.map(n => window.snapshotWindowStart(n)), window.SNAPSHOT_SINCE])]) {
                     [team, player] = await Promise.all([read('wolves_team_stats', since), read('wolves_player_stats', since)]);
                     if (team || player || since === window.SNAPSHOT_SINCE) break;
                 }
@@ -192,7 +199,7 @@
         };
 
         return {
-            teamHistory, playerHistory, historyLoading, curSnapReceived, snapError, snapFull, setSnapFull, snapFullReady,
+            teamHistory, playerHistory, historyLoading, curSnapReceived, snapError, snapFull, setSnapFull, snapFullReady, snapStage, snapStageReady, moreSnaps,
             compareCache, loadHistoryByDocId, loadHistoryDoc, loadComparisonSeason,
         };
     };

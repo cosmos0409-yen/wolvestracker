@@ -60,13 +60,13 @@ Minnesota Timberwolves 的每日 Synergy PlayType 與 NBA Tracking 數據研究�
 ## 技術概要
 
 - **前端**：靜態網頁（GitHub Pages），React 18 鎖版本 CDN，JSX 與 Tailwind 由 `scripts/bundle.py` 事先編譯成 `dist/`；圖表全部自繪 SVG
-- **資料**：Firebase Firestore（前端用 Firestore lite 公開唯讀）
+- **資料**：Firebase Firestore（公開唯讀，前端直接打 REST，不載 Firebase SDK）
 - **抓取**：Python 腳本在本機 Windows 工作排程器執行（GitHub Actions 的機房 IP 會被 NBA 擋）
 - **薪資**：人工維護的 Google Sheet，每日同步進 Firestore
 
 ```
 NBA Stats API／Inside the Game ──(Python, 本機排程)──▶ Firebase Firestore ◀──(JS)── index.html (GitHub Pages)
-                每日 03:00（15:00 看門狗補抓）/ 每週一 14:30   Firestore lite 讀取（開站先讀近期快照）
+                每日 03:00（15:00 看門狗補抓）/ 每週一 14:30   REST 讀取（開站先讀近期快照）
 
 Google Sheet（人工維護薪資）──(sync_salary.py，每日順跑)──▶ Firestore wolves_salary/main
 ```
@@ -97,7 +97,7 @@ python scripts/run_tests.py
 npm ci
 # 改過 components/ 之後先重新打包
 python scripts/bundle.py
-# 任何靜態伺服器即可；用 8000 埠（Firebase API Key 的網址白名單只開 localhost:8000）
+# 任何靜態伺服器即可
 python -m http.server 8000
 ```
 

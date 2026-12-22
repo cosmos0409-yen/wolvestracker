@@ -137,10 +137,13 @@ const App = () => {
     const effectiveDate = selectedDate || latestDate;
     const teamIdx = L.seqIndex(teamSeq, effectiveDate, isHistoryMode);
     const playerIdx = L.seqIndex(playerSeq, effectiveDate, isHistoryMode);
-    // 何時要補讀整季快照（見 useSeasonSnapshots 的 snapFull）：選了日期、開了走勢視窗、或目前賽別在近期快照裡不足兩份
-    const needFullSnap = !isHistoryMode && !snapFull && curSnapReceived
-        && (!!selectedDate || !!selectedCard || (teamSeq.length < 2 && playerSeq.length < 2));
-    useEffect(() => { if (needFullSnap) snaps.setSnapFull(true); }, [needFullSnap]);
+    // 何時要多讀快照（見 useSeasonSnapshots 的分段）：選了日期、開了走勢視窗 → 整季；
+    // 目前賽別在已讀的範圍裡不足兩份 → 往下一段（3 天 → 10 天 → 整季），要等這一段兩個集合都到齊才判斷
+    const needFullSnap = !isHistoryMode && !snapFull && curSnapReceived && (!!selectedDate || !!selectedCard);
+    const needMoreSnap = !isHistoryMode && !snapFull && snaps.snapStageReady === snaps.snapStage
+        && teamSeq.length < 2 && playerSeq.length < 2;
+    useEffect(() => { if (needFullSnap) snaps.setSnapFull(); }, [needFullSnap]);
+    useEffect(() => { if (needMoreSnap) snaps.moreSnaps(); }, [needMoreSnap]);
 
     const isTeamView = viewMode === 'TEAM';
     const viewSeq = isTeamView ? teamSeq : playerSeq;
@@ -998,7 +1001,7 @@ const App = () => {
                                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-white/10 pt-3 font-mono text-[12px]">
                                     <dt className="text-slate-500">目前賽季</dt><dd className="text-slate-200">{seasonDisplay || window.CURRENT_SEASON}</dd>
                                     {latestDate && <><dt className="text-slate-500">最新快照</dt><dd className="text-slate-200">{latestDate}</dd></>}
-                                    <dt className="text-slate-500">讀取模式</dt><dd className="text-slate-200">Firestore Lite REST（純讀取）</dd>
+                                    <dt className="text-slate-500">讀取模式</dt><dd className="text-slate-200">Firestore REST（純讀取）</dd>
                                 </dl>
                             ) : (
                                 <div className="space-y-1.5 border-t border-white/10 pt-3 font-mono text-[12px] text-slate-400">
@@ -1006,7 +1009,7 @@ const App = () => {
                                     {window.firebaseError ? (
                                         <p className="text-[#EF4444] break-words">{window.firebaseError.code ? `${window.firebaseError.code}：` : ''}{window.firebaseError.message || String(window.firebaseError)}</p>
                                     ) : (
-                                        <p>可能原因：網路阻擋 www.gstatic.com 或 firestore.googleapis.com。</p>
+                                        <p>可能原因：網路阻擋 firestore.googleapis.com。</p>
                                     )}
                                     <button type="button" onClick={() => window.location.reload()}
                                         className="mt-2 rounded-full border border-[#12A150]/60 px-3.5 py-1 text-xs text-[#12A150] hover:bg-[#12A150]/10">重新載入頁面</button>

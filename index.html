@@ -27,11 +27,10 @@
     <!-- 網站圖示：深藍底 + 綠色 W（內嵌 SVG，免額外檔案） -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230A1626'/%3E%3Cpath d='M12 18h8l5 22 7-22h4l7 22 5-22h8l-9 30h-7l-6-19-6 19h-7z' fill='%2312A150'/%3E%3C/svg%3E">
 
-    <!-- 預連線：字體、React CDN、Firebase SDK 與 Firestore REST，省掉首屏 DNS/TLS 往返 -->
+    <!-- 預連線：字體、React CDN 與 Firestore REST，省掉首屏 DNS/TLS 往返 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://unpkg.com" crossorigin>
-    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
     <!-- 非阻斷載入：字體 CSS 約 100 KB（中文字型切片多），若當一般 stylesheet 會擋住首屏繪製；
          先以系統字顯示，字體到了再換上（display=swap）。noscript 為停用 JS 時的退路 -->
@@ -39,52 +38,31 @@
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap"></noscript>
 
     <!-- 版本一律鎖定：未鎖版的 CDN 網址會在上游發新版時悄悄改變網站行為。
-         defer：不擋首屏繪製（載入畫面先出來）；defer 與下方 type="module" 同屬「解析完依文件順序執行」，
-         所以執行順序仍是 React → Firebase 初始化 → 元件 bundle。
+         defer：不擋首屏繪製（載入畫面先出來），解析完依文件順序執行：React → 元件 bundle。
+         Firestore 不用 SDK（2026-12-22 起），讀取層在 bundle 的 components/firestoreLite.js。
          圖表全部自繪 SVG（2026-10-28 移除 Recharts＋prop-types，省約 120 KB gzip） -->
     <script defer crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
     <script defer crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 
-    <script>
-        window.isCloudEnabled = false;
-        window.db = null;
-        window.firebaseModules = null;
-        window.firebaseError = null;
-    </script>
-
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        // Firestore 用 lite 版（2026-10-28 起）：每次讀取是獨立的 REST 請求、可真正並行，SDK 約 30 KB gzip（完整版 111 KB）。
-        // 代價是沒有 onSnapshot／離線快取——資料每天更新一次，用 getDoc／getDocs 即可。
-        // 2026-12-07 起改公開唯讀規則（firestore.rules），移除 firebase-auth.js 與 signInAnonymously 串行等待。
-        import { getFirestore, collection, doc, getDoc, getDocs, query, orderBy, where, documentId } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-lite.js";
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyA3b09cIAwNnxBMLinKMP3sOP5ORR4xwo8",
-            authDomain: "wolves-traker.firebaseapp.com",
-            projectId: "wolves-traker",
-            storageBucket: "wolves-traker.firebasestorage.app",
-            messagingSenderId: "711518203108",
-            appId: "1:711518203108:web:26c7f17065cfec5eaed0f1"
-        };
-
-        try {
-            const app = initializeApp(firebaseConfig);
-            window.db = getFirestore(app);
-            window.firebaseModules = { collection, doc, getDoc, getDocs, query, orderBy, where, documentId };
-            window.isCloudEnabled = true;
-            window.firebaseError = null;
-            window.dispatchEvent(new Event('firebase-ready'));
-        } catch (e) {
-            console.error("Firebase 初始化失敗:", e);
-            window.firebaseError = e;
-            window.dispatchEvent(new Event('firebase-error'));
-            const errLog = document.getElementById('error-log');
-            if (errLog) {
-                errLog.style.display = 'block';
-                errLog.innerText = "連線失敗: " + (e.code || e.message || e);
-            }
-        }
+    <!-- 首頁第一輪資料（比賽索引＋賽前預覽）在程式下載期間就先送出，由 components/firestoreLite.js 接手結果。
+         只在網址沒帶畫面（開站首頁）時做；賽季界線 10/20 與 constants.js 的 seasonForDate 同規則（tests/js/firestorelite.test.js 會比對），
+         萬一對不上只是白送一次請求，正式讀取照常。不帶自訂標頭是刻意的：避免瀏覽器多送一次跨網域預檢 -->
+    <script id="early-docs">
+        (function () {
+            if (location.hash.replace(/^#/, '')) return;
+            try {
+                var d = new Date(Date.now() - 5 * 3600000), md = (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+                var y = md >= 1020 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+                var season = y + '-' + String((y + 1) % 100).padStart(2, '0');
+                var name = 'projects/wolves-traker/databases/(default)/documents';
+                var paths = ['wolves_games_index/' + season + '_regular', 'wolves_games_index/' + season + '_preview'];
+                var p = fetch('https://firestore.googleapis.com/v1/' + name + ':batchGet', {
+                    method: 'POST', body: JSON.stringify({ documents: paths.map(function (x) { return name + '/' + x; }) })
+                }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+                p.catch(function () { });
+                window.__earlyDocs = { paths: paths, p: p };
+            } catch (e) { }
+        })();
     </script>
 
     <style>
@@ -191,10 +169,9 @@
     <!--
         所有元件已合併並預先編譯成 dist/components-bundle.js（由 scripts/bundle.py 產生）。
         編輯 components/*.js 後請執行：python scripts/bundle.py
-        defer：與上方 type="module" 的 Firebase 初始化同屬「解析完才依序執行」佇列，
-        保證元件在 Firebase 初始化之後才執行（維持舊版 Babel 時代的執行順序）
+        defer：解析完才依文件順序執行，保證在上方的 React 之後
     -->
-    <script defer src="dist/components-bundle.js?v=a7fbcd9d"></script>
+    <script defer src="dist/components-bundle.js?v=48df2ff7"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

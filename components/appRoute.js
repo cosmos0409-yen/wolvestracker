@@ -16,12 +16,19 @@
     window.useRouteState = function ({ urlInit, isCloud }) {
         const U = window.UrlState;
         // 單場頁（#game=）：gamePlayer＝Box Score 展開進階的球員（p=）、gameTab＝單場分頁（tab=，''＝概要）、gameBox＝欄組（bx=，''／adv）
-        const [gameDate, setGameDate] = useState(() => urlInit.gameDate || null);
         const [gamePlayer, setGamePlayer] = useState(() => urlInit.gamePlayer || '');
         const [gameTab, setGameTab] = useState(() => urlInit.gameTab || '');
         const [gameBox, setGameBox] = useState(() => urlInit.gameBox || '');
-        // 首頁＝最新一場：網址完全沒帶畫面時先找最新一場再開單場頁；找的期間不寫網址、主區顯示載入中（避免先閃總覽）
-        const [homePending, setHomePending] = useState(() => !window.location.hash.replace(/^#/, ''));
+        // 首頁＝最新一場（網址完全沒帶畫面時）。homeLook＝還在找／確認最新一場；homePending＝畫面上還沒有東西可看：
+        //   上次開站看過、而且單場文件還在快取 → 立刻顯示那一場，背景確認有更新的才換（AppLogic.homeSwap）；
+        //   沒有就照舊顯示載入中，找到再開（找的期間不寫網址、避免先閃總覽）
+        const [homeLook, setHomeLook] = useState(() => !window.location.hash.replace(/^#/, ''));
+        const homeLast = React.useRef(homeLook ? window.Cache.get('home', 'last') || null : null).current;
+        const homeShown = React.useRef(homeLast && window.Cache.get('gc', homeLast) ? homeLast : null).current;
+        const [homePending, setHomePending] = useState(() => homeLook && !homeShown);
+        const [gameDate, setGameDate] = useState(() => urlInit.gameDate || homeShown);
+        const viewRef = React.useRef(null);   // 背景確認完才決定要不要換場，要看「當下」的畫面
+        viewRef.current = { gameDate, gameTab, gamePlayer };
         // 薪資頁（#cap）：capSeason＝薪資賽季（s=，空＝薪資當季）、capTab（tab=，空＝總覽）
         const [capView, setCapView] = useState(() => !!urlInit.capView);
         const [capSeason, setCapSeason] = useState(() => urlInit.capSeason || '');
@@ -38,9 +45,9 @@
 
         // 首頁：當季最新一場；當季還沒比賽（開季後到首戰前）退到上一季最後一場（休賽期 CURRENT_SEASON 仍是剛打完那季）
         useEffect(() => {
-            if (!homePending || !isCloud || !window.loadSeasonSchedule) return;
+            if (!homeLook || !isCloud || !window.loadSeasonSchedule) return;
             let cancelled = false;
-            (async () => {
+            const findLatest = async () => {
                 // 例行賽期間最新一場一定在例行賽索引：先只讀它，不等季後賽索引（那份文件還不存在，查不存在的文件也要近 1 秒）。
                 // 附加賽（4 月中）也在這段日期內：預覽文件有灰狼已開打的附加賽（gameId 005）才多讀附加賽索引
                 if ((window.getSeasonPhase() || {}).type === 'regular') {
@@ -50,32 +57,38 @@
                     const hasPi = !!pv && (pv.games || []).some(g => window.gameTypeOfId(g.id) === 'playin' && g.date <= today);
                     const pi = hasPi ? await window.loadGamesIndex(window.CURRENT_SEASON, 'playin') : [];
                     const all = [...reg, ...pi].sort((a, b) => a.date.localeCompare(b.date));
-                    if (all.length) { if (!cancelled) setGameDate(all[all.length - 1].date); return; }
+                    if (all.length) return all[all.length - 1].date;
                 }
                 // 上一季用推算的，不讀手動維護的 HISTORY_SEASONS（開季時那份清單可能還沒加上剛打完的賽季）
                 const y = parseInt(window.CURRENT_SEASON.slice(0, 4), 10);
                 for (const s of [window.CURRENT_SEASON, `${y - 1}-${String(y % 100).padStart(2, '0')}`]) {
                     const gs = await window.loadSeasonSchedule(s);
-                    if (gs.length) { if (!cancelled) setGameDate(gs[gs.length - 1].date); return; }
+                    if (gs.length) return gs[gs.length - 1].date;
                 }
-            })().catch(e => console.error('home latest game fail', e))
-                .finally(() => { if (!cancelled) setHomePending(false); });
+                return null;
+            };
+            // 上次那場的快取過期（本季單場只留 1 天）：多半還是同一場，跟索引同一批先讀，省一輪往返；猜錯只是多讀兩份小文件
+            if (homeLast && !homeShown) window.loadGameDocs(homeLast).catch(() => {});
+            findLatest().then(async (latest) => {
+                if (cancelled || !latest) return;
+                window.Cache.set('home', 'last', latest, 30 * window.Cache.DAY);
+                if (!homeShown) { setGameDate(latest); return; }
+                if (latest === homeShown) return;
+                await window.loadGameDocs(latest);   // 先讀好再換，畫面不會閃回載入中
+                if (!cancelled && window.AppLogic.homeSwap({ ...viewRef.current, shown: homeShown, latest, scrollY: window.scrollY })) setGameDate(latest);
+            }).catch(e => console.error('home latest game fail', e))
+                .finally(() => { if (!cancelled) { setHomePending(false); setHomeLook(false); } });
             return () => { cancelled = true; };
-        }, [homePending, isCloud]);
-        // 連不上雲端（離線、登入失敗）時別卡在「載入最新一場」：8 秒後放棄，照舊顯示總覽
-        useEffect(() => {
-            if (!homePending || isCloud) return;
-            const t = setTimeout(() => setHomePending(false), 8000);
-            return () => clearTimeout(t);
-        }, [homePending, isCloud]);
+        }, [homeLook, isCloud]);
 
         // 只用 setter（不讀狀態值）：App 的 hashchange 監聽只在掛載時註冊一次
         const clearAll = () => {
             setGameDate(null); setGamePlayer(''); setGameTab(''); setGameBox('');
             setCapView(false); setVs(null); setSched(null); setLu(null); setCmp(null);
         };
+        const stopHome = () => { setHomePending(false); setHomeLook(false); };
         const applyPageHash = (st) => {
-            setHomePending(false);   // 首頁還在找最新一場時使用者已經切走，以使用者的選擇為準
+            stopHome();   // 首頁還在找最新一場時使用者已經切走，以使用者的選擇為準
             // 同時帶多種時依此優先順序（與舊版 App.js 相同）
             const page = st.gameDate ? 'game' : st.capView ? 'cap' : st.schedView ? 'sched' : st.luView ? 'lu' : st.cmpView ? 'cmp' : st.vsView ? 'vs' : null;
             clearAll();
@@ -119,7 +132,7 @@
             changeCmp: (patch) => setCmp(c => window.AppLogic.patchCmp(c, patch)),
             changeLu: (patch) => setLu(l => window.AppLogic.patchLu(l, patch, phaseType())),
             // 回主畫面：主畫面狀態在獨立整頁期間保持不動，直接切回（不用 history.back()：從外部連結打開時會離開本站）
-            leave: clearAll,
+            leave: () => { stopHome(); clearAll(); },
         };
     };
 })();

@@ -189,8 +189,13 @@
     // 快照序列中某賽別最新的一份（跨季比較的「當季」欄）
     const latestOfType = (arr, label) => (arr || []).filter(d => d.seasonType === label).sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
 
+    // 首頁先顯示上次那場（shown），背景確認到更新的一場（latest）時要不要換過去：
+    // 讀者還停在那一場、沒切分頁、沒展開球員、也還沒往下捲才換；已經在看內容就不打斷（賽程條看得到新的一場）
+    const homeSwap = ({ shown, latest, gameDate, gameTab, gamePlayer, scrollY }) =>
+        !!latest && latest !== shown && gameDate === shown && !gameTab && !gamePlayer && (scrollY || 0) < 240;
+
     window.AppLogic = {
         HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, rosterOrder, loadedSeasonKey,
-        defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType,
+        defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap,
     };
 })();

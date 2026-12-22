@@ -162,16 +162,18 @@ window.SNAPSHOT_SINCE = `${parseInt(window.CURRENT_SEASON.slice(0, 4), 10)}-07-0
 //   之後 new Date(id) 變 NaN 污染排序）
 window.SNAPSHOT_UNTIL = `${parseInt(window.CURRENT_SEASON.slice(0, 4), 10) + 1}-06-30`;
 // 開站時只讀「最近幾天」的快照（當期＋前一期算增減就夠），其餘等需要時才補讀整季（見 App.js snapFull）。
-// 賽季中：今天往前 10 天（每日快照，約 10 份）。
+// 賽季中分三段（window.SNAPSHOT_STAGES）：先讀 3 天（通常 3 份；每份球員快照未壓縮約 750 KB），湊不到「同賽別兩份」
+//   （全明星週資料沒變會跳過寫入、季後賽剛開打）再讀 10 天，還不夠才讀整季。
 // 休賽期（今天已過賽季上界 6/30）：從 6/30 往前 30 天——總冠軍賽結束日每年不同（約 6 月中），要留足夠緩衝。
-// 窗口內湊不到兩份時，App.js 會自動改讀整季，不會顯示成沒資料
-window.snapshotWindowStart = () => {
+// 窗口內湊不到時會自動往下一段讀，不會顯示成沒資料
+window.SNAPSHOT_STAGES = [3, 10];   // 之後是整季
+window.snapshotWindowStart = (days = 10) => {
     const pad = (n) => String(n).padStart(2, '0');
     const now = new Date();
     const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     const off = today > window.SNAPSHOT_UNTIL;
     const d = new Date((off ? window.SNAPSHOT_UNTIL : today) + 'T00:00:00Z');
-    d.setUTCDate(d.getUTCDate() - (off ? 30 : 10));
+    d.setUTCDate(d.getUTCDate() - (off ? 30 : days));
     const start = d.toISOString().slice(0, 10);
     return start > window.SNAPSHOT_SINCE ? start : window.SNAPSHOT_SINCE;
 };

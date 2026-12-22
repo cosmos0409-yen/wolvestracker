@@ -147,3 +147,21 @@ test('latestOfType：某賽別最新的一份', () => {
     assert.equal(L.latestOfType(arr, '例行賽').date, '2026-11-18');
     assert.equal(L.latestOfType([], '例行賽'), null);
 });
+
+test('homeSwap：還停在上次那場、沒動過畫面才換成最新一場', () => {
+    const base = { shown: '2026-12-18', latest: '2026-12-21', gameDate: '2026-12-18', gameTab: '', gamePlayer: '', scrollY: 0 };
+    assert.equal(L.homeSwap(base), true);
+    assert.equal(L.homeSwap({ ...base, latest: '2026-12-18' }), false, '同一場不換');
+    assert.equal(L.homeSwap({ ...base, latest: null }), false);
+    assert.equal(L.homeSwap({ ...base, gameDate: '2026-12-15' }), false, '已切到別場');
+    assert.equal(L.homeSwap({ ...base, gameTab: 'box' }), false, '已切分頁');
+    assert.equal(L.homeSwap({ ...base, gamePlayer: '1630162-Anthony Edwards' }), false, '已展開球員');
+    assert.equal(L.homeSwap({ ...base, scrollY: 600 }), false, '已往下看');
+});
+
+test('快照分段：3 天、10 天依序往前，且都不早於賽季起點', () => {
+    assert.deepEqual(plain(w.SNAPSHOT_STAGES), [3, 10]);
+    const [a, b] = w.SNAPSHOT_STAGES.map(n => w.snapshotWindowStart(n));
+    assert.ok(a >= b && b >= w.SNAPSHOT_SINCE);
+    assert.equal(w.snapshotWindowStart(), b, '不帶參數＝10 天');
+});

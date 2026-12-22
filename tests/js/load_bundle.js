@@ -40,7 +40,8 @@ const reactStub = new Proxy({
     memo: (c) => c, forwardRef: (c) => c,
 }, { get: (t, k) => (k in t ? t[k] : noop) });
 
-function loadBundle({ storage = {}, quotaChars = Infinity } = {}) {
+// fetch：讀取層（firestoreLite.js）用的假 fetch；預設一律失敗，測試不可連到真的 Firestore
+function loadBundle({ storage = {}, quotaChars = Infinity, fetch = async () => { throw new TypeError('測試環境不連網'); }, earlyDocs = null } = {}) {
     const elem = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop }, appendChild: noop, setAttribute: noop,
         addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [] });
     const sandbox = {
@@ -59,7 +60,7 @@ function loadBundle({ storage = {}, quotaChars = Infinity } = {}) {
         IntersectionObserver: class { observe() {} disconnect() {} },
         requestAnimationFrame: (f) => setTimeout(f, 0), cancelAnimationFrame: noop,
         innerWidth: 1280, innerHeight: 800, scrollTo: noop,
-        isCloudEnabled: false, db: null, firebaseModules: null,
+        isCloudEnabled: false, db: null, firebaseModules: null, fetch, __earlyDocs: earlyDocs,
     };
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
