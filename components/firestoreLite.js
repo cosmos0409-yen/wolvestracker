@@ -9,7 +9,8 @@
 //        體積大的集合（BIG）各自一批，不拖住小文件
 //     3. 合併批次被拒時（例如其中一個集合忘了發佈規則）改成逐份讀，只有真的有問題的那份報錯
 //   錯誤物件帶 code（'permission-denied'／'unavailable'／'failed-precondition'…），與 SDK 同名，畫面判斷不用改
-//   index.html 開頭的 __earlyDocs：首頁第一輪文件在本檔載入前就先送出，這裡直接接手結果；沒有或失敗就照常讀
+//   index.html 開頭的 __earlyDocs（[{ paths, p, t }]，索引回來後還會再加一批最新一場）：首頁文件在本檔載入前就先送出，
+//   這裡直接接手結果；沒有、失敗或超過 60 秒就照常讀
 (function () {
     const PROJECT = 'wolves-traker';
     const NAME = `projects/${PROJECT}/databases/(default)/documents`;
@@ -98,11 +99,18 @@
     });
 
     // index.html 先送出的首頁文件：每份只接手一次，之後（例如 5 分鐘後重讀索引）照常重新讀
-    const early = window.__earlyDocs || null;
-    const earlyLeft = new Set((early && early.paths) || []);
+    // 清單在本檔載入後還會變長（索引回來才知道最新一場），所以每次現查；過久沒人要的不用，免得拿到舊資料
+    const EARLY_MS = 60000;
+    const takeEarly = (path) => {
+        const b = (window.__earlyDocs || []).find(x => x.paths.includes(path));
+        if (!b) return null;
+        b.paths = b.paths.filter(p => p !== path);
+        return Date.now() - b.t < EARLY_MS ? b.p : null;
+    };
     const getDoc = (ref) => {
-        if (!earlyLeft.delete(ref.path)) return enqueue(ref.path);
-        return early.p.then(rows => {
+        const p = takeEarly(ref.path);
+        if (!p) return enqueue(ref.path);
+        return p.then(rows => {
             const docs = pickDocs(rows);
             return docs.has(ref.path) ? snapOf(ref.path, docs.get(ref.path)) : enqueue(ref.path);
         }, () => enqueue(ref.path));

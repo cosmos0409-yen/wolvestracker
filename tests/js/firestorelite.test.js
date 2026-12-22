@@ -85,33 +85,77 @@ test('範圍查詢：條件組成 runQuery、回傳 docs／size；欄位查詢�
     await assert.rejects(M.getDocs(M.query(M.collection(w.db, 's'), M.where('date', '==', 'x'))), e => e.code === 'invalid-argument');
 });
 
-test('首頁預先讀取：接手一次、之後重新讀；失敗就照常讀', async () => {
-    const log = [], store = { 'x/1': { v: { integerValue: '2' } } };
-    const w = load({ fetch: server(store, log), earlyDocs: { paths: ['x/1'], p: Promise.resolve([found('x/1', { v: { integerValue: '1' } })]) } });
+test('首頁預先讀取：接手一次、之後重新讀；失敗或過久就照常讀；載入後才加的一批也接得到', async () => {
+    const log = [], store = { 'x/1': { v: { integerValue: '2' } }, 'x/9': { v: { integerValue: '2' } } };
+    const batch = (id, t = Date.now()) => ({ paths: [`x/${id}`], p: Promise.resolve([found(`x/${id}`, { v: { integerValue: '1' } })]), t });
+    const early = [batch(1)];
+    const w = load({ fetch: server(store, log), earlyDocs: early });
     assert.equal((await get(w, 'x', '1')).data().v, 1);
     assert.equal(log.length, 0);
     assert.equal((await get(w, 'x', '1')).data().v, 2);
-    const bad = load({ fetch: server(store), earlyDocs: { paths: ['x/1'], p: Promise.reject(new Error('x')) } });
+    early.push(batch(9));
+    assert.equal((await get(w, 'x', '9')).data().v, 1);
+    early.push(batch(9, Date.now() - 61000));
+    assert.equal((await get(w, 'x', '9')).data().v, 2, '超過 60 秒不可用舊結果');
+    const bad = load({ fetch: server(store), earlyDocs: [{ paths: ['x/1'], p: Promise.reject(new Error('x')), t: Date.now() }] });
     assert.equal((await get(bad, 'x', '1')).data().v, 2);
 });
 
-// index.html 的預先讀取腳本自己算賽季（bundle 還沒載入），界線必須與 seasonForDate 相同
-test('index.html 預先讀取：賽季與 seasonForDate 一致、只在首頁送出、不帶標頭', () => {
+// 執行 index.html 的預先讀取腳本；games＝例行賽索引的日期，storage＝localStorage 初值
+const runEarly = async (iso, { hash = '', games = null, storage = {}, fail = false } = {}) => {
     const html = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
     const src = html.match(/<script id="early-docs">([\s\S]*?)<\/script>/)[1];
+    const calls = [], now = new Date(iso).getTime(), keys = Object.keys(storage);
+    class FakeDate extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+    const box = { window: {}, location: { hash }, Date: FakeDate,
+        localStorage: { length: keys.length, key: (i) => keys[i], getItem: (k) => storage[k] },
+        fetch: async (u, o) => {
+            const paths = JSON.parse(o.body).documents.map(n => n.slice(NAME.length + 1));
+            calls.push({ paths, headers: o.headers });
+            if (fail) throw new TypeError('Failed to fetch');
+            return res(paths.map(p => (games && p.endsWith('_regular')
+                ? found(p, { games: { arrayValue: { values: games.map(d => ({ mapValue: { fields: { date: { stringValue: d } } } })) } } })
+                : { missing: `${NAME}/${p}` })));
+        } };
+    vm.runInNewContext(src, box);
+    await new Promise(r => setTimeout(r, 5));
+    return { early: box.window.__earlyDocs, calls };
+};
+const gameDocs = (d) => [`wolves_team_games/${d}`, `wolves_player_games/${d}`];
+const NOW = '2026-12-22T17:00:00Z', FRESH = new Date(NOW).getTime() + 1000, OLD = new Date(NOW).getTime() - 1000;
+
+// 腳本自己算賽季（bundle 還沒載入），界線必須與 seasonForDate 相同
+test('index.html 預先讀取：賽季與 seasonForDate 一致、只在首頁送出、不帶標頭', async () => {
     const w = load();
-    const run = (iso, hash = '') => {
-        const calls = [], now = new Date(iso).getTime();
-        class FakeDate extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
-        const box = { window: {}, location: { hash }, Date: FakeDate, fetch: async (u, o) => { calls.push(o); return res([]); } };
-        vm.runInNewContext(src, box);
-        return { early: box.window.__earlyDocs, calls };
-    };
     for (const iso of ['2026-10-19T17:00:00Z', '2026-10-20T17:00:00Z', '2026-12-31T17:00:00Z', '2027-01-01T17:00:00Z', '2027-07-15T17:00:00Z', '2099-11-01T17:00:00Z']) {
-        const { early, calls } = run(iso), s = w.seasonForDate(new Date(iso));
-        assert.deepEqual(plain(early.paths), [`wolves_games_index/${s}_regular`, `wolves_games_index/${s}_preview`], iso);
-        assert.equal(calls.length, 1);
+        const { early, calls } = await runEarly(iso), s = w.seasonForDate(new Date(iso));
+        assert.deepEqual(plain(early[0].paths), [`wolves_games_index/${s}_regular`, `wolves_games_index/${s}_preview`], iso);
+        assert.equal(calls.length, 1, '沒有比賽就不接著讀');
         assert.equal(calls[0].headers, undefined);
     }
-    assert.equal(run('2026-12-22T17:00:00Z', '#game=2026-12-18').calls.length, 0);
+    assert.equal((await runEarly(NOW, { hash: '#game=2026-12-18', games: ['2026-12-21'] })).calls.length, 0);
+});
+
+test('index.html 預先讀取：索引回來就接著讀最新一場；連不上不出錯、不重送', async () => {
+    const { early, calls } = await runEarly(NOW, { games: ['2026-12-18', '2026-12-21', '2026-12-16'] });
+    assert.deepEqual(calls.slice(1).map(c => c.paths), [gameDocs('2026-12-21')]);
+    assert.equal(calls[1].headers, undefined);
+    assert.equal(early.length, 2);
+    assert.equal((await runEarly(NOW, { fail: true })).calls.length, 1);
+});
+
+// 快取用真的 window.Cache 寫，鍵或格式改了這裡會失敗
+test('index.html 預先讀取：已在快取的比賽不讀；上次那場快取過期就和索引同時讀，同一場只讀一次', async () => {
+    const at = (e, rows) => {
+        const w = load();
+        rows.forEach(([ns, k, v]) => w.Cache.set(ns, k, v, 1000));
+        return Object.fromEntries(Object.entries(w.localStorage._dump()).map(([k, v]) => [k, v.replace(/^{"e":\d+/, `{"e":${ns(k) === 'home' ? FRESH : e}`)]));
+    };
+    const ns = (k) => k.split('_')[2];
+    const rows = [['home', 'last', '2026-12-18'], ['gc', '2026-12-18', { team: { a: 1 } }]];
+    const reads = async (e, games) => (await runEarly(NOW, { games, storage: at(e, rows) })).calls.map(c => c.paths).filter(p => p[0].startsWith('wolves_team'));
+    assert.deepEqual(await reads(FRESH, ['2026-12-18']), [], '快取還在：完全不讀');
+    assert.deepEqual(await reads(FRESH, ['2026-12-18', '2026-12-21']), [gameDocs('2026-12-21')], '有更新的一場：只讀新的');
+    assert.deepEqual(await reads(OLD, ['2026-12-18']), [gameDocs('2026-12-18')], '快取過期、還是同一場：一次');
+    assert.deepEqual(await reads(OLD, ['2026-12-18', '2026-12-21']), [gameDocs('2026-12-18'), gameDocs('2026-12-21')]);
 });

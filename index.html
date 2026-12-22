@@ -37,9 +37,12 @@
          圖表全部自繪 SVG（2026-10-28 移除 Recharts＋prop-types，省約 120 KB gzip） -->
     <script defer src="dist/react.js?v=2d991e0e"></script>
 
-    <!-- 首頁第一輪資料（比賽索引＋賽前預覽）在程式下載期間就先送出，由 components/firestoreLite.js 接手結果。
+    <!-- 首頁要的資料在程式下載期間就先送出，由 components/firestoreLite.js 接手結果（每份一次、60 秒內有效）：
+         1. 比賽索引＋賽前預覽；2. 索引一回來就接著讀最新一場的兩份文件，不必等程式下載完（2026-12-22，模擬手機省約 1.4 秒）；
+         3. 再訪時上次那場的快取過期 → 和索引同時讀。單場已在 localStorage 快取就不讀。
+            快取鍵與內容格式見 components/cache.js：wt_c_{命名空間}_{版本}_{key} → {"e":到期時間,"t":…,"v":…}；這裡不看版本，換版時不用改。
          只在網址沒帶畫面（開站首頁）時做；賽季界線 10/20 與 constants.js 的 seasonForDate 同規則（tests/js/firestorelite.test.js 會比對），
-         萬一對不上只是白送一次請求，正式讀取照常。不帶自訂標頭是刻意的：避免瀏覽器多送一次跨網域預檢 -->
+         猜錯只是白送一次請求，正式讀取照常。不帶自訂標頭是刻意的：避免瀏覽器多送一次跨網域預檢 -->
     <script id="early-docs">
         (function () {
             if (location.hash.replace(/^#/, '')) return;
@@ -48,12 +51,38 @@
                 var y = md >= 1020 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
                 var season = y + '-' + String((y + 1) % 100).padStart(2, '0');
                 var name = 'projects/wolves-traker/databases/(default)/documents';
-                var paths = ['wolves_games_index/' + season + '_regular', 'wolves_games_index/' + season + '_preview'];
-                var p = fetch('https://firestore.googleapis.com/v1/' + name + ':batchGet', {
-                    method: 'POST', body: JSON.stringify({ documents: paths.map(function (x) { return name + '/' + x; }) })
-                }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-                p.catch(function () { });
-                window.__earlyDocs = { paths: paths, p: p };
+                var early = window.__earlyDocs = [], asked = {};
+                var read = function (paths) {
+                    var p = fetch('https://firestore.googleapis.com/v1/' + name + ':batchGet', {
+                        method: 'POST', body: JSON.stringify({ documents: paths.map(function (x) { return name + '/' + x; }) })
+                    }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+                    p.catch(function () { });
+                    early.push({ paths: paths, p: p, t: Date.now() });
+                    return p;
+                };
+                var cached = function (ns, key) {
+                    try {
+                        for (var i = 0; i < localStorage.length; i++) {
+                            var k = localStorage.key(i);
+                            if (k.indexOf('wt_c_' + ns + '_') || k.slice(-key.length - 1) !== '_' + key) continue;
+                            var s = localStorage.getItem(k), e = /^{"e":(\d+)/.exec(s);
+                            if (e && +e[1] > Date.now()) return s;
+                        }
+                    } catch (e) { }
+                    return null;
+                };
+                var game = function (date) {
+                    if (!date || asked[date] || cached('gc', date)) return;
+                    asked[date] = 1;
+                    read(['wolves_team_games/' + date, 'wolves_player_games/' + date]);
+                };
+                var index = 'wolves_games_index/' + season + '_regular';
+                read([index, 'wolves_games_index/' + season + '_preview']).then(function (rows) {
+                    var hit = rows.filter(function (r) { return r.found && r.found.name === name + '/' + index; })[0];
+                    game(hit && hit.found.fields.games.arrayValue.values.map(function (g) { return g.mapValue.fields.date.stringValue; }).sort().pop());
+                }).catch(function () { });
+                var last = cached('home', 'last');
+                game(last && JSON.parse(last).v);
             } catch (e) { }
         })();
     </script>
@@ -164,7 +193,7 @@
         編輯 components/*.js 後請執行：python scripts/bundle.py
         defer：解析完才依文件順序執行，保證在上方的 React 之後
     -->
-    <script defer src="dist/components-bundle.js?v=48df2ff7"></script>
+    <script defer src="dist/components-bundle.js?v=520f6eb3"></script>
     <script>
         if ('serviceWorker' in navigator) {
             // 第一次造訪時 Service Worker 還沒接手，把這次載到的 dist/ 檔案交給它存（取自瀏覽器快取，通常不必重新下載），下次開站就不用再等網路確認

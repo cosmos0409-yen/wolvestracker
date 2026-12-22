@@ -146,7 +146,7 @@
 
 ```
 wolvestracker/
-├── index.html                       ← HTML 骨架 + 首頁第一輪資料預先讀取，引用 dist/components-bundle.js
+├── index.html                       ← HTML 骨架 + 首頁資料預先讀取（索引→最新一場），引用 dist/components-bundle.js
 ├── components/                      ← React 元件原始碼（編輯這裡）
 │   ├── firestoreLite.js             ← Firestore 唯讀讀取層 window.db／firebaseModules（REST、合併讀取、免預檢），bundle 第一個檔案
 │   ├── Icons.js                     ← SVG icon set，掛 window.Icons
@@ -375,7 +375,9 @@ wolvestracker/
 - **讀取層 `firestoreLite.js`（2026-12-22 起，取代 Firebase SDK）**：規則是公開唯讀，前端直接打 Firestore REST，介面仍是 `window.db`＋`window.firebaseModules`（`getDoc`／`getDocs`…），呼叫端不用改
   - **不觸發預檢**：不帶自訂標頭、內容型別是 fetch 預設的 text/plain。SDK 每次都帶標頭，第一輪讀取要先等一次 OPTIONS（約 1 秒），另外多載約 51 KB。這種寫法不是官方文件保證的用法，失敗會自動改用 `application/json` 標準寫法再試一次；**不可在 `send` 加標頭**（測試會擋）
   - **自動合併**：同一個 microtask 內的 `getDoc` 併成一次 `batchGet`（實測 5 份合併約 0.56 秒、各自讀中位數約 1.3 秒）。體積大的集合列在 `BIG`，自成一批，不拖住小文件。合併批次被拒時逐份重讀，只有出問題的那份報錯
-  - **首頁第一輪先送出**：`index.html` 的 `early-docs` 腳本在 bundle 下載期間就先讀比賽索引＋賽前預覽，讀取層接手一次。腳本自己算賽季，界線要和 `seasonForDate` 相同（`tests/js/firestorelite.test.js` 比對），改 10/20 界線時三邊一起改
+  - **首頁資料先送出**：`index.html` 的 `early-docs` 腳本在 bundle 下載期間就讀比賽索引＋賽前預覽，**索引一回來就接著讀最新一場的兩份文件**，不等程式下載完；再訪時上次那場的快取過期，則和索引同時讀。已在 `localStorage` 快取的比賽不讀
+    - 結果放在 `window.__earlyDocs`（`[{ paths, p, t }]`，會陸續變長），讀取層每份接手一次、60 秒內有效，沒有或失敗就照常讀。猜錯（例如最新一場是附加賽）只是多讀兩份小文件
+    - 腳本自己算賽季、自己讀快取鍵：改 10/20 界線、`cache.js` 的鍵或內容格式時要一起改（`tests/js/firestorelite.test.js` 會比對）
   - 錯誤帶 `code`（`permission-denied`／`unavailable`／`failed-precondition`），與 SDK 同名。timestamp 讀出來是 ISO 字串（前端沒用到 Timestamp 物件）；只支援文件 ID 範圍查詢，要寫入或監聽就得換回 SDK
   - 查不存在的文件也要等一次往返，所以首頁例行賽期間只等例行賽索引；當季比賽索引 5 分鐘內同頁共用一次讀取（`loadGamesIndex`）
 - **不載圖表套件**：2026-10-28 起雷達圖改自繪 SVG（`RadarPanel.js` 的 `RadarSvg`），移除 Recharts＋prop-types（約 120 KB gzip、500 KB 未壓縮，原本每頁都要下載解析）。全站圖表都是自繪 SVG，新圖表也照做，不要再引入圖表套件
@@ -871,6 +873,10 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 - **全聯盟單次請求優先**：球員數據一律抓全聯盟再過濾（順帶解決轉隊歸屬問題）；唯一逐球員的 `shotchartdetail` 降為每週執行以控制被擋風險
 - **`REB_COL_PCT` 來源是 `REB_CHANCE_PCT`**：NBA API 已無 `REB_COLLECT_PCT` 欄位，輸出欄名保留 `REB_COL_PCT` 以相容前端與歷史資料
 - **輕量預編譯、不用打包框架**：React 鎖 18.3.1、由 `dist/react.js` 提供（2026-12-22 起不用 CDN；Recharts 已於 2026-10-28 移除）；JSX 與 Tailwind 由 `bundle.py` 呼叫 esbuild／tailwindcss 預先編譯，產物進版控，GitHub Pages 直接服務 main（無 CI 建置步驟）
+- **不做「首頁專用文件」（載入速度 Phase 2；2026-12-22 使用者決定）**
+  - 原構想：後端每天把「最新一場日期＋賽程索引＋單場資料」包成一份文件，首頁一次讀完，不必先問日期再問內容
+  - 不做的理由：同一份資料存兩份，每日抓取、看門狗、單場回補只要有一個忘了更新，首頁就會顯示舊數字而且不報錯；寫到一半也可能被讀到（當天 15:00 看門狗補資料時就量到首頁內容不全）。估計只省 0.5～1 秒，不值得
+  - 若日後重提：先看「效能與擴充強化點」的前端做法是否已經夠用；真的要做，必須由單一共用函式產生、資料齊全才寫、保留現行讀法當備援，並加測試確認每個寫入流程都會更新它
 - **PlayerID 為主鍵（歷史）**：跨賽季穩定，姓名僅供顯示。每日快照仍用 playerName-keyed（沿用舊結構），靠前端 normalizer 對齊
 - **歷史賽季只存終點快照**：每季 1 個文件，省 Firestore 讀寫額度；逐日 backfill 約需 5,600 次 API call，目前不做
 - **歷史賽季走前端快取**（`Cache` 的 `hist`，24 小時）：歷史快照不會變，重複造訪不必再讀 Firestore（Blaze 方案每日 5 萬次讀取免費，超過才計費）
@@ -929,6 +935,11 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 
 - **讀取配額是唯一會隨流量成長的**：2026-10 起開站只讀近期快照（見「效能與無障礙」），整季只在需要時才讀。寫入極寬鬆；儲存在 2026-10-19 設索引豁免後也寬鬆（見「Firestore 方案與用量」）。
 - **中文字型**：2026-12-22 起自存並裁切（Noto Sans TC 約 256 KB，見「前端建置」）。使用者決定維持 Noto Sans TC，不換系統字
+- **載入速度後續評估（2026-12-22；模擬慢速 4G 手機、首頁首次、本機伺服器）**
+  - **A. 提早接著問：已實作（2026-12-22）**，見「效能與無障礙」的「首頁資料先送出」。試算估省 1.4 秒，實作後在電腦閒置時實測約省 0.7 秒（LCP 4.8～5.0 → 3.4～4.7 秒）；桌機看不出差別
+  - **B. 分頁載入（未做，待使用者決定）**：首頁只用到打包檔約 20%；拆成首頁核心（112 KB）＋其他（85 KB，原 195 KB，皆 gzip），試算約省 1.3 秒（A 的試算偏樂觀，這個數字也要保守看）。試算版首頁少 182 個字（有元件被拆到後段），實作要逐頁處理「還沒載到」的狀態與測試，工程和風險都比 A 大
+  - 試過沒有明顯效果：等寬字型的中文改指定 Noto Sans TC。剩下的大塊是第一次排版與 React 繪製（放慢 4 倍的 CPU 約 1～1.2 秒）
+  - 量測注意：電腦同時跑其他專案的測試時，數字會差到一倍；先確認 CPU 閒置、新舊版交替量，再下結論
 - **每日請求預算**：目前 84/天（2026-11-13 實測：stats.nba.com 83——Synergy 40、Tracking 12、其他 31，含名冊與賽程——＋賽前預覽的 CDN 賽程檔 1；2026-11-12 加球員進階＋得分組成 +5、停抓投籃拆分 −2、最近防守者兩分／護框 +4、二人／三人組合 +2；2026-10-28 加全隊進階 +1，全隊類別改拿 30 隊不增加請求），比賽隔天另加單場每場約 28（含對手、box score、進階 box 與單場 On/Off；2026-11-12 灰狼球員最近防守者 +2）。看門狗（2026-10-26 起）正常日只加 1（讀賽程）；比賽隔天下午先抓暫定版再加約 30（隔天 03:00 定稿時同一場會再抓一次）；主排程失敗的日子補一次完整抓取約 95。2026-12-19 起 Inside the Game 每日再加 10（stats.nba.com）＋比賽隔天 Blueprint 每場 1（www.nba.com 網頁，不走 stats 的 block guard）。加新 endpoint 會同步升高 + 被擋風險。原則：**優先用「全聯盟單次請求」的 leaguedash 系列**（一次拿全隊）；逐球員的 `shotchartdetail` 才降為每週；每日只另加「單場全隊」投籃查詢（比賽隔天 +1）。真要加逐球員數據，比照 `fetch_shotchart.py` 走每週排程。
 - **單場資料是累積欄位的子集**：`nba_common.fetch_single_game()`（回補與每日共用）只抓基本數據 + tracking + 對位防守 + Hustle + 分區投籃（＋對手同樣欄位與 box score）。想讓單場也有投籃拆分 / 防守 box / 對手分區，在這個函式加對應 `fetch_*`，再重跑回補（`--start/--limit` 分批）。`SingleGamePanel` 會自動顯示新增的群組（它只渲染「有資料」的 def）。
 - **配色未抽變數**：色值以 hex 直接寫在各元件（Tailwind arbitrary values）。改配色目前靠 `sed` 全域替換 + CLAUDE.md 色票表。若之後配色常改，值得抽成 CSS 變數或 Tailwind theme extend（一次性重構所有 `[#...]` 類名）。
