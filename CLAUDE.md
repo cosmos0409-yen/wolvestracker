@@ -68,4 +68,5 @@
 | 完整賽程 | `#schedule[&m=YYYY-MM][&f=home\|away]` | `SchedulePage.js` |
 
 ## 規格文件
+- 提交時機：每個 Phase 自己測完先回報，使用者同意才 commit＋push
 - 改完功能：現況改寫進 handover、過程與決定寫進 history.md；本檔只加「漏了就出錯」的規則或指令，維持 8,000 字內（不含空白）
