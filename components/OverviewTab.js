@@ -41,7 +41,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
     const gamesUntil = (games && games.length) ? games.filter(g => !untilDate || g.date <= untilDate) : null;
     const periodOn = !!(P && period && P.isActive(period));
     const res = gamesUntil && periodOn ? P.apply(gamesUntil, period, { ...periodCtx, isTeam: viewMode === 'TEAM' }) : null;
-    const seasonAgg = gamesUntil ? GA.aggregate(gamesUntil, null, 'TEAM') : null;
+    const seasonAgg = gamesUntil ? GA.withOfficial(GA.aggregate(gamesUntil, null, 'TEAM'), base) : null;
     const condWaiting = !!(res && res.cond !== undefined && !(res.cond && res.cond.ready));   // 條件資料還沒到齊或沒填完
     const bundleAgg = res ? GA.aggregate(res.games, null, 'TEAM') : seasonAgg;
     const baseAgg = (base && typeof base.GP === 'number' && base.GP > 0) ? base : null;
@@ -142,7 +142,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
     return (
         <div className="space-y-10">
             {window.Highlights && !condWaiting && (
-                <window.Highlights games={games} untilDate={untilDate} n={hlN} subset={hlSubset} subsetLabel={isRecent ? res.label : ''} />
+                <window.Highlights games={games} untilDate={untilDate} season={seasonAgg} n={hlN} subset={hlSubset} subsetLabel={isRecent ? res.label : ''} />
             )}
 
             <UI.Section title={isRecent ? <span className="block truncate max-sm:text-[18px]">{res.label}</span> : '季平均'} en={isRecent ? 'Filtered Averages' : 'Season Averages'} accent="green"

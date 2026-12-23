@@ -144,6 +144,7 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
     const fmt = (m, v) => !Number.isFinite(v) ? '—' : (m.dp ? ((m.signed && v > 0 ? '+' : '') + v.toFixed(m.dp)) : (m.signed || /PLUS_?MINUS$/.test(m.key)) ? window.fixSigned(v) : window.fix1(v)) + (m.unit || '');
     // 命中率類：小字附成對的出手數（A／B）；最近防守者的 vs 平常用 defs 的 att
     const attOf = (m) => { const r = (window.GameAgg.RATIO_DEFS[m.key] || window.GameAgg.EFG_DEFS[m.key]); return r ? r[r.length - 1] : (m.att || null); };
+    // 不可寫成 .map(row)：map 會把索引、陣列當成 A、B 傳進來，整列變成沒有資料（2026-12-19～23 頁面因此空白）
     const row = (m, A = aggA, B = aggB) => {
         const va = A[m.key], vb = B[m.key];
         if (!Number.isFinite(va) && !Number.isFinite(vb)) return null;
@@ -252,7 +253,7 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
     };
     const itgA = itgOf(keyA, pA), itgB = itgOf(keyB, pB);
     const detailId = DETAIL_GROUPS.includes(g) ? g : 'zones';
-    const baseRows = ((C.groups().find(x => x.id === 'base') || {}).metrics || []).map(row).filter(Boolean);
+    const baseRows = ((C.groups().find(x => x.id === 'base') || {}).metrics || []).map(m => row(m)).filter(Boolean);
     const detailCount = C.groups().filter(x => DETAIL_GROUPS.includes(x.id)).reduce((n, x) => n + x.metrics.length, 0);
 
     const sameHref = window.UrlState.lineupsHref({ n: 3, picks: [tokenOf(pA), tokenOf(pB)], season: sameSeason && seasonA !== window.CURRENT_SEASON ? seasonA : '', type: type || '' });
@@ -379,7 +380,7 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                             </section>
                         ); })()}
                         <div className={`mt-4 gap-x-6 ${C.subgroups(detailId).length > 1 ? 'lg:columns-2' : ''}`}>
-                            {C.subgroups(detailId).map(sgp => { const rows = sgp.metrics.map(row).filter(Boolean); return rows.length ? (
+                            {C.subgroups(detailId).map(sgp => { const rows = sgp.metrics.map(m => row(m)).filter(Boolean); return rows.length ? (
                                 <section key={sgp.id} aria-label={sgp.title} className="mb-4 break-inside-avoid border border-white/[0.08] bg-white/[0.015]">
                                     <h3 className="flex items-baseline justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[14px] font-medium text-slate-100">
                                         <span className="truncate">{sgp.title}</span>

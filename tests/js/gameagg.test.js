@@ -191,3 +191,16 @@ test('得分組成期間值：四項占比合計 100%、禁區得分場均；沒
     assert.equal(s.PTS_PAINT, 27.0);            // 54/2
     assert.equal(GA.scoringMix(def2.map(g => ({ ...g, stats: { PTS: 100 } }))), null);
 });
+
+test('withOfficial：場次相同時「全季」用 NBA 整季快照的數字，不同時維持逐場加總', () => {
+    const agg = GA.aggregate(games, null, 'TEAM');
+    const same = GA.withOfficial(agg, { GP: 2, PTS: 109.9, STL: 8.2, FTA: 99 });
+    assert.equal(same.PTS, 109.9);
+    assert.equal(same.FG_PCT, agg.FG_PCT);              // 快照沒有的欄位保留逐場加總
+    assert.equal(same.FTA, agg.FTA);                    // 不在清單的欄位不換
+    assert.ok(!('STL' in same));                        // 逐場沒有的欄位不補（免得沒資料的格子突然出現）
+    assert.equal(agg.PTS, 110);                         // 不改到原物件
+    assert.equal(GA.withOfficial(agg, { GP: 30, PTS: 99 }).PTS, 110);   // 季中轉隊、快照還沒更新
+    assert.equal(GA.withOfficial(agg, null), agg);
+    assert.equal(GA.withOfficial(null, { GP: 2 }), null);
+});

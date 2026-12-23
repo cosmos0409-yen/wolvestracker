@@ -16,7 +16,7 @@ const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, ba
         : [{ key: 'PTS', en: 'PTS', label: '得分' }, { key: 'REB', en: 'REB', label: '籃板' },
            { key: 'AST', en: 'AST', label: '助攻' }, { key: 'FG_PCT', en: 'FG%', label: '命中率', pct: true }];
 
-    const bundleAgg = (games && games.length) ? GA.seasonToDate(games, untilDate, null, 'TEAM') : null;
+    const bundleAgg = (games && games.length) ? GA.withOfficial(GA.seasonToDate(games, untilDate, null, 'TEAM'), base) : null;
     const baseAgg = (base && typeof base.GP === 'number' && base.GP > 0) ? base : null;
     const agg = (bundleAgg && bundleAgg.GP > 0) ? bundleAgg : baseAgg;
 

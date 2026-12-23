@@ -86,6 +86,17 @@ window.GameAgg = (function () {
         return out;
     }
 
+    // 「全季」的基本數據改用 NBA 整季快照（base）的數字：NBA 賽後會小幅修正，逐場加總可能差 0.1，
+    // 同一項在總覽與防守／跨季就會寫成兩個數字（例：2026-12-22 全隊抄截 8.3 與 8.2）。
+    // 只在場次相同時套用：球員季中轉隊（快照含前東家）、快照還沒更新或截至日不同時，維持逐場加總
+    const OFFICIAL_KEYS = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'TOV', 'FG_PCT', 'FG3_PCT', 'FT_PCT', 'PLUS_MINUS'];
+    function withOfficial(agg, base) {
+        if (!agg || !base || !(agg.GP > 0) || agg.GP !== base.GP) return agg;
+        const out = { ...agg };
+        OFFICIAL_KEYS.forEach(k => { if (typeof base[k] === 'number' && typeof agg[k] === 'number') out[k] = base[k]; });
+        return out;
+    }
+
     // 單一欄位的聚合值（aggregate 與 metricOf 共用，確保兩條路徑規則一致）
     function valueOf(rows, k) {
         const sum = key => rows.reduce((a, r) => a + (typeof r[key] === 'number' ? r[key] : 0), 0);
@@ -367,7 +378,7 @@ window.GameAgg = (function () {
 
     return {
         teamAdvanced, playerAdvanced, onOff, defenseExtras, scoringMix, ADV_KEYS_READ,
-        RATIO_DEFS, EFG_DEFS, TS_DEFS, NORMAL_DEFS, WAVG_DEFS, aggregate, metricOf, seasonToDate,
+        RATIO_DEFS, EFG_DEFS, TS_DEFS, NORMAL_DEFS, WAVG_DEFS, aggregate, withOfficial, metricOf, seasonToDate,
         splitByMonth, splitByWinLoss, splitByHomeAway, lastN, byDateRange, splitBySeries,
         trendSeries, weekKey,
     };

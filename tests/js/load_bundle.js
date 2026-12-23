@@ -1,6 +1,7 @@
 // 在 Node 裡載入打包好的 dist/components-bundle.js（測的就是上線的程式），回傳它的 window。
 // React／ReactDOM／document 換成空殼：元件只會被「定義」、不會渲染；純邏輯（window.GameAgg、window.Cache、window.CapCalc、
 // window.Quote、window.Num、seasonForDate…）都能直接呼叫。每次呼叫都是全新的沙盒（localStorage 各自獨立）。
+// 要真的把元件畫成 HTML（compare.test.js）→ 傳 React: require('react')，再用 react-dom/server
 // 用法：const w = require('./load_bundle')();  或  require('./load_bundle')({ storage: {...初始 localStorage...} })
 'use strict';
 const fs = require('node:fs');
@@ -41,13 +42,13 @@ const reactStub = new Proxy({
 }, { get: (t, k) => (k in t ? t[k] : noop) });
 
 // fetch：讀取層（firestoreLite.js）用的假 fetch；預設一律失敗，測試不可連到真的 Firestore
-function loadBundle({ storage = {}, quotaChars = Infinity, fetch = async () => { throw new TypeError('測試環境不連網'); }, earlyDocs = null } = {}) {
+function loadBundle({ storage = {}, quotaChars = Infinity, fetch = async () => { throw new TypeError('測試環境不連網'); }, earlyDocs = null, React = reactStub } = {}) {
     const elem = () => ({ style: {}, classList: { add: noop, remove: noop, toggle: noop }, appendChild: noop, setAttribute: noop,
         addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [] });
     const sandbox = {
         console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, structuredClone,
         URL, URLSearchParams, TextEncoder, TextDecoder,
-        React: reactStub,
+        React,
         ReactDOM: { createRoot: () => ({ render: noop, unmount: noop }), createPortal: () => null },
         document: { getElementById: elem, createElement: elem, querySelector: () => null, querySelectorAll: () => [],
             addEventListener: noop, removeEventListener: noop, body: elem(), documentElement: elem(), fonts: { ready: Promise.resolve() } },

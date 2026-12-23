@@ -110,6 +110,7 @@
             : vs ? U.serialize({ vsView: true, vsTeam: vs.team, vsRange: vs.range, vsType: vs.type, vsMetric: vs.metric })
             : null);
 
+        const ownPage = !!(gameDate || capView || vs || sched || lu || cmp || homePending);
         const phaseType = () => (window.getSeasonPhase() || {}).type;
         // 組合頁的賽季與賽別：沒指定＝當季、依時節
         const luSeason = (lu && lu.season) || window.CURRENT_SEASON;
@@ -118,7 +119,7 @@
         return {
             gameDate, setGameDate, gamePlayer, setGamePlayer, gameTab, setGameTab, gameBox, setGameBox, homePending,
             capView, capSeason, setCapSeason, capTab, setCapTab, vs, sched, setSched, lu, cmp, luSeason, luType,
-            ownPage: !!(gameDate || capView || vs || sched || lu || cmp || homePending),
+            ownPage,
             applyPageHash, pageHash,
             openGame: (date, player) => go(U.gameHref(date, player)),
             openCap: () => go(U.capHref(capSeason, capTab)),   // 刊頭按鈕直接當 onClick 用，不可收參數（會收到事件物件）
@@ -132,7 +133,8 @@
             changeCmp: (patch) => setCmp(c => window.AppLogic.patchCmp(c, patch)),
             changeLu: (patch) => setLu(l => window.AppLogic.patchLu(l, patch, phaseType())),
             // 回主畫面：主畫面狀態在獨立整頁期間保持不動，直接切回（不用 history.back()：從外部連結打開時會離開本站）
-            leave: () => { stopHome(); clearAll(); },
+            // 從獨立整頁回來要捲到最上面（不然會停在那一頁捲到的位置）；本來就在主畫面時（搜尋、換賽季也會呼叫）不動捲動位置
+            leave: () => { stopHome(); clearAll(); if (ownPage) window.scrollTo(0, 0); },
         };
     };
 })();

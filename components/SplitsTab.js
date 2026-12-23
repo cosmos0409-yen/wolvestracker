@@ -1,5 +1,6 @@
 // Splits 分頁：頂部期間篩選 + 欄位組卡片牆（該期間 vs 全季，綠/紅漲跌）+ 點卡片展開趨勢折線
 // games：該季逐場 bundle（每場 {date,matchup,wl,stats}）；一律以 game.stats 為實體（GameAgg 'TEAM' 語意）
+// base：目前快照的基本數據（場次相同時「全季」用它，見 GameAgg.withOfficial）
 // focusMetric / highlightDate：網址 m= / hl=（從單場頁點指標過來）→ 自動切到該指標所屬欄位組、打開逐場走勢、圈出那一場
 // onFocusChange(metricKey|null)：走勢開關或換指標時回報，讓網址跟著記住（可分享）
 // onGameClick(date)：逐場走勢上點某一場（→ 單場頁）；未傳則點不可點
@@ -7,7 +8,7 @@
 // 期間（2026-11 起是全域控制，狀態在 App、計算在 periodFilter.js 的 window.Period）：
 //   period：全域期間狀態；periodCtx：{ isTeam, teamGames, playerGames, season, nameOf, isPlayoffs }（條件的母體與球員逐場由 App 載入）
 //   期間選單與條件編輯器在章節列的期間面板（PeriodControl.js），這裡只顯示結果（條件另有符合／其他／全季戰績）
-const SplitsTab = ({ games, seasonLabel, isPlayoffs, focusMetric, highlightDate, onFocusChange, onGameClick, rankable = false,
+const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, highlightDate, onFocusChange, onGameClick, rankable = false,
     isTeam = true, period, periodCtx = {} }) => {
     const { useState, useEffect } = React;
     const GA = window.GameAgg;
@@ -70,8 +71,8 @@ const SplitsTab = ({ games, seasonLabel, isPlayoffs, focusMetric, highlightDate,
     const cond = condOn ? res.cond : null;
     const oppKey = pst.kind === 'opp' ? pst.opp : '';
 
-    const seasonAgg = GA.aggregate(games, null, 'TEAM');
-    const periodAgg = GA.aggregate(periodGames, null, 'TEAM');
+    const seasonAgg = GA.withOfficial(GA.aggregate(games, null, 'TEAM'), base);
+    const periodAgg = pst.kind === 'all' ? seasonAgg : GA.aggregate(periodGames, null, 'TEAM');
 
     // 只列出這個實體有資料的群組（球隊沒有最近防守者；舊場次可能沒有 Hustle）
     const hasData = def => def.metrics.some(m => typeof seasonAgg[m.key] === 'number');

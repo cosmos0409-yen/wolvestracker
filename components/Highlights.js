@@ -5,7 +5,8 @@
 // 要調整指標或門檻 → 改下方 METRICS
 // n：近幾場，跟著全域期間（近 10 場時 10，其他 5），本區不另放切換
 // subset／subsetLabel：全域期間是勝場、對手、條件等時，改成「這些場次 vs 全季」（subset 是篩選出的逐場；少於 3 場不比）
-const Highlights = ({ games, untilDate, n = 5, subset = null, subsetLabel = '' }) => {
+// season：總覽算好的全季平均（GameAgg.withOfficial），「全季」與差距用它，和下方季平均同一個數字
+const Highlights = ({ games, untilDate, season: official = null, n = 5, subset = null, subsetLabel = '' }) => {
     const UI = window.UI;
     const GA = window.GameAgg;
 
@@ -59,6 +60,7 @@ const Highlights = ({ games, untilDate, n = 5, subset = null, subsetLabel = '' }
             if (!r.length) continue;
             rec = r.reduce((a, b) => a + b, 0) / r.length;
         }
+        if (official && typeof official[m.key] === 'number') season = official[m.key];
         const sd = window.Num.sd(perGame);
         const diff = rec - season;
         const score = sd > 0 ? Math.abs(diff) / (sd / Math.sqrt(n)) : 0;

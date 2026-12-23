@@ -464,7 +464,9 @@ const App = () => {
         const onHash = () => {
             const st = window.UrlState.parse(window.location.hash);
             // 獨立整頁：只切換該頁狀態，主畫面（球員、章節、賽季…）保持原樣，返回時回到原畫面
+            const fromOwnPage = routeRef.current.ownPage;
             if (routeRef.current.applyPageHash(st)) return;
+            if (fromOwnPage) window.scrollTo(0, 0);   // 從單場、對戰等整頁點連結進主畫面：從最上面開始看
             setFocus(st.focusMetric ? { m: st.focusMetric, hl: st.highlightDate || null, key: focusKeyOf(st.viewMode, st.selectedPlayer, st.activeTab) } : null);
             if (window.Period) setPeriod(window.Period.parse(st.periodStr, st.periodCond));
             if (st.viewMode) setViewMode(st.viewMode);
@@ -851,7 +853,7 @@ const App = () => {
                         {/* Splits（逐場 bundle → 期間篩選 + 卡片牆 + 趨勢折線） */}
                         {activeTab === 'splits' && window.SplitsTab && (
                             <window.SplitsTab
-                                games={seasonGames} seasonLabel={primaryLabel}
+                                games={seasonGames} base={currentBase} seasonLabel={primaryLabel}
                                 isPlayoffs={isHistoryMode ? currentSeasonType === '季後賽' : seasonTypeView === 'playoffs'}
                                 focusMetric={activeFocus ? activeFocus.m : null} highlightDate={activeFocus ? activeFocus.hl : null}
                                 onFocusChange={onSplitsFocus}

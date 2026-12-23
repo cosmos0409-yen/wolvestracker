@@ -165,3 +165,14 @@ test('快照分段：3 天、10 天依序往前，且都不早於賽季起點', 
     assert.ok(a >= b && b >= w.SNAPSHOT_SINCE);
     assert.equal(w.snapshotWindowStart(), b, '不帶參數＝10 天');
 });
+
+test('withShotProfile：單場投籃拆分由出手與命中換算；分母為 0 不給值、已有的值不覆蓋', () => {
+    const s = L.withShotProfile({ FGM: 41, FGA: 85, FG3M: 10, FG3A: 23, FG3_PCT: 43.5 });
+    assert.deepEqual([s.EFG_PCT, s.FG2A_FREQ, s.FG2_PCT, s.FG3A_FREQ, s.FG3_PCT], [54.1, 72.9, 50, 27.1, 43.5]);
+    const only3 = L.withShotProfile({ FGM: 1, FGA: 2, FG3M: 1, FG3A: 2 });
+    assert.ok(!('FG2_PCT' in only3));
+    assert.equal(only3.EFG_PCT, 75);
+    assert.equal(L.withShotProfile({ FGM: 1, FGA: 2, FG3M: 0, FG3A: 1, EFG_PCT: 12 }).EFG_PCT, 12);
+    assert.equal(L.withShotProfile(null), null);
+    assert.deepEqual(plain(L.withShotProfile({ DRIVES: 3 })), { DRIVES: 3 });
+});

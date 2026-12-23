@@ -194,8 +194,19 @@
     const homeSwap = ({ shown, latest, gameDate, gameTab, gamePlayer, scrollY }) =>
         !!latest && latest !== shown && gameDate === shown && !gameTab && !gamePlayer && (scrollY || 0) < 240;
 
+    // 單場「投籃拆分」：NBA 的投籃拆分已停抓（2026-11-12），由本場出手與命中換算；已有的值不覆蓋，分母為 0 不給值（畫面「—」）
+    const withShotProfile = (s) => {
+        if (!s || ![s.FGM, s.FGA, s.FG3M, s.FG3A].every(Number.isFinite)) return s;
+        const pct = (n, d) => (d > 0 ? Math.round(1000 * n / d) / 10 : null);
+        const fg2a = s.FGA - s.FG3A;
+        const calc = { EFG_PCT: pct(s.FGM + 0.5 * s.FG3M, s.FGA), FG2A_FREQ: pct(fg2a, s.FGA), FG2_PCT: pct(s.FGM - s.FG3M, fg2a), FG3A_FREQ: pct(s.FG3A, s.FGA) };
+        const out = { ...s };
+        Object.keys(calc).forEach(k => { if (typeof out[k] !== 'number' && calc[k] != null) out[k] = calc[k]; });
+        return out;
+    };
+
     window.AppLogic = {
         HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, rosterOrder, loadedSeasonKey,
-        defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap,
+        defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap, withShotProfile,
     };
 })();

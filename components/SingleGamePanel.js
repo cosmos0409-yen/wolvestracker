@@ -1,6 +1,7 @@
 // 單場數據面板：選一場比賽，看該場的 Tracking / 投籃 / 防守單場數值
 // 資料來源 wolves_player_games/{date} 與 wolves_team_games/{date}（backfill_games.py / 每日順抓）
-// 單場只有部分欄位（tracking + 最近防守者 + Hustle + 分區投籃），故只渲染「有資料」的卡片群組
+// 單場只有部分欄位（tracking + 最近防守者 + Hustle + 分區投籃＋基本數據），故只渲染「有資料」的卡片群組；
+// 投籃拆分的有效命中率、兩分／三分占比由基本數據換算（AppLogic.withShotProfile）
 // 讀取一律經 gamesData.loadGameDocs（與單場頁、對戰頁共用記憶體＋window.Cache 的 gc 快取；2026-11-19 前自有一套 wt_game_v4_ 快取）
 
 const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex }) => {
@@ -43,6 +44,7 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
     const entity = doc == null ? null
         : viewMode === 'TEAM' ? (doc.stats || {})
         : (doc.players || {})[playerName] || {};
+    const shown = window.AppLogic.withShotProfile(entity);   // 「投籃拆分」由本場出手與命中算
     const meta = gamesIndex.find(g => g.date === selectedDate) || {};
 
     // 依攻守選 defs，只保留「該實體有資料」的群組
@@ -51,7 +53,7 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
 
     return (
         <window.UI.Section title="單場數據" en="Single Game" accent="blue"
-            sub="單場僅含 Tracking／最近防守者／Hustle／分區投籃（PlayType 無單場資料）"
+            sub="單場的 Tracking、投籃、最近防守者與 Hustle · 本場 Playtype（全隊）在「看完整比賽」"
             right={<>
                 <window.UI.Seg ariaLabel="單場攻守" size="sm" value={panelSide} onChange={setPanelSide} options={window.UI.SIDE_OPTIONS} />
                 {meta.wl && <span className={`px-2 py-0.5 font-mono text-[11px] ${meta.wl === 'W' ? 'bg-[#12A150]/[0.08] text-[#12A150]' : 'bg-[#EF4444]/[0.08] text-[#EF4444]'}`}>{meta.matchup} {meta.wl}</span>}
@@ -78,7 +80,7 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
             {groups.map(def => (
                 <TrackingCardRow
                     key={def.id} title={def.title} category={def.id}
-                    metrics={def.metrics} current={entity} prev={null}
+                    metrics={def.metrics} current={shown} prev={null}
                     clickable={false}
                     citeAsOf="none" citeNote={`單場 ${selectedDate}${meta.matchup ? ` ${meta.matchup}` : ''}${meta.wl ? ` ${meta.wl}` : ''}`}
                 />
