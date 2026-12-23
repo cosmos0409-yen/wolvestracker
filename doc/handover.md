@@ -382,7 +382,7 @@ wolvestracker/
   - 點表頭＝換成那一組的全域期間；已在篩選期間時表頭不能點（期間一次只能一種，換了會離開目前的篩選），第一欄改叫「合計」
 - Splits「條件」（2026-11-04）：期間列最後，條件戰績（球員數據／全隊數據／有出賽／未出賽，最多 2 個），見history.md「2026-11-04 條件戰績」
 - Splits「防守」欄位組（2026-10-19）：`defenseDefs` 的 MatchupDefense＋Hustle（DefenseBox 沒有單場值不列），只顯示該實體有值的組（球隊沒有最近防守者）。各欄位組的 defs 集中在 `GROUP_DEFS`；基本數據定義移到 `constants.js` 的 `SPLITS_BASE_DEF` 共用
-- 防守熱圖：顏色為「不透明預混色」（`blend()`），避免各區半透明疊色互相污染；基準值 `ZONE_REF` 為寫死的聯盟約略均值，畫面上會直接標出，**非官方即時數字**
+- 防守熱圖：顏色為「不透明預混色」（`blend()`），避免各區半透明疊色互相污染。比較基準＝快照的 `leagueAvg.defense`（2026-12-23 起的當季快照；後端 `opp_zone_league_avg`，30 隊依出手數加權，0 額外 request），比較與分級在 `DefZones.compare`（±1、±3 分界，差取一位小數）。沒有這欄的快照（歷史賽季、2026-12-23 以前）整份退回寫死的 `ZONE_REF`，畫面寫「參考基準」並註明不是該季實際平均。旁邊小表列平均、差、名次；篩選期間時基準仍是整季平均、不列名次
 - 走勢 Modal：賽別預設沿用刊頭的例行/季後（舊版用日期判斷，休賽期誤設例行賽）；Esc 關閉；「近 N 筆」（每筆是一份快照，不一定是一場比賽）
 - 雷達關閉進場動畫（使用者不要進場動畫，且截圖/切換時圖形不會只畫一半）
 - 已知資料缺口：2025-26 球員季後賽 06-15 快照的 Playtype `freq`（POSS_PCT）NBA 全回 0 → 前端視為「未提供」顯示「—」，**不自行用 possTotal 推算**（NBA 不列低回合數類型，推算值失真）
@@ -524,6 +524,7 @@ wolves_player_stats/{YYYY-MM-DD}
 欄位：`date`, `seasonType`, `type`, `timestamp`, `stats`, `base`, `tracking`, `shooting`, `clutch`, `defense`, `lineups`（lineups 僅球隊文件）；球員文件另有 `onoff`、`meta`
 
 - **全隊文件另有（2026-10-28 起）**：`advanced`（全隊進階 10 欄）、`ranks`（`{base|tracking|shooting|clutch|defense|advanced: {欄位: 名次, _n: 參與隊數}}`），見history.md「2026-10-28 聯盟名次與引用籃」。之前的快照與歷史期末快照沒有這兩欄（歷史期末快照的 `advanced` 2026-11-12 已用 `--only-adv-scoring` 補上）。2026-11-12 起全隊另有 `scoring`（得分組成占比＋情境得分）與 `ranks.scoring`；球員文件另有 `advanced`（整季進階）與 `scoring`
+- **全隊文件 2026-12-23 起另有 `leagueAvg`**：`{defense: {RA|PAINT|MID|C3|AB3_OPP_FG_PCT, _n}}`，防守熱圖的聯盟平均；任一區沒資料存空物件
 
 - **寫入守門（2026-10-23 改）**：Synergy **與** base 都空才視為被 NBA 擋、終止寫入。開季初 NBA 尚未釋出 Synergy（`synergyplaytypes` 回 0 筆、不是錯誤），此時印 `⚠️ Synergy 無資料` 並照常寫入其他類別、擷取單場；`stats` 為空陣列／空物件，等 NBA 釋出後隔天自動補上。前端球員名單取 `stats ∪ base`、球員存在判定與 `playerId` 都退回 `base`，Playtype 分頁顯示「尚無資料」
 

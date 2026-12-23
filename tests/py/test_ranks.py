@@ -25,6 +25,17 @@ class LeagueRanks(unittest.TestCase):
         self.assertNotIn(skip, r)              # RANK_SKIP 不排
         self.assertNotIn("NAME", r)            # 非數值不排
 
+    def test_opp_zone_league_avg(self):
+        """防守熱圖基準：依出手加權、含灰狼；任一區沒有資料就整份不給（前端退回參考值）"""
+        team = lambda fga, pct: {k: v for z in nc.OPP_ZONES for k, v in ((f"{z}_OPP_FGA", fga), (f"{z}_OPP_FG_PCT", pct))}
+        r = nc.opp_zone_league_avg({"MIN": team(30, 60.0), "1": team(10, 70.0), "2": {"DREB": 1}})
+        self.assertEqual(r["RA_OPP_FG_PCT"], 62.5)      # (30×60＋10×70)÷40，不是 65
+        self.assertEqual(r["_n"], 2)
+        self.assertEqual(len(r), 6)
+        broken = {"MIN": {k: v for k, v in team(30, 60.0).items() if not k.startswith("C3")}}
+        self.assertEqual(nc.opp_zone_league_avg(broken), {})
+        self.assertEqual(nc.opp_zone_league_avg({}), {})
+
     def test_no_wolves_data(self):
         self.assertEqual(nc.league_ranks({"1": {"PTS": 1}}), {})
 

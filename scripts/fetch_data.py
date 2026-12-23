@@ -31,6 +31,7 @@ from nba_common import (
     player_league_ranks,
     pack_rank_ref,
     split_league,
+    opp_zone_league_avg,
     fetch_single_game,
     game_docs,
     get_current_season,
@@ -62,7 +63,7 @@ from fetch_shotchart import capture_game_shots
 SEASON = get_current_season()  # 10/20 起切換為新賽季；前端 constants.js 同規則
 
 # 每日快照文件中參與去重比對的資料欄位
-DATA_KEYS = ["stats", "base", "tracking", "shooting", "clutch", "lineups", "defense", "onoff", "advanced", "scoring", "ranks",
+DATA_KEYS = ["stats", "base", "tracking", "shooting", "clutch", "lineups", "defense", "onoff", "advanced", "scoring", "ranks", "leagueAvg",
              # Inside the Game（2026-12-19 起；nba_common.ITG_*）：球員三類、全隊四類
              "gravity", "leverage", "shotq", "bs_off", "bs_def", "zone_off", "zone_def"]
 ITG_PLAYER_KEYS = ["gravity", "leverage", "shotq"]
@@ -452,6 +453,8 @@ def main():
         # 聯盟名次 {類別: {欄位: 名次}}，方向見 nba_common.RANK_LOWER_BETTER／RANK_SKIP
         # 每類另記參與排名的隊數 _n（開季初 Clutch 可能只有 28 隊有資料）
         "ranks": team_ranks,
+        # 聯盟平均 {類別: {欄位: 值, _n}}：目前只有對手分區命中（防守熱圖的比較基準），由同一份 30 隊資料算，0 額外 request
+        "leagueAvg": {"defense": opp_zone_league_avg(league["defense"])},
     }
 
     # 2. 先抓取目前的現役球員名單，用來過濾已經離隊的球員

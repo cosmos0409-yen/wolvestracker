@@ -942,6 +942,7 @@ const App = () => {
                                     // 期間篩選：對手分區命中由逐場還原（defenseExtras）→ 熱圖跟著期間；還原不了（舊賽季沒有對手分區）才停用
                                     (() => { const heat = defPeriod && typeof defPeriod.cur.RA_OPP_FG_PCT === 'number' ? { ...currentDefense, ...defPeriod.cur } : null;
                                         return <window.UI.Locked on={periodOn && !heat}><window.DefenseHeatmap defense={heat || currentDefense}
+                                            leagueAvg={((rankDoc && rankDoc.leagueAvg) || {}).defense}
                                             periodNote={heat ? `${periodLabel}（${defPeriod.cur.GP} 場）` : null} /></window.UI.Locked>; })()
                                 )}
                             </div>

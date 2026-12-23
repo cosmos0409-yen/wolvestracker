@@ -2293,6 +2293,25 @@ def split_league(team_map):
     return team_map.get("MIN", {}), league_ranks(team_map)
 
 
+OPP_ZONES = ("RA", "PAINT", "MID", "C3", "AB3")   # 防守熱圖的五區（前端 DefZones.ZONES）
+
+
+def opp_zone_league_avg(defense_map):
+    """30 隊防守分區（fetch_opp_shot_locations，team_id=0）→ 聯盟平均的對手命中率 {RA_OPP_FG_PCT: 65.5, …, _n: 隊數}。
+    依出手數加權（大量出手的隊權重大），不是 30 個命中率直接平均。前端防守熱圖的比較基準（2026-12-23 起，取代寫死的參考值）；
+    出手數是場均、各隊場數差 1～2 場，與 Σ命中÷Σ出手 的差在小數第一位以下。任一區沒有資料就回空 dict（前端退回參考值）"""
+    out = {}
+    for prefix in OPP_ZONES:
+        fga_key, pct_key = f"{prefix}_OPP_FGA", f"{prefix}_OPP_FG_PCT"
+        rows = [(t.get(fga_key), t.get(pct_key)) for t in defense_map.values()]
+        rows = [(a, p) for a, p in rows if isinstance(a, (int, float)) and isinstance(p, (int, float)) and a > 0]
+        if not rows:
+            return {}
+        out[pct_key] = round(sum(a * p for a, p in rows) / sum(a for a, _p in rows), 1)
+        out["_n"] = max(out.get("_n", 0), len(rows))
+    return out
+
+
 # ── 球員聯盟名次（每日球員快照的 ranks，2026-11-13 起；0 額外 request）──
 # 合格名單：出賽 ≥ 所屬球隊場數 × gp_ratio 且場均上場 ≥ min_mpg 分鐘（NBA 官方排行榜「出賽 70%」的精神）。
 # 命中率類另有出手門檻：att_fixed（場均出手，2026-11-13 用全聯盟資料校準：投籃 5 留 87%、三分 3 留 70%、罰球 2 留 55%）；
