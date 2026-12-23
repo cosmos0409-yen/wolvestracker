@@ -16,7 +16,8 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
 
     const [docs, setDocs] = useState(undefined);      // undefined=載入中, null=查無, {team, player}
     const [loadErr, setLoadErr] = useState(null);
-    const [index, setIndex] = useState([]);
+    const [indexDoc, setIndexDoc] = useState(null);   // null＝比賽索引還沒到（不能當成「還沒有比賽」，否則開幕戰會被標成下一場）
+    const index = indexDoc || [];
     const [boxSide, setBoxSide] = useState('MIN');
     const [oppOpen, setOppOpen] = useState(null);   // 對手 Box Score 展開的球員 personId（只有本場數據一行，不寫網址）
     const [avgCache, setAvgCache] = useState({});     // {playerId: aggregate|null}（null=無 bundle）
@@ -79,7 +80,8 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     useEffect(() => {
         if (docs === undefined || !window.loadGamesIndex) return;
         let cancelled = false;
-        window.loadGamesIndex(season, typeKey).then(g => { if (!cancelled) setIndex(g); }).catch(e => console.error('game index fail', e));
+        window.loadGamesIndex(season, typeKey).then(g => { if (!cancelled) setIndexDoc(g); })
+            .catch(e => { console.error('game index fail', e); if (!cancelled) setIndexDoc(x => x || []); });
         return () => { cancelled = true; };
     }, [season, typeKey, docs === undefined]);
 
@@ -218,7 +220,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     // 已打完的場次（索引）＋預覽文件裡還沒有單場資料的「下一場」（虛框）；正在看更後面的預覽場次時那場也放上來
     const lastIdx = index.length ? index[index.length - 1].date : '';
     const upcoming = preview ? (preview.games || []).filter(g => g.date > lastIdx && pvType(g) === typeKey) : [];
-    const futureCards = upcoming.filter((g, i) => i === 0 || g.date === date).map((g, i) => ({ ...g, future: true, isNext: i === 0 }));
+    const futureCards = upcoming.filter((g, i) => (indexDoc && i === 0) || g.date === date).map((g, i) => ({ ...g, future: true, isNext: !!indexDoc && i === 0 }));
     const stripGames = [...index, ...futureCards];
     const idxPos = stripGames.findIndex(g => g.date === date);
     const prevG = idxPos > 0 ? stripGames[idxPos - 1] : null, nextG = idxPos >= 0 && idxPos < stripGames.length - 1 ? stripGames[idxPos + 1] : null;
@@ -1060,7 +1062,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     return (
         <div>
             {strip}
-            {window.TeamStatus && <window.TeamStatus index={index} preview={preview} date={date} typeKey={typeKey} season={season} />}
+            {window.TeamStatus && <window.TeamStatus index={index} pending={!indexDoc && window.Cache.get('home', 'last') === date} preview={preview} date={date} typeKey={typeKey} season={season} />}
             {mobileBoard}
             {board}
             <div ref={tabTopRef} aria-hidden="true"></div>

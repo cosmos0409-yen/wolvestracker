@@ -10,9 +10,17 @@
 
     // 平板（768–1023）一格只有約 140px：攻守名次與對手戰績到 lg 才顯示
     // preview：undefined＝載入中（先留位置，免得載入後把比分往下推）
-    const TeamStatus = ({ index, preview, date, typeKey, season }) => {
+    // pending：比賽索引還沒到、但這場是上次開站時的最新一場（多半還是）→ 先用同樣高度的空格留位置
+    const TeamStatus = ({ index, preview, date, typeKey, season, pending }) => {
         const s = window.AppLogic.teamStatus({ index, preview, date, typeKey, isCurrent: season === window.CURRENT_SEASON });
-        if (!s) return null;
+        if (!s && !(pending && typeKey !== 'playin' && season === window.CURRENT_SEASON)) return null;
+        if (!s) return (
+            <div aria-hidden="true" className="mt-3 whitespace-nowrap">
+                <window.UI.Ledger cols="grid-cols-3 md:grid-cols-4">
+                    {[0, 1, 2, 3].map(i => <div key={i} className={`${cell} ${i === 1 ? 'hidden md:block' : ''}`}><div className={lbl}>{'\u00a0'}</div><div className={val}>…</div><div className={sub}>{'\u00a0'}</div></div>)}
+                </window.UI.Ledger>
+            </div>
+        );
         const UI = window.UI, loading = preview === undefined;
         const teamHref = '#' + window.UrlState.serialize({ viewMode: 'TEAM', activeTab: 'overview', seasonTypeView: typeKey });
         const rk = (k) => (s.net && typeof s.net.ranks[k] === 'number' ? s.net.ranks[k] : null);

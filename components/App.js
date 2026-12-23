@@ -860,7 +860,8 @@ const App = () => {
                                 onGameClick={(d) => openGame(d, viewMode === 'PLAYER' ? selectedPlayer : '')}
                                 rankable={!!window.RankCtx && window.RankCtx.latest}
                                 season={splitsBundle[0]} seasonType={splitsBundle[1]} isTeam={viewMode === 'TEAM'}
-                                period={period} periodCtx={periodCtx}
+                                period={period} periodCtx={periodCtx} onPeriodChange={setPeriod}
+                                advanced={viewMode === 'TEAM' ? (teamSeq[teamIdx] || {}).advanced : (((playerSeq[playerIdx] || {}).advanced || {})[selectedPlayer] || null)}
                             />
                         )}
 

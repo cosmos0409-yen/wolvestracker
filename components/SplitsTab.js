@@ -1,4 +1,6 @@
-// Splits 分頁：頂部期間篩選 + 欄位組卡片牆（該期間 vs 全季，綠/紅漲跌）+ 點卡片展開趨勢折線
+// Splits 分頁：分組對照表（SplitsTable.js：主客／勝敗／月份並排）｜卡片（欄位組卡片牆，該期間 vs 全季，綠/紅漲跌，點卡片展開趨勢折線）
+// 顯示方式：沒有自己選過時，看全季＝對照表、篩選期間＝卡片（和全季比）；從別頁點指標過來（focusMetric）＝卡片
+// advanced：進階快照（對照表「全季」的效率用它）；onPeriodChange(period)：對照表點表頭 → 換全域期間
 // games：該季逐場 bundle（每場 {date,matchup,wl,stats}）；一律以 game.stats 為實體（GameAgg 'TEAM' 語意）
 // base：目前快照的基本數據（場次相同時「全季」用它，見 GameAgg.withOfficial）
 // focusMetric / highlightDate：網址 m= / hl=（從單場頁點指標過來）→ 自動切到該指標所屬欄位組、打開逐場走勢、圈出那一場
@@ -9,7 +11,7 @@
 //   period：全域期間狀態；periodCtx：{ isTeam, teamGames, playerGames, season, nameOf, isPlayoffs }（條件的母體與球員逐場由 App 載入）
 //   期間選單與條件編輯器在章節列的期間面板（PeriodControl.js），這裡只顯示結果（條件另有符合／其他／全季戰績）
 const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, highlightDate, onFocusChange, onGameClick, rankable = false,
-    isTeam = true, period, periodCtx = {} }) => {
+    isTeam = true, period, periodCtx = {}, advanced = null, onPeriodChange }) => {
     const { useState, useEffect } = React;
     const GA = window.GameAgg;
     const TrackingCardRow = window.TrackingCardRow;
@@ -24,7 +26,9 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
     const [openGroup, setOpenGroup] = useState(null);
     const [trendMetric, setTrendMetric] = useState(null);
     const [gran, setGran] = useState('game');
+    const [viewPick, setViewPick] = useState(null);   // 'table'／'card'；null＝自動
     const ledgerRef = React.useRef(null);
+    const csvRef = React.useRef(null);
     const trendRef = React.useRef(null);
     const pendingScrollRef = React.useRef(false);   // 從網址聚焦後，等走勢出現再捲過去
 
@@ -44,7 +48,7 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
         for (const [g, defs] of Object.entries(GROUP_DEFS)) {
             const def = defs.find(d => d.metrics.some(m => m.key === focusMetric));
             if (def) {
-                setGroup(g); setOpenGroup(def); setTrendMetric(focusMetric);
+                setGroup(g); setOpenGroup(def); setTrendMetric(focusMetric); setViewPick('card');
                 if (highlightDate) setGran('game');
                 pendingScrollRef.current = true;   // 走勢渲染出來後再捲過去（見下一個 effect）
                 return;
@@ -79,6 +83,7 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
     const defs = (GROUP_DEFS[group] || []).filter(hasData);
 
     const openTrend = (def) => {
+        setViewPick('card');   // 關掉走勢後留在卡片，不要跳回對照表
         const closing = def.id === (openGroup && openGroup.id);
         setOpenGroup(closing ? null : def);
         setTrendMetric(def.metrics[0].key);
@@ -89,6 +94,11 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
     // 趨勢資料（整季，依粒度）
     const trendPts = (openGroup && trendMetric) ? GA.trendSeries(games, null, 'TEAM', trendMetric, gran) : [];
     const trendBaseline = (openGroup && trendMetric) ? seasonAgg[trendMetric] : null;
+
+    const view = viewPick || (pst.kind === 'all' && !focusMetric ? 'table' : 'card');
+    const isTable = view === 'table';
+    const pickView = (v) => { setViewPick(v); setOpenGroup(null); if (onFocusChange) onFocusChange(null); };
+    const tableDefs = group === 'base' ? [window.SplitTableData.effDef(isTeam), ...defs] : defs;
 
     const UI = window.UI;
     const GROUPS = [['base', '基本', 'Traditional'], ['tracking', '進階', 'Tracking'], ['zones', '投籃分區', 'Shot Zones'], ['defense', '防守', 'Defense']]
@@ -153,13 +163,15 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
             )}
 
             <UI.Section title={condOn ? <span className="block truncate max-sm:text-[18px]">{periodLabel}</span> : periodLabel} en={condOn ? undefined : 'Splits'} accent="green"
-                sub={`${periodAgg.GP} 場，vs 全季 ${seasonAgg.GP} 場 · 箭頭＝此期間 vs 全季平均 · 百分比以 Σ命中 ÷ Σ出手 重算 · 點群組看趨勢`}
+                sub={isTable ? `${periodAgg.GP} 場，依主客、勝敗、${isPlayoffs ? '系列賽' : '月份'}分組${pst.kind === 'all' && onPeriodChange ? ' · 點表頭改成只看那一組' : ''}` : `${periodAgg.GP} 場，vs 全季 ${seasonAgg.GP} 場 · 箭頭＝此期間 vs 全季平均 · 百分比以 Σ命中 ÷ Σ出手 重算 · 點群組看趨勢`}
                 right={<>
-                    <UI.ExportMenu title={`Splits：${periodLabel}（${periodAgg.GP} 場）vs 全季`} getNode={() => ledgerRef.current}
-                        csv={() => ({ header: ['群組', '指標', '原文', periodLabel, '全季', '差'], rows: defs.flatMap(d => d.metrics.map(m => {
+                    <UI.ExportMenu title={isTable ? `Splits 分組對照：${periodLabel}（${periodAgg.GP} 場）` : `Splits：${periodLabel}（${periodAgg.GP} 場）vs 全季`} getNode={() => ledgerRef.current}
+                        csv={() => isTable && csvRef.current ? csvRef.current() : ({ header: ['群組', '指標', '原文', periodLabel, '全季', '差'], rows: defs.flatMap(d => d.metrics.map(m => {
                             const a = periodAgg[m.key], b = seasonAgg[m.key];
                             return [d.title, window.metricLabel(m), m.englishLabel || '', a == null ? '' : a, b == null ? '' : b, (typeof a === 'number' && typeof b === 'number') ? +(a - b).toFixed(1) : ''];
                         })) })} />
+                    <UI.Seg ariaLabel="顯示方式" size="sm" value={view} onChange={pickView}
+                        options={[{ value: 'table', label: '對照表' }, { value: 'card', label: '卡片' }]} />
                     <UI.Seg ariaLabel="欄位組" size="sm" value={group} onChange={(g) => { setGroup(g); setOpenGroup(null); if (onFocusChange) onFocusChange(null); }}
                         options={GROUPS.map(([v, l]) => ({ value: v, label: l }))} />
                 </>}>
@@ -167,6 +179,11 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
                 <div ref={ledgerRef}>
                 {condOn && (!cond || !cond.ready) ? null : periodAgg.GP === 0 ? (
                     <UI.Note>{condOn ? (isTeam ? '沒有符合條件的比賽' : '符合條件的比賽中，這位球員都沒有上場') : '此期間沒有比賽'}</UI.Note>
+                ) : isTable ? (
+                    <window.SplitsTable games={periodGames} defs={tableDefs} isTeam={isTeam} isPlayoffs={isPlayoffs}
+                        official={pst.kind === 'all' ? { base, advanced } : null} totalLabel={pst.kind === 'all' ? '全季' : '合計'}
+                        periodCite={pst.kind === 'all' ? '' : citePeriod(periodAgg.GP)} csvRef={csvRef}
+                        onPick={pst.kind === 'all' && onPeriodChange ? (p) => { setViewPick(null); onPeriodChange(p); } : null} />
                 ) : defs.map(def => (
                     <div key={def.id}>
                         <TrackingCardRow title={def.title} actionLabel="點看趨勢" category={def.id} metrics={def.metrics}

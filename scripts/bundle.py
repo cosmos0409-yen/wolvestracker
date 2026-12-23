@@ -83,6 +83,8 @@ ORDER = [
     "MatchupPage.js",
     "Highlights.js",
     "OverviewTab.js",
+    "splitTableData.js",
+    "SplitsTable.js",
     "SplitsTab.js",
     "ShootingTab.js",
     "SeasonPaceChart.js",

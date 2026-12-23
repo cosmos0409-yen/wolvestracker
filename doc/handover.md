@@ -178,6 +178,7 @@ wolvestracker/
 │   ├── ComparePage.js               ← 球員比較（#cmp：重點／細項對照／逐場走勢／Playtype 四分頁）
 │   ├── CapPage.js                   ← 薪資頁（#cap）：CapCalc 計算、loadCapDoc／loadCapContrib 載入、各分頁區塊
 │   ├── MatchupHome.js / MatchupPage.js ← 對戰首頁（#vs）、單隊對戰頁（#vs=三碼）
+│   ├── splitTableData.js / SplitsTable.js ← Splits 分組對照表（計算 / 畫面）
 │   ├── OverviewTab.js / SplitsTab.js / ShootingTab.js / ComparisonTab.js / RadarPanel.js / HistoryModal.js
 │   ├── SeasonPaceChart.js           ← 疊圖：LineOverlay（通用多序列折線）＋ SeasonPaceChart（賽季軌跡）
 │   ├── urlState.js                  ← 網址 hash 讀寫
@@ -364,6 +365,13 @@ wolvestracker/
 - Playtype：`PlaytypeSection.js`，預設 Synergy 式可排序表格（Freq/Poss/PPP/百分位/FG%），可切卡片（`wt_pref_playtypeView`）
 - 投籃：命中率格可點看趨勢；熱圖命中＝實心綠點、未中＝空心紅環，球場線月光銀畫在點下方
 - 投籃「與上季比」（2026-10-19，分區組）：打開時才讀上一季同實體 shotchart（`loadShotDoc`，與本季共用解析與 `__shootTabCache`）；本季套期間篩選、上季一律全季；格子加「上季 % ／差／占比」，下方 `ZoneDiffCourt` 半場圖；任一季該區出手 < 10 標灰；上季無文件時按鈕顯示「XXXX 無資料」
+- **Splits「對照表｜卡片」**（2026-12-23，使用者從樣張 `_mockup/splits-table.html` 選方案 A＝一列一個指標）：計算 `splitTableData.js`（`window.SplitTableData`，有測試）、畫面 `SplitsTable.js`，接在 `SplitsTab.js`
+  - 沒自己切過時，看全季＝對照表、篩選期間＝卡片（和全季比）；從別頁點指標過來（`m=`）或打開走勢＝卡片。顯示方式不寫進網址
+  - 分組：主客、勝敗、月份（季後賽改系列賽）；只剩一組的（例：已篩成主場）不列。手機用「主客｜勝敗｜月份」選一組看，其餘欄用 CSS 藏起來；月份變多時手機要左右滑（首欄固定）
+  - 「基本」最上面多「效率」：全隊＝進攻／防守／淨效率、節奏、失分；球員＝在場淨效率、使用率、上場時間。沒有單場進階數據的舊賽季只剩失分／上場時間
+  - 標色：每組和「其餘場次」比，差距 ≥ 0.5 個逐場標準差才標（`MARK_SD`），次數或比例類（`neutral`）用白色粗體；任一邊不到 5 場（`MIN_N`）不標，該組變淡
+  - 「全季」欄：場次相同時用 NBA 整季快照，效率用 `advanced`、失分＝得分 − 正負值；分組值一律逐場重算，所以分組加權回去可能和全季差 0.1
+  - 點表頭＝換成那一組的全域期間；已在篩選期間時表頭不能點（期間一次只能一種，換了會離開目前的篩選），第一欄改叫「合計」
 - Splits「條件」（2026-11-04）：期間列最後，條件戰績（球員數據／全隊數據／有出賽／未出賽，最多 2 個），見history.md「2026-11-04 條件戰績」
 - Splits「防守」欄位組（2026-10-19）：`defenseDefs` 的 MatchupDefense＋Hustle（DefenseBox 沒有單場值不列），只顯示該實體有值的組（球隊沒有最近防守者）。各欄位組的 defs 集中在 `GROUP_DEFS`；基本數據定義移到 `constants.js` 的 `SPLITS_BASE_DEF` 共用
 - 防守熱圖：顏色為「不透明預混色」（`blend()`），避免各區半透明疊色互相污染；基準值 `ZONE_REF` 為寫死的聯盟約略均值，畫面上會直接標出，**非官方即時數字**
@@ -682,6 +690,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 資料：`wolves_team_games/{date}`（box/stats/opp/matchup/wl/seasonType/final）＋ `wolves_player_games/{date}`（players），經 `gamesData.loadGameDocs(date)` 讀取（與對戰頁、總覽單場面板共用）：記憶體快取 `window.__gameDocCache`＋`Cache` 的 `gc`（本季 1 天、舊季 7 天過期；`final === false` 不寫，免得鎖住半成品；對戰頁傳 `persist=false` 只讀不寫）
 - 比分下方「與 {對手} 歷次交手 →」連到 `#vs=對手`（2026-10-23；沒有 box 的場次也有）
 - **概要順序**（2026-12-23，使用者選定）：本場焦點 → 本場題材 → 本場 vs 季平均 → 本場精彩持球 → NBA 單場聚焦 → 比賽資訊
+- **比賽索引還沒到（`indexDoc === null`）不等於沒有比賽**（2026-12-23）：賽程條要等索引到了才標「下一場」，否則開幕戰會閃一下「下一場」；這場若是上次開站時的最新一場（`Cache` 的 `home`），現況列先用同高的空格留位置（`pending`），比分不會被往下推
 - **球隊現況列**（2026-12-23，`TeamStatus.js`；計算 `AppLogic.teamStatus`，有測試）：賽程條下面一列，手機 3 格（戰績＋淨效率名次、近 5 場、下一場）、桌面 4 格（多淨效率，附攻守名次）
   - **只在本季最新一場顯示**（＝開站首頁）；看舊比賽、舊賽季、附加賽、賽前預覽都不顯示，因為這是「現在」的狀況
   - 資料用單場頁本來就讀的比賽索引與賽前預覽文件，0 額外讀取；預覽文件載入前先顯示戰績與近況，其他格寫「…」

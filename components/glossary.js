@@ -140,6 +140,7 @@ window.GLOSSARY = (function () {
         OREB_PCT: { def: '進攻籃板率：自己投失的球中，搶回進攻籃板的比例。', src: ADV },
         FT_RATE: { def: '罰球率（四因素之一）：每次投籃出手換到幾次罰進，衡量製造犯規、站上罰球線的能力。', calc: '罰球命中 ÷ 投籃出手', src: BASE },
         MIN: { def: '該五人陣容一起在場的總分鐘數（此 endpoint 一律回總計，不受 PerMode 影響）。', src: ADV },
+        PLAYER_MIN: { def: '場均上場時間（分鐘）。', src: BASE },
         GP: { def: '出賽場次。', src: BASE },
 
         // ── Synergy Playtype 欄位 ──
