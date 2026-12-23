@@ -1065,6 +1065,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
             {window.TeamStatus && <window.TeamStatus index={index} pending={!indexDoc && window.Cache.get('home', 'last') === date} preview={preview} date={date} typeKey={typeKey} season={season} />}
             {mobileBoard}
             {board}
+            {window.GameAbsence && <window.GameAbsence box={box} date={date} season={season} type={typeKey} oppAbbr={oppAbbr} />}
             <div ref={tabTopRef} aria-hidden="true"></div>
             <UI.TabBar ariaLabel="單場分頁" tabs={TABS} value={cur.key} onChange={goTab} numbered bleed className="mt-6" />
             <div className="space-y-10 pt-6">

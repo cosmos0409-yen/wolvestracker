@@ -55,6 +55,7 @@ from nba_common import (
 )
 from build_bundles import upsert_game
 import build_insights
+import build_availability
 import build_preview
 from fetch_shotchart import capture_game_shots
 
@@ -222,6 +223,11 @@ def capture_recent_games(db, season, season_type_api, season_type_label, normali
             build_insights.run(db)
         except Exception as e:
             print(f"⚠️ 單場題材計算失敗（不影響抓取）：{e}")
+        # 出賽與缺陣名單（單場頁「缺陣」、總覽「出賽狀況」）：由 box 重算整份，0 request；手動 build_availability.py
+        try:
+            build_availability.run(db, season, type_key)
+        except Exception as e:
+            print(f"⚠️ 出賽名單計算失敗（不影響抓取）：{e}")
 
     # 單場 Playtype：每日快照相減（0 request）。單場重抓是 .set() 整份覆寫會洗掉 playtype，
     # 所以每次擷取後都重算（內容相同不寫）；主排程與 --games-only 都經過這裡

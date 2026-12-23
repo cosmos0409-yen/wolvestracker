@@ -7,7 +7,7 @@
 // （後三者 2026-11-20 起，用逐場 bundle 的 adv 重算，見 GameAgg.teamAdvanced／playerAdvanced／onOff；篩選時不排名、近似值標 ≈）；
 // 其他區塊（Playtype 強弱項、雷達、Clutch、陣容）是整季快照，篩選時包 UI.Locked（變淡、不能點）；單場面板本來就是單場，不受影響
 // teamGames：全隊逐場（球員視角的在場／不在場要用全隊場次；全隊視角＝games；還沒載入＝null）
-const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null, itgPlayerDoc = null }) => {
+const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null, itgPlayerDoc = null, onPeriodChange = null, onGame = null }) => {
     // 這一季有沒有 Inside the Game 球員數據（2025-26 起）：歷史快照會替每個人塞 playerId，要看真的數值欄
     const itgAvailable = !!itgPlayerDoc && Object.values(itgPlayerDoc.gravity || {}).some(v => v && typeof v.AVGGRAVITYSCORE === 'number');
     const GA = window.GameAgg;
@@ -333,6 +333,12 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                     </UI.Ledger>
                 </UI.Section>
             </UI.Locked>)}
+
+            {/* 出賽狀況（2026-12-23 起，Availability.js）：跟著期間；沒有名單的賽季（2024-25 以前）不顯示 */}
+            {isTeam && itgSeason && window.AvailabilitySection && !condWaiting && (
+                <window.AvailabilitySection season={itgSeason} type={itgType} games={res ? res.games : gamesUntil} periodLabel={isRecent ? res.label : ''}
+                    onPick={onPeriodChange && ((pid, kind) => onPeriodChange({ kind: 'cond', conds: [{ who: pid, kind }] }))} onGame={onGame} />
+            )}
 
             {viewMode === 'TEAM' && lineups && lineups.length > 0 && (<UI.Locked on={periodOn}>
                 <UI.Section jump="陣容" title="五人陣容" en="Lineups" accent="blue" sub="上場最久的 10 組，點欄位標題可改排序（效率值為每 100 回合，整季快照）"

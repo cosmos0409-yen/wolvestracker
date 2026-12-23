@@ -34,6 +34,7 @@
 | 單場比賽頁 | `GamePage.js` | 單場比賽頁、單場數據 | 2026-10-19 單場比賽頁＋跨季疊圖；2026-10-24 單場分頁＋介面統一 |
 | 單場 Playtype（全隊） | `nba_common.py`（`split_game_playtypes`／`write_game_playtypes`）、`GamePlaytype.js` | 單場數據（`playtype`）、單場比賽頁、維護重點 B | 2026-11-21 單場 Playtype 與用詞改為回合數 |
 | 單場題材、歷史定位 | `build_insights.py`、`GamePage.js` | 單場數據（`insights`）、FAQ | 2026-11-04 手機版巡檢與單場題材；2026-11-04 歷史定位 |
+| 缺陣、出賽狀況 | `build_availability.py`、`Availability.js` | 出賽與缺陣名單 | 更新紀錄 2026-12-23 |
 | 賽前預覽、完整賽程 | `build_preview.py`、`PreviewPanel.js`、`SchedulePage.js` | 單場數據（預覽文件）、FAQ | 2026-11-04 賽前預覽與完整賽程 |
 | 跨季疊圖 | `SeasonPaceChart.js`、`ComparisonTab.js` | 跨季疊圖 | 2026-10-19 單場比賽頁＋跨季疊圖 |
 | 薪資頁 | `CapPage.js`、`sync_salary.py` | 薪資頁、薪資資料 | 2026-10-20 薪資頁（Cap Sheet） |
@@ -183,6 +184,7 @@ wolvestracker/
 │   ├── SeasonPaceChart.js           ← 疊圖：LineOverlay（通用多序列折線）＋ SeasonPaceChart（賽季軌跡）
 │   ├── urlState.js                  ← 網址 hash 讀寫
 │   ├── Masthead.js / GameCalendar.js / RosterRail.js / IdentityBar.js / ChapterNav.js / CommandPalette.js ← 版面骨架、賽程月曆與快速搜尋
+│   ├── Availability.js              ← 單場頁「缺陣」一列、全隊總覽「出賽狀況」
 │   ├── JumpBar.js                   ← 「跳到區塊」按鈕列（章節列底下，目前只有總覽）
 │   ├── PeriodControl.js             ← 全域期間的膠囊／面板（含條件編輯器）／手機提示列
 │   ├── appLogic.js                  ← App 的純計算 window.AppLogic（歷史快照轉換、快照定位與取值、季別提示、名單排序、防守缺資料說明、薪資膠囊、未開打場次、附加賽摘要、組合／比較頁狀態更新；有測試）
@@ -210,6 +212,7 @@ wolvestracker/
 │   ├── backfill_games.py            ← 單場數據回補（DateFrom=DateTo 逐場；--index-only 產索引；--box-only 只補 box score；--adv-only 已有 box 的場次只補進階＋單場 On/Off；--matchup-only 只補灰狼球員的最近防守者指定類別；--blueprint-only 只補賽後 Blueprint；--clean-players 對帳剔除非當時隊員）
 │   ├── sync_salary.py               ← 薪資同步：Google Sheet 發佈的 CSV → wolves_salary/main（每日排程順跑）
 │   ├── build_preview.py             ← 賽前預覽：賽程檔＋30 隊數據 → wolves_games_index/{season}_preview（每日由 fetch_data 呼叫；--dry-run）
+│   ├── build_availability.py        ← 出賽與缺陣名單：單場 box → wolves_games_index/{season}_{type}_avail（每日由 fetch_data 呼叫；--all／--dry-run）
 │   ├── build_insights.py            ← 單場題材：逐場 bundle＋box → wolves_team_games/{date}.insights（每日由 fetch_data 呼叫；--date／--season／--dry-run）
 │   ├── build_icons.py               ← 網站圖示：icons/*.svg → apple-touch-icon／manifest 用 PNG
 │   ├── run_tests.py                 ← 自動化測試入口（tests/py＋tests/js）
@@ -584,6 +587,13 @@ wolves_team_games/{YYYY-MM-DD}     stats:{...}（灰狼）、opp:{...}（對手�
 - **賽前預覽 `wolves_games_index/{season}_preview`**（`build_preview.py`，每天覆寫、只有當季）：`{ season, statsAsOf, updatedAt, teamsN, fields: [{ key, dir }], games: [{ id, date（美東）, utc, home, opp, oppId, status（1 未開打／2 進行中／3 結束）, label, arena, city, rest: [灰狼, 對手]（空檔天數，0＝背靠背，開季首戰 null）, score?: [灰狼, 對手] }], form: { 三碼: [{ date, vs, wl, pts, opp }] }, league: { 三碼: { W, L, PTS, OPP_PTS, … } }, ranks: { 三碼: { 欄: 名次 } } }`；`form` 用物件陣列，因為 Firestore 不允許陣列裡放陣列
 - **組合數據 `wolves_games_index/{season}_{type}_lineups`**（2026-11-12 起；當季由 `fetch_data.py` 每天覆寫，歷史由 `backfill_history.py --only-lineups` 寫入）：`{ season, seasonType, asOf（當季＝快照日、歷史＝'final'）, gp, updatedAt, trimmed, players: { PlayerID: 縮寫名 }, groups: { '2'|'3'|'5': [{ ids: [PlayerID…], gp, min（整季總分鐘）, off, def, net, ts（×100）, poss }] } }`；每列依分鐘由多到少。放在既有集合（安全規則與索引豁免已有）；`build_bundles.py --all` 只認 `{season}_{regular|playoffs}`，不會誤處理
 - 前端單場面板（G-c）已完成：`SingleGamePanel.js` 選日期看單場，只渲染有資料的群組（單場無 DefenseBox/PlayType；ShotProfile 由本場出手與命中換算；單場 Playtype 只在單場頁的 Playtype 分頁）；日期選單讀 `wolves_games_index/{season}_{type}`（一份 doc，`backfill_games.py --index-only` 產生）。
+
+### 出賽與缺陣名單（`build_availability.py` 寫入，2026-12-23 起）
+- 文件 `wolves_games_index/{season}_{type}_avail`：`players{pid:{n,gp,m,p,ref?}}`、`games[{date,on,out,dnp}]`。只讀單場 `box`，0 個 NBA request；內容沒變不寫。`fetch_data.py` 有新單場時自動重算；手動 `python scripts/build_availability.py --all [--dry-run]`（或 `--season S --type T`）
+- 2025-26 起才有（要有 box）；沒有這份文件：總覽「出賽狀況」不顯示、單場頁「缺陣」只列名字不分主力。已結束賽季改到內容要把 `CACHE_NS.av` +1
+- 規則：主力＝場均 12 分鐘以上；本季沒出賽的看 `ref`（例行賽看上季例行賽、季後賽看同季例行賽）；教練沒排上場（`dnp`）不算缺陣也不算「有他」。缺陣判斷前後端成對：`absence_kind`⇔`Avail.isDnp`（`tests/py/test_availability.py` 比對）
+- 畫面在 `components/Availability.js`：`GameAbsence`（單場頁分頁列上方）、`AvailabilitySection`（全隊總覽 Clutch 底下，跟著期間）。點「有他／沒他」套用期間條件；條件的「未出賽」另含教練沒排上場，場數可能多 1（如 Clark 11-3 與 11-4）
+- 沒有逐場進階數據的賽季（2025-26 以前）以場均分差代替淨效率
 
 ### 歷史賽季快照（`backfill_history.py` 寫入）
 ```

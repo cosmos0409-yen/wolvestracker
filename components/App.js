@@ -841,7 +841,7 @@ const App = () => {
                                 lineups={currentLineups} lineupsHref={window.UrlState.lineupsHref({ n: 5, season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType })}
                                 gamesIndex={isHistoryMode ? [] : gamesIndex} viewSide={viewSide}
                                 radarSlot={radarSlot} stats={currentStats} playerId={currentPlayerId}
-                                seasonLabel={primaryLabel} onoffNA={naCrossTeam} period={period} periodCtx={periodCtx}
+                                seasonLabel={primaryLabel} onoffNA={naCrossTeam} period={period} periodCtx={periodCtx} onPeriodChange={setPeriod} onGame={(d) => openGame(d, '')}
                                 advanced={viewMode === 'TEAM' ? (teamSeq[teamIdx] || {}).advanced : null}
                                 playerAdvanced={viewMode === 'PLAYER' ? (((playerSeq[playerIdx] || {}).advanced || {})[selectedPlayer] || null) : null}
                                 teamGames={viewMode === 'TEAM' ? seasonGames : condTeam}

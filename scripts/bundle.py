@@ -70,6 +70,7 @@ ORDER = [
     "ItgPlayer.js",
     "ItgHandleZone.js",
     "BlueprintGame.js",
+    "Availability.js",
     "SingleGamePanel.js",
     "PreviewPanel.js",
     "GamePlaytype.js",

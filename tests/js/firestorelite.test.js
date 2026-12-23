@@ -129,7 +129,7 @@ test('index.html 預先讀取：賽季與 seasonForDate 一致、只在首頁送
     const w = load();
     for (const iso of ['2026-10-19T17:00:00Z', '2026-10-20T17:00:00Z', '2026-12-31T17:00:00Z', '2027-01-01T17:00:00Z', '2027-07-15T17:00:00Z', '2099-11-01T17:00:00Z']) {
         const { early, calls } = await runEarly(iso), s = w.seasonForDate(new Date(iso));
-        assert.deepEqual(plain(early[0].paths), [`wolves_games_index/${s}_regular`, `wolves_games_index/${s}_preview`], iso);
+        assert.deepEqual(plain(early[0].paths), [`wolves_games_index/${s}_regular`, `wolves_games_index/${s}_preview`, `wolves_games_index/${s}_regular_avail`], iso);
         assert.equal(calls.length, 1, '沒有比賽就不接著讀');
         assert.equal(calls[0].headers, undefined);
     }

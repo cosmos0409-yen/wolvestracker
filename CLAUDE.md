@@ -9,7 +9,7 @@
 - 單場回補 `python scripts/backfill_games.py --season S --type regular|playoffs|playin`（`--dates`／`--box-only`／`--adv-only`／`--onoff-only`／`--matchup-only`／`--playtype-only`；外隊 `--clean-players`；參數見「指令完整參數」）→「單場數據」
 - 歷史回補 `python scripts/backfill_history.py --season S --type T`（只補單項 `--only-*`，清單見「指令完整參數」）→「歷史賽季快照」
 - Inside the Game 只抓這批 `fetch_data.py --itg-only [--dry-run]`；歷史 `backfill_history.py --only-itg`；賽後 Blueprint 回補 `backfill_games.py --type regular --blueprint-only [--dry-run]` →「Inside the Game」
-- 回補 games 後必跑 `python scripts/build_bundles.py --all`；單場題材 `build_insights.py`（改 `INSIGHT_*` 先 `--dry-run --date …`）；賽前預覽 `build_preview.py`；薪資同步 `sync_salary.py`
+- 回補 games 後必跑 `python scripts/build_bundles.py --all`；單場題材 `build_insights.py`（改 `INSIGHT_*` 先 `--dry-run --date …`）；出賽名單 `build_availability.py --all`（先 `--dry-run`）；賽前預覽 `build_preview.py`；薪資同步 `sync_salary.py`
 - 前端：改 `components/*.js` 後必跑 `python scripts/bundle.py`（含字型裁切；勿手改 dist/；新電腦先 `npm ci`）；改 `icons/*.svg` 跑 `build_icons.py`；預覽 `python -m http.server 8000`
 - 測試 `python scripts/run_tests.py`（`--py`／`--js`；0 request）：改抓取、季平均、快取、薪資、成對規則後必跑；新的成對規則加進 `tests/py/test_contracts.py`；輸出走 `WOLVES_LOCAL_DIR`，不可寫 `_local/`
 
@@ -27,6 +27,7 @@
 - 排程是 Windows Task Scheduler（不用 GitHub Actions，IP 被擋）；.bat 必 CRLF、`chcp 65001`、無中文註解、Python 絕對路徑；`run_watchdog.bat` 的 stderr 不可導到 `watchdog_log.txt`；雜物放 `_local/`
 - 薪資：Google Sheet 是唯一來源、計算只在前端 `CapCalc`、apron 空間用 apron 薪資 →「薪資資料」
 - Pages 偶發 `Deployment failed` → `gh run rerun <id>`
+- 缺陣：判斷規則前後端成對（`absence_kind`⇔`Avail.isDnp`），教練沒排上場不算缺陣；用詞一律「缺陣」不寫「傷停」→「出賽與缺陣名單」
 
 ## Firestore 與快取
 - 新集合必做兩件事：`firestore.rules` 加 read 規則並發佈（漏了會 `Missing or insufficient permissions`）、Console 加 `*` 索引豁免（服務帳號改不了）→「Firebase 設定」

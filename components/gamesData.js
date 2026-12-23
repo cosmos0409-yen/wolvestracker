@@ -224,6 +224,26 @@ window.loadBlueprint = function (date) {
     return (mem[date] = p);
 };
 
+// 出賽與缺陣名單 wolves_games_index/{season}_{type}_avail（build_availability.py；Availability.js 用）。
+// 2025-26 起才有（要有 box score），沒有這份文件回 null。已結束的賽季存 window.Cache，當季每次讀最新
+window.loadAvail = function (season, type) {
+    if (!window.db || !window.firebaseModules) return Promise.resolve(null);
+    const key = `${season}_${type}`;
+    const mem = (window.__availMem = window.__availMem || {});
+    if (mem[key]) return mem[key];
+    const cacheable = season !== window.CURRENT_SEASON;
+    const c = cacheable ? window.Cache.get('av', key) : null;
+    if (c) return (mem[key] = Promise.resolve(c));
+    const { doc, getDoc } = window.firebaseModules;
+    const p = getDoc(doc(window.db, 'wolves_games_index', `${key}_avail`)).then(snap => {
+        const v = snap.exists() ? snap.data() : null;
+        if (v && cacheable) window.Cache.set('av', key, v, 30 * window.Cache.DAY);
+        return v;
+    });
+    p.catch(() => { if (mem[key] === p) delete mem[key]; });
+    return (mem[key] = p);
+};
+
 window.loadLineups = function (season, type) {
     if (!window.db || !window.firebaseModules) return Promise.resolve(null);
     const id = `${season}_${type}_lineups`;
