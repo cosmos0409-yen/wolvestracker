@@ -246,19 +246,19 @@
 
     // season／type：目前檢視的賽季與賽別（當季＝CURRENT_SEASON＋刊頭賽別；歷史＝期末快照那季）。
     // 球員視角沒有 pid（名單還沒到）時給空陣列。needs＝Period.needs()：條件戰績要的全隊／其他球員逐場
-    window.useSeasonGames = function ({ isCloud, season, type, viewMode, pid, needs, enabled = true }) {
+    window.useSeasonGames = function ({ isCloud, season, type, viewMode, pid, needs, enabled = true, waitPid = false }) {
         const [seasonGames, setSeasonGames] = useState(null); // null＝載入中
         useEffect(() => {
             if (!enabled || !isCloud || !window.loadSeasonGames) return;
             let cancelled = false;
             setSeasonGames(null);
             if (!season) { setSeasonGames([]); return; }
-            if (viewMode === 'PLAYER' && !pid) { setSeasonGames([]); return; }
+            if (viewMode === 'PLAYER' && !pid) { if (!waitPid) setSeasonGames([]); return; }   // waitPid：名單還沒到，不是沒有比賽
             window.loadSeasonGames(season, type, viewMode, viewMode === 'PLAYER' ? pid : null)
                 .then(({ games }) => { if (!cancelled) setSeasonGames(games); })
                 .catch(e => { console.error('season bundle load fail', season, type, e); if (!cancelled) setSeasonGames([]); });
             return () => { cancelled = true; };
-        }, [season, type, viewMode, pid, isCloud, enabled]);
+        }, [season, type, viewMode, pid, isCloud, enabled, !pid && waitPid]);
 
         // 期間＝條件時才讀需要的逐場（loadSeasonGames 有記憶體快取，切換不重讀）；換賽季先清掉別季的
         const [condTeam, setCondTeam] = useState(null);

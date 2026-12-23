@@ -47,7 +47,7 @@ const Masthead = ({
                     </div>
                 </div>
                 {/* 手機：搜尋放字標同一列右側；桌機在頁面入口最右邊 */}
-                <button type="button" onClick={onSearch} aria-label="搜尋球員、章節或賽季"
+                <button type="button" onClick={onSearch} aria-label="搜尋球員、章節、指標或賽季"
                     className="lg:hidden shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-xs text-slate-300">搜尋</button>
 
                 {/* 資料群組：主畫面才有（薪資頁、對戰有自己的範圍選單，單場頁只屬於那一場） */}
@@ -83,7 +83,7 @@ const Masthead = ({
                     <button type="button" onClick={onCap} aria-pressed={!!inCap} title="薪資結構、奢侈稅與門檻（Cap Sheet）"
                         className={navCls(inCap)}>薪資</button>
                     <span aria-hidden="true" className="hidden lg:block h-5 w-px bg-white/15" />
-                    <button type="button" onClick={onSearch} aria-label="搜尋球員、章節或賽季（快捷鍵 /）"
+                    <button type="button" onClick={onSearch} aria-label="搜尋球員、章節、指標或賽季（快捷鍵 /）"
                         className="hidden lg:inline-flex shrink-0 items-center gap-2 rounded-full border border-white/15 px-3.5 py-1.5 text-[13px] text-slate-400 hover:text-slate-100 hover:border-white/30">
                         搜尋<kbd className="rounded border border-white/20 px-1.5 font-mono text-[10px] text-slate-400">/</kbd>
                     </button>

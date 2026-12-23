@@ -132,12 +132,13 @@ const App = () => {
 
     // 當季依賽別過濾快照序列（歷史模式為單筆終點快照）；時光機日期＝selectedDate 或該賽別最新一天
     const stTypeLabel = seasonTypeView === 'regular' ? '例行賽' : '季後賽';
-    const teamSeq = isHistoryMode ? teamHistory : teamHistory.filter(d => d.seasonType === stTypeLabel);
-    const playerSeq = isHistoryMode ? playerHistory : playerHistory.filter(d => d.seasonType === stTypeLabel);
+    const teamSeq = isHistoryMode ? teamHistory : L.currentSeq(teamHistory, stTypeLabel);
+    const playerSeq = isHistoryMode ? playerHistory : L.currentSeq(playerHistory, stTypeLabel);
     const latestDate = (teamSeq[0] || playerSeq[0] || {}).date || '';
     const effectiveDate = selectedDate || latestDate;
     const teamIdx = L.seqIndex(teamSeq, effectiveDate, isHistoryMode);
     const playerIdx = L.seqIndex(playerSeq, effectiveDate, isHistoryMode);
+    const pendingOf = (seq) => L.seqPending({ isHistory: isHistoryMode, count: seq.length, stage: snaps.snapStage, stageReady: snaps.snapStageReady });
     // 何時要多讀快照（見 useSeasonSnapshots 的分段）：選了日期、開了走勢視窗 → 整季；
     // 目前賽別在已讀的範圍裡不足兩份 → 往下一段（3 天 → 10 天 → 整季），要等這一段兩個集合都到齊才判斷
     const needFullSnap = !isHistoryMode && !snapFull && curSnapReceived && (!!selectedDate || !!selectedCard);
@@ -169,7 +170,8 @@ const App = () => {
     const periodNeeds = (!isTeamView && activeTab === 'overview' && window.Period && window.Period.isActive(period))
         ? { ...periodNeeds0, team: true } : periodNeeds0;
     const { seasonGames, condTeam, condPlayers } = window.useSeasonGames({
-        isCloud, season: splitsBundle[0], type: splitsBundle[1], viewMode, pid: currentPlayerId, needs: periodNeeds, enabled: mainActive });
+        isCloud, season: splitsBundle[0], type: splitsBundle[1], viewMode, pid: currentPlayerId, needs: periodNeeds,
+        waitPid: pendingOf(playerSeq) || (!selectedPlayer && !!playerSeq[playerIdx]), enabled: mainActive });
 
     // 休賽期／資料陳舊提示（刊頭下的細條）
     const seasonStatus = useMemo(() => L.seasonStatus({
@@ -268,10 +270,13 @@ const App = () => {
     // 在 2026-27 名冊上、但所選賽季的快照裡沒有數據的球員（新援 / 尚未出賽者）。
     // availablePlayers 本體刻意不動——回補跑完後新援會自然出現在歷史快照裡，
     // 這一組只負責提供「從當季面板跳過去」的入口
+    // 名單還沒到時不列（否則整隊都會被標成「本季無數據」）
+    const rosterPending = !snapError && availablePlayers.length === 0 && (historyLoading || pendingOf(playerSeq));
     const missingRosterNames = useMemo(() => {
+        if (rosterPending) return [];
         const have = new Set(availablePlayers.map(window.nameKey));
         return (window.CURRENT_ROSTER_NAMES || []).filter(n => !have.has(window.nameKey(n)));
-    }, [availablePlayers]);
+    }, [availablePlayers, rosterPending]);
 
     // 空狀態要分三種，否則使用者只會看到一片沒有說明的空卡片：
     //   訂閱失敗 / 整個賽季一份快照都沒有 / 有快照但這個賽別沒有
@@ -287,6 +292,7 @@ const App = () => {
     const showSkeleton = !noCurrentSnapshots
         && (cloudConnecting || historyLoading || (teamHistory.length === 0 && playerHistory.length === 0 && isCloud)
             || (!isHistoryMode && !snapFullReady && teamSeq.length === 0 && playerSeq.length === 0)
+            || pendingOf(viewSeq)   // 另一份先到了，但目前看的這一份還沒到
             // 選了日期但整季還沒到：手上只有近期快照，硬顯示會把最新一天的數字標成所選日期
             || (!isHistoryMode && !!selectedDate && !snapFullReady));
 
@@ -607,9 +613,10 @@ const App = () => {
         rosterIds: isHistoryMode ? null : periodPlayers.map(p => Number(p.id)),
         nameOf: (pid) => ((periodPlayers.find(p => Number(p.id) === Number(pid)) || {}).name) || String(pid),
     };
-    const periodRes = periodOn && seasonGames ? window.Period.apply(seasonGames, period, periodCtx) : null;
+    const periodRes = periodOn && seasonGames && !pendingOf(viewSeq) ? window.Period.apply(seasonGames, period, periodCtx) : null;
     const periodRec = periodRes && (periodRes.cond === undefined || (periodRes.cond && periodRes.cond.ready)) ? window.Period.record(periodRes.games) : null;
-    const periodLabel = periodRes ? periodRes.label : (periodOn ? '條件' : '全季');
+    // 逐場還沒到也先寫對名稱（近 5 場、勝場…）；條件類沒資料時 Period 自己會回「條件」
+    const periodLabel = periodOn ? (periodRes || window.Period.apply([], period, periodCtx)).label : '全季';
     // 條件資料還沒到齊或沒填完（各章節顯示等待，不可先顯示全季數字）
     const periodWaiting = !!(periodOn && (!periodRes || (periodRes.cond !== undefined && !(periodRes.cond && periodRes.cond.ready))));
     const periodDates = periodOn && periodRes && !periodWaiting ? new Set(periodRes.games.map(g => g.date)) : null;
@@ -797,7 +804,7 @@ const App = () => {
             <window.RosterRail viewMode={viewMode} selectedPlayer={selectedPlayer} players={availablePlayers}
                 playerIdOf={playerIdOf} tagOf={tagOf} onTeam={() => setViewMode('TEAM')} onPlayer={pickPlayer}
                 missing={missingRosterNames} probing={probing} onProbe={onMissingPlayer} probeMsg={probeMsg}
-                probeTarget={probeTarget} onProbeHistory={jumpToPlayerHistory} loading={showSkeleton} />
+                probeTarget={probeTarget} onProbeHistory={jumpToPlayerHistory} loading={showSkeleton || rosterPending} />
 
             {!noCurrentSnapshots && (
                 <window.IdentityBar viewMode={viewMode} playerName={selectedPlayer} playerId={currentPlayerId} tag={selTag}

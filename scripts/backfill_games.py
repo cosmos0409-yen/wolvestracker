@@ -244,6 +244,8 @@ def main():
     parser.add_argument("--force", action="store_true", help="搭配 --blueprint-only：已存的也重抓")
     parser.add_argument("--dry-run", action="store_true", help="搭配 --clean-players／--playtype-only／--blueprint-only：只列出、不寫入")
     args = parser.parse_args()
+    if args.dry_run and not (args.clean_players or args.playtype_only or args.blueprint_only):
+        parser.error("--dry-run 只支援 --clean-players／--playtype-only／--blueprint-only；其他模式會真的寫入，所以不執行")
 
     if args.clean_players:   # 不碰 NBA：日期取自既有索引
         clean_players(nc.init_firebase(), args.season, args.type, args.dry_run)
@@ -273,7 +275,7 @@ def main():
 
     db = nc.init_firebase()
     # 寫比賽索引（前端單場日期選單用，避免讀 82 份文件）
-    if db:
+    if db and not args.dry_run:
         index_id = f"{season}_{args.type}"
         db.collection("wolves_games_index").document(index_id).set({
             "season": season, "seasonType": season_type_label,

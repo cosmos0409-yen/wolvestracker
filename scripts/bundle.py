@@ -204,6 +204,8 @@ def run_js_tests(node):
 
 
 def main():
+    for f in (sys.stdout, sys.stderr):
+        f.reconfigure(errors="replace")   # 主控台編碼是 cp950 時印不出測試報告的 ✖：換成 ?，不要整支中斷
     node = check_tools()
     DIST_DIR.mkdir(exist_ok=True)
     build_js(node)

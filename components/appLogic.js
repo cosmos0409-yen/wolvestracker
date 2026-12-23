@@ -89,6 +89,12 @@
         return null;
     };
 
+    // 當季某賽別的快照。切回當季時畫面上可能還留著歷史賽季那份（也有 seasonType，date 是賽季標籤）→ 要排除，否則會把舊賽季的數字標成當季
+    const currentSeq = (history, label) => (history || []).filter(d => d.seasonType === label && DATE_RE.test(d.date));
+
+    // 當季的球隊／球員快照是兩個查詢，先後到達：手上沒有這一份、而目前這一段還沒兩邊都到齊 → 還在載入，不可當成沒有資料
+    const seqPending = ({ isHistory, count, stage, stageReady }) => !isHistory && count === 0 && stageReady < stage;
+
     // 頭像列的球員名單：stats ∪ base（開季初 Synergy 尚未釋出時 stats 為空），依該份快照的輪換強度遞減。
     // 不用硬寫的先發名單（一份名單不可能同時對多個賽季正確，每次交易還要手改）。
     // 有 base 用場均分鐘；沒有（2025-26 早期快照）退回每場進攻總球權。尺度在「整份快照」擇一，不逐人混用
@@ -230,7 +236,7 @@
     };
 
     window.AppLogic = {
-        HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, rosterOrder, loadedSeasonKey,
+        HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, currentSeq, seqPending, rosterOrder, loadedSeasonKey,
         defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap, withShotProfile, teamStatus,
     };
 })();

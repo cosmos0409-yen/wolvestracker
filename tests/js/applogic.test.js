@@ -199,3 +199,18 @@ test('teamStatus：只在本季最新一場給值；戰績、主客、連勝敗�
     assert.equal(other.net, null, '聯盟表是別的賽別（場數對不上）不顯示');
     assert.equal(L.teamStatus({ ...base, preview: { ...preview, games: preview.games.slice(0, 1) } }).next, null, '沒有下一場');
 });
+
+test('seqPending：球隊、球員快照先後到達，還沒到的那一份是載入中，不是沒有資料', () => {
+    const P = (count, stageReady, stage = 0, isHistory = false) => L.seqPending({ isHistory, count, stage, stageReady });
+    assert.equal(P(0, -1), true);        // 這一段還沒兩份都到
+    assert.equal(P(3, -1), false);       // 自己已經到了
+    assert.equal(P(0, 0), false);        // 兩份都到了還是空的 → 真的沒有
+    assert.equal(P(0, 0, 2), true);      // 正在改讀整季
+    assert.equal(P(0, -1, 0, true), false);   // 歷史賽季一次讀一對，由 historyLoading 判斷
+});
+
+test('currentSeq：切回當季時，還留在手上的歷史賽季快照不可算成當季', () => {
+    const seq = [{ date: '2026-12-22', seasonType: '例行賽' }, { date: '2023-24', seasonType: '例行賽' }, { date: '2026-04-20', seasonType: '季後賽' }];
+    assert.deepEqual(plain(L.currentSeq(seq, '例行賽')), [seq[0]]);
+    assert.deepEqual(plain(L.currentSeq(null, '例行賽')), []);
+});

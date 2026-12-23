@@ -308,3 +308,10 @@ test('合成比較：兩組已併一行的「出手數／命中率」（全季�
     Q.add(one('三分出手數', 'FG3A', '0.3', '', '近 10 場（10 場）')); Q.add(one('三分命中率', 'FG3_PCT', '0.0', '%', '近 10 場（10 場）')); Q.merge(Q.items()[1].id);
     assert.equal(Q.canCompare(Q.items()[0], Q.items()[1]), false);
 });
+
+test('期間名稱：逐場資料還沒到也寫得出來（App 的期間膠囊）', () => {
+    const name = (pd) => w.Period.apply([], w.Period.parse(pd), {}).label;
+    assert.deepEqual(['last5', 'last10', 'W', 'home', 'month:2026-11'].map(name), ['近 5 場', '近 10 場', '勝場', '主場', '2026-11']);
+    assert.match(name('opp:DEN'), /^對 DEN/);
+    assert.equal(w.Period.apply([], { kind: 'cond', conds: [] }, {}).label, '條件');
+});
