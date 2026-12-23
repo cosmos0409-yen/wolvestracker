@@ -72,7 +72,7 @@
         const min = g && isNum(g.FRAMES) ? g.FRAMES / 600 : null;
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section title="進階追蹤" en="NBA Inside the Game" accent="green" sub="整季 · AWS 追蹤模型 · 名次在 NBA 公布的合格名單內排">
+                <UI.Section jump="追蹤" title="進階追蹤" en="NBA Inside the Game" accent="green" sub="整季 · AWS 追蹤模型 · 名次在 NBA 公布的合格名單內排">
                     <div className="grid gap-4 lg:grid-cols-2">
                         <Blk title="引力" en="Gravity · 比預期多吸引的防守壓迫">
                             {g ? (<>
@@ -223,7 +223,10 @@
 
     // ── 全隊總覽「灰狼進階追蹤排行」──
     // playerDoc：球員快照（名字為 key 的 gravity／leverage／shotq），ranks：快照的 ranks（當季才有；歷史賽季不顯示名次）
+    // 先列前 TOP 名，其餘按「顯示全部」（2026-12-23 起：手機一人一張卡片，九人占掉一個半螢幕）
+    const TOP = 3;
     const ItgTeamRanking = ({ playerDoc, periodOn }) => {
+        const [all, setAll] = React.useState(false);
         const gv = (playerDoc && playerDoc.gravity) || {};
         const names = Object.keys(gv).filter(n => has(gv[n], 'AVGGRAVITYSCORE')).sort((a, b) => gv[b].AVGGRAVITYSCORE - gv[a].AVGGRAVITYSCORE);
         if (!names.length) return null;
@@ -232,6 +235,7 @@
         const lev = (playerDoc.leverage || {}), sq = (playerDoc.shotq || {});
         const short = (n) => { const p = n.split(' '); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n; };
         const pid = (n) => gv[n].playerId;
+        const list = all ? names : names.slice(0, TOP);
         const cols = [
             { l: '引力', en: 'Gravity', v: n => gv[n].AVGGRAVITYSCORE, r: n => rk('gravity', n, 'AVGGRAVITYSCORE'), f: v => sg(v) },
             { l: '無球外線引力', en: 'Off-ball Perim.', v: n => gv[n].AVGOFFBALLPERIMETERGRAVITYSCORE, r: n => rk('gravity', n, 'AVGOFFBALLPERIMETERGRAVITYSCORE'), f: v => sg(v), desk: true },
@@ -243,9 +247,9 @@
         const rkCls = (c, r) => (!c.neutral && r && r <= 30 ? 'text-[#12A150]' : 'text-slate-500');
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section title="灰狼進階追蹤排行" en="NBA Inside the Game" accent="green" sub="整季 · 只列 NBA 公布名單裡的灰狼球員 · 小字＝聯盟名次 · 依引力排序">
+                <UI.Section jump="追蹤" title="灰狼進階追蹤排行" en="NBA Inside the Game" accent="green" sub="整季 · 只列 NBA 公布名單裡的灰狼球員 · 小字＝聯盟名次 · 依引力排序">
                     <ul className="grid gap-1.5 sm:hidden">
-                        {names.map(n => (
+                        {list.map(n => (
                             <li key={n} className="border border-white/[0.08] bg-white/[0.02] px-2.5 py-2">
                                 <div className="flex items-center gap-2 text-[13.5px] font-medium text-slate-100"><UI.Face id={pid(n)} name={n} size="sm" />{short(n)}</div>
                                 <div className="mt-1.5 grid grid-cols-4 border-t border-white/[0.08] pt-1.5">
@@ -268,7 +272,7 @@
                                 {cols.map(c => <th key={c.l} scope="col" className="whitespace-nowrap px-3 py-2 text-right font-normal"><span className="block text-[11px] text-slate-400">{c.l}</span><span className="font-mono text-[10px] text-slate-500">{c.en}</span></th>)}
                             </tr></thead>
                             <tbody>
-                                {names.map((n, i) => (
+                                {list.map((n, i) => (
                                     <tr key={n} className={`border-b border-white/[0.06] ${i % 2 === 0 ? 'bg-white/[0.015]' : ''}`}>
                                         <td className="whitespace-nowrap px-3 py-2 text-slate-200"><span className="inline-flex items-center gap-2"><UI.Face id={pid(n)} name={n} size="sm" />{short(n)}</span></td>
                                         {cols.map(c => { const v = c.v(n), r = c.r(n); return (
@@ -282,6 +286,7 @@
                             </tbody>
                         </table>
                     </div>
+                    {names.length > TOP && <UI.MoreBtn open={all} onClick={() => setAll(v => !v)}>{`顯示全部 ${names.length} 人`}</UI.MoreBtn>}
                     <p className="mt-2.5 text-[12px] text-slate-500">「—」＝未達 NBA 的出手門檻。資料：NBA Inside the Game。</p>
                 </UI.Section>
             </UI.Locked>

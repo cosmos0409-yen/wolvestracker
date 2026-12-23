@@ -126,7 +126,7 @@
         const mx = Math.max(1, ...s.moves.map(m => m.n));
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section title="持球分數" en="Handle Score · NBA Inside the Game" accent="amber"
+                <UI.Section jump="持球" title="持球分數" en="Handle Score · NBA Inside the Game" accent="amber"
                     sub="整季 · NBA 只收 60 分以上的持球片段 · 0～100，95 以上算頂尖">
                     <div className="grid gap-3.5 lg:grid-cols-[300px_1fr]">
                         <div className="min-w-0 border border-white/[0.08] p-3">

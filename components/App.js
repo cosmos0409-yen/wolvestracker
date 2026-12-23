@@ -784,6 +784,7 @@ const App = () => {
             )}
 
             <window.ChapterNav tabs={TABS} activeTab={activeTab} onTab={setActiveTab} viewSide={viewSide} onSide={setViewSide} seasonTag={chapterSeasonTag}
+                jump={activeTab === 'overview' && !noCurrentSnapshots}
                 periodPill={periodPill(true)} periodOn={periodOn}
                 below={<>
                     {periodOpen && window.PeriodPanel && (

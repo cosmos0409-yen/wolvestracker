@@ -145,7 +145,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                 <window.Highlights games={games} untilDate={untilDate} season={seasonAgg} n={hlN} subset={hlSubset} subsetLabel={isRecent ? res.label : ''} />
             )}
 
-            <UI.Section title={isRecent ? <span className="block truncate max-sm:text-[18px]">{res.label}</span> : '季平均'} en={isRecent ? 'Filtered Averages' : 'Season Averages'} accent="green"
+            <UI.Section jump="平均" title={isRecent ? <span className="block truncate max-sm:text-[18px]">{res.label}</span> : '季平均'} en={isRecent ? 'Filtered Averages' : 'Season Averages'} accent="green"
                 sub={[agg && !condWaiting ? `${agg.GP} 場${(agg.W || agg.L) ? ` · ${agg.W} 勝 ${agg.L} 敗` : ''}` : null, seasonLabel, untilDate ? `截至 ${untilDate}` : '整季',
                     isRecent ? '箭頭＝vs 全季' : null, '百分比以 Σ命中 ÷ Σ出手 重算'].filter(Boolean).join(' · ')}>
                 {condWaiting ? (
@@ -170,7 +170,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             </UI.Section>
 
             {playerAdvP && (
-                <UI.Section title="個人效率" en="Player Efficiency" accent="green" sub={periodSub(playerAdvP.cur.GP, playerAdvP.cur.advGP)}>
+                <UI.Section jump="效率" title="個人效率" en="Player Efficiency" accent="green" sub={periodSub(playerAdvP.cur.GP, playerAdvP.cur.advGP)}>
                     {playerAdvP.cur.GP === 0 ? <UI.Note>{selectedPlayer} 這個期間沒有出賽</UI.Note> : (
                         <UI.Ledger cols={UI.ledgerCols(PLAYER_ADV.length)}>
                             {PLAYER_ADV.map(m => (
@@ -185,7 +185,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             )}
 
             {hasPlayerAdv && !playerAdvP && (<UI.Locked on={periodOn}>
-                <UI.Section title="個人效率" en="Player Efficiency" accent="green"
+                <UI.Section jump="效率" title="個人效率" en="Player Efficiency" accent="green"
                     sub="比率類 · 整季快照（在場的進攻／防守效率見「在場／不在場」）">
                     <UI.Ledger cols={UI.ledgerCols(PLAYER_ADV.length)}>
                         {PLAYER_ADV.map(m => (
@@ -199,7 +199,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             </UI.Locked>)}
 
             {teamAdvP && (
-                <UI.Section title="全隊效率" en="Advanced" accent="green" sub={periodSub(teamAdvP.cur.GP, teamAdvP.cur.advGP)}>
+                <UI.Section jump="效率" title="全隊效率" en="Advanced" accent="green" sub={periodSub(teamAdvP.cur.GP, teamAdvP.cur.advGP)}>
                     <UI.Ledger cols={UI.ledgerCols(ADVANCED.length)}>
                         {ADVANCED.map(s => (
                             <UI.StatCell key={s.key} label={s.label} en={s.en} value={valOf(teamAdvP.cur[s.key], s)} unit={s.pct ? '%' : ''}
@@ -211,7 +211,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             )}
 
             {hasAdvanced && !teamAdvP && (<UI.Locked on={periodOn}>
-                <UI.Section title="全隊效率" en="Advanced" accent="green"
+                <UI.Section jump="效率" title="全隊效率" en="Advanced" accent="green"
                     sub={`每 100 回合效率與比率 · 整季快照${window.RankCtx ? ` · 小字為 ${(window.RankCtx.ranks.advanced || {})._n || window.LEAGUE_TEAMS} 隊聯盟名次` : ''}`}>
                     <UI.Ledger cols={UI.ledgerCols(ADVANCED.length)}>
                         {ADVANCED.map(s => (
@@ -237,7 +237,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             )}
 
             {ranked.length > 0 && (<UI.Locked on={periodOn}>
-                <UI.Section title="Playtype 強弱項" en="Strengths & Weaknesses" accent="green"
+                <UI.Section jump="Playtype" title="Playtype 強弱項" en="Strengths & Weaknesses" accent="green"
                     sub={`攻守兩面 · Synergy 聯盟百分位 · 只計每場回合數 ≥ ${MIN_POSS_PG} 的類型（回合數太少百分位會失真），不含 Misc`}>
                     {window.smallSampleNote(Math.max(...ranked.map(x => x.gp || 0)), 'Synergy 快照') && (
                         <div className="mb-4"><UI.Note tone="warn">{window.smallSampleNote(Math.max(...ranked.map(x => x.gp || 0)), 'Synergy 快照')}</UI.Note></div>
@@ -261,7 +261,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             </UI.Locked>)}
 
             {radarSlot && (<UI.Locked on={periodOn}>
-                <UI.Section title="雷達與疊加比較" en="Radar" accent="silver" sub="軸可自選；可疊加歷史賽季或同季隊友">
+                <UI.Section jump="雷達" title="雷達與疊加比較" en="Radar" accent="silver" sub="軸可自選；可疊加歷史賽季或同季隊友">
                     {radarSlot}
                 </UI.Section>
             </UI.Locked>)}
@@ -270,7 +270,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                 onoffNA 預設 null → 留隊球員、以及本來就沒抓 onoff 的舊賽季 doc，
                 行為與改動前完全相同（整段隱藏）。「舊季沒抓」不可冒充「跨隊不適用」 */}
             {!hasOnoff && onoffNA && (<UI.Locked on={periodOn}>
-                <UI.Section title="在場 / 不在場" en="On/Off Court" accent="blue"
+                <UI.Section jump="在場" title="在場 / 不在場" en="On/Off Court" accent="blue"
                     right={<span className="border border-white/15 px-1.5 py-0.5 text-[10px] text-slate-400">{window.NA_BADGE}</span>}>
                     <UI.Note>{onoffNA}</UI.Note>
                 </UI.Section>
@@ -278,7 +278,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
 
             {/* 期間篩選中（onoffP）：場次範圍依全隊，離場含該員沒上場的場次；離場是單場官方值加權的近似（≈） */}
             {hasOnoff && (<UI.Locked on={periodOn && !onoffP}>
-                <UI.Section title="在場 / 不在場" en="On/Off Court" accent="blue"
+                <UI.Section jump="在場" title="在場 / 不在場" en="On/Off Court" accent="blue"
                     sub={onoffP ? [`${res.label}（全隊 ${onoffP.cur.teamGP} 場，出賽 ${onoffP.cur.GP} 場）`, '離場含沒上場的場次', '篩選時不排名', '≈ 離場效率為單場官方值加權', '節奏＝每 48 分鐘回合（快慢，不分好壞）'].join(' · ')
                         : '球隊在該球員上場 / 下場時的每 100 回合效率與節奏（整季快照）· 節奏＝每 48 分鐘回合（快慢，不分好壞）'}>
                     <UI.Ledger cols="grid-cols-1 sm:grid-cols-2 md:grid-cols-4">
@@ -323,7 +323,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             )}
 
             {hasClutch && (<UI.Locked on={periodOn}>
-                <UI.Section title="Clutch" en="Per Game" accent="amber" sub="第四節或延長賽最後 5 分鐘、分差 5 分內（NBA 定義）· 整季快照 · 場均">
+                <UI.Section jump="Clutch" title="Clutch" en="Per Game" accent="amber" sub="第四節或延長賽最後 5 分鐘、分差 5 分內（NBA 定義）· 整季快照 · 場均">
                     <UI.Ledger cols={UI.ledgerCols(clutchMetrics.length)}>
                         {clutchMetrics.map(m => (
                             <UI.StatCell key={m.key} label={m.label} en={m.englishLabel} value={clutchEntity[m.key]} unit={m.unit}
@@ -335,9 +335,9 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
             </UI.Locked>)}
 
             {viewMode === 'TEAM' && lineups && lineups.length > 0 && (<UI.Locked on={periodOn}>
-                <UI.Section title="五人陣容" en="Lineups" accent="blue" sub="上場最久的 10 組，點欄位標題可改排序（效率值為每 100 回合，整季快照）"
+                <UI.Section jump="陣容" title="五人陣容" en="Lineups" accent="blue" sub="上場最久的 10 組，點欄位標題可改排序（效率值為每 100 回合，整季快照）"
                     right={lineupsHref && <a href={lineupsHref} className="inline-flex min-h-[24px] items-center whitespace-nowrap text-[12px] text-slate-300 hover:text-slate-50">看全部組合 →</a>}>
-                    <UI.DataTable caption="五人陣容進階數據" rows={lineups} exportTitle="五人陣容"
+                    <UI.DataTable caption="五人陣容進階數據" rows={lineups} exportTitle="五人陣容" limit={3} unit="組" exportAll
                         initialSort={{ key: 'MIN', dir: 'desc' }} rowKey={(r) => r.players} stackFirst
                         columns={[
                             { key: 'players', label: '陣容', align: 'left',

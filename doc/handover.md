@@ -1,6 +1,6 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-12-23（首頁加球隊現況列、概要改成焦點 → 題材 → vs 季平均優先；同日稍早：比較頁空白等四項修正）
+> 最後更新：2026-12-23（總覽縮短：單場數據收合、長表格先列前 3、跳到區塊；同日稍早：首頁加球隊現況列、概要改成焦點 → 題材 → vs 季平均優先；同日稍早：比較頁空白等四項修正）
 > 前一次：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
 
 ## 文件地圖與維護方式
@@ -183,6 +183,7 @@ wolvestracker/
 │   ├── SeasonPaceChart.js           ← 疊圖：LineOverlay（通用多序列折線）＋ SeasonPaceChart（賽季軌跡）
 │   ├── urlState.js                  ← 網址 hash 讀寫
 │   ├── Masthead.js / GameCalendar.js / RosterRail.js / IdentityBar.js / ChapterNav.js / CommandPalette.js ← 版面骨架、賽程月曆與快速搜尋
+│   ├── JumpBar.js                   ← 「跳到區塊」按鈕列（章節列底下，目前只有總覽）
 │   ├── PeriodControl.js             ← 全域期間的膠囊／面板（含條件編輯器）／手機提示列
 │   ├── appLogic.js                  ← App 的純計算 window.AppLogic（歷史快照轉換、快照定位與取值、季別提示、名單排序、防守缺資料說明、薪資膠囊、未開打場次、附加賽摘要、組合／比較頁狀態更新；有測試）
 │   ├── appData.js                   ← App 的資料載入 hooks：useCloudReady、useSeasonSnapshots（當季／歷史快照、跨季比較與雷達疊加）、useScheduleData（比賽索引、賽程、賽前預覽）、useSeasonGames（逐場 bundle、條件戰績逐場）
@@ -244,7 +245,7 @@ wolvestracker/
   - `test_consistency.py` 逐場對帳（少抓且有偏低場次才算異常、多的記 over、少但沒偏低場次記 drift、低次數欄位的 0 不算可疑、快照未涵蓋的場次不比）
   - `test_fetch_flow.py`＋`fake_nba.py` 抓取流程假資料（每日、只抓單場、強制快照、附加賽期間、季後賽首日補附加賽、歷史回補）：寫入哪些文件與結構、request 清單、旁路呼叫；**新增快照類別沒加進 `DATA_KEYS` 會失敗**；本地輸出經 `WOLVES_LOCAL_DIR` 導到暫存
   - `test_contracts.py` 前後端成對規則（同一組時間點兩邊算出的資料賽季／名冊賽季／美東日期、賽別標籤與 gameId 前綴、`INSIGHT_MARK_RULES`＝`HISTORY_RULES`、`tracking_zero_filled`⇔`cleanGameStats`、單場 `playtype` 欄位⇔`GamePT.derive` 與 `tab=pt`）；`test_game_playtype.py` 單場 Playtype 相減與寫入（假 Firestore）；前端 `gamept.test.js` 單場 Playtype 計算；`tests/js/eval_bundle.js` 讓 Python 在 Node 沙盒裡呼叫前端函式
-- 前端 `tests/js/*.test.js`：`static`（字型檔涵蓋介面與資料的每個中文字、字型與 React 版本、首頁不連第三方程式與字型、Service Worker 快取範圍）、`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常、全季對齊快照）、`compare`（用真的 React 把比較頁畫成 HTML，確認每個分頁、每個細項類別都有列；測其他頁面時照這個寫法，`load_bundle` 傳 `React`）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
+- 前端 `tests/js/*.test.js`：`static`（字型檔涵蓋介面與資料的每個中文字、字型與 React 版本、首頁不連第三方程式與字型、Service Worker 快取範圍）、`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常、全季對齊快照）、`compare`（用真的 React 把比較頁畫成 HTML，確認每個分頁、每個細項類別都有列；測其他頁面時照這個寫法，`load_bundle` 傳 `React`）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`overview`（跳到區塊判斷、長表格前 3 名、總覽區塊都有短名稱）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
 - 每批都做過「故意改壞」檢查（拿掉 `DATA_KEYS` 一欄、寬限天數改 0、季平均改逐場平均），測試都會失敗
 - 加測試：後端照 `test_*.py` 放 `tests/py/`（開頭 `import _common` 取得 scripts 路徑）；前端放 `tests/js/*.test.js`。沙盒建立的陣列／物件原型和 Node 主環境不同，`deepEqual` 前先 `JSON.parse(JSON.stringify(x))`
 
@@ -340,7 +341,7 @@ wolvestracker/
 ### 設計系統（2026-10，`components/ui.js` → `window.UI`）
 - 字體：`font-sans`＝Noto Sans TC（內文/中文）、`font-display`＝Barlow Condensed（大數字/標題）、`font-mono`＝JetBrains Mono（小標籤/NBA 原文/表格數字），定義在 `tailwind.config.js`，字型檔在 `dist/fonts/`，宣告在 `dist/app.css` 開頭
 - 背景：底色 `#0A1626`＋刊頭淡光暈＋極淡顆粒，寫在 `styles/app.css` 的 `@layer base`
-- 元件：`UI.StatCell`（指標格，數值三態：0 照常顯示／無資料「—」／不適用「—」+ tooltip）、`UI.Ledger`＋`UI.ledgerCols(n)`（細線數據表，依指標數選能整除的欄數）、`UI.PctBar`（百分位色階條，紅→月光銀→綠；**只給真的有 percentile 的資料**）、`UI.Delta`（漲跌）、`UI.DataTable`（可排序表格，手機首欄固定且限寬換行；`stackFirst` 時手機改成首欄獨占上方一行、數字欄收窄，五人陣容用）、`UI.Info` 的 `history`（點開才載入的補充段落，2026-11-04 歷史定位用）、`UI.scrollHint`（橫捲容器右緣陰影的 style 物件：還能往右捲時才出現，Box Score 與 DataTable 已套用；底色須為 #0A1626）
+- 元件：`UI.StatCell`（指標格，數值三態：0 照常顯示／無資料「—」／不適用「—」+ tooltip）、`UI.Ledger`＋`UI.ledgerCols(n)`（細線數據表，依指標數選能整除的欄數）、`UI.PctBar`（百分位色階條，紅→月光銀→綠；**只給真的有 percentile 的資料**）、`UI.Delta`（漲跌）、`UI.DataTable`（可排序表格，手機首欄固定且限寬換行；`stackFirst` 時手機改成首欄獨占上方一行、數字欄收窄，五人陣容用）、`UI.MoreBtn`（整列的「顯示全部／收合」按鈕，`DataTable limit` 與單場數據共用）、`UI.Info` 的 `history`（點開才載入的補充段落，2026-11-04 歷史定位用）、`UI.scrollHint`（橫捲容器右緣陰影的 style 物件：還能往右捲時才出現，Box Score 與 DataTable 已套用；底色須為 #0A1626）
 - 2026-10-24 補：`UI.TabBar`（sticky 分頁列，章節列／薪資頁／單場頁共用；`numbered` 標 01 02… 快捷鍵提示、`right` 放右側控制項、`bleed` 在 `<main>` 內用負邊距撐滿）、`UI.useTabKeys`（數字鍵切分頁）。新的分頁列一律用它，不要再複製一份 JSX
 - Phase 4 補：`UI.Section`（區塊標題＋小字原文＋說明＋右側操作，accent 色標保留舊色條語意：攻綠/守紅/Clutch 琥珀/結構藍；右側容器 `max-w-full`，手機上自行換行不撐寬頁面）、`UI.Note`（空狀態）、`UI.Chip`／`UI.selectClass`（篩選膠囊）
 - 新區塊一律用這些元件組，標籤寫「中文＋小字原文」，風格自動一致
@@ -348,6 +349,10 @@ wolvestracker/
 ### 各章節（2026-10 Phase 4）
 - **「全季」基本數據的來源**（2026-12-23 起）：身分列、總覽季平均、近期異動、Splits 先由逐場加總，再經 `GameAgg.withOfficial(agg, base)` 換成 NBA 整季快照的數字（10 項基本數據，只在兩邊場次相同時）。NBA 賽後會小幅修正，不換的話同一項會和防守、跨季差 0.1；轉隊球員、快照還沒更新時維持逐場加總
 - 總覽：季平均跟著全域期間（同一截至日，`GameAgg.aggregate`；全季只列身分列沒有的項目，篩選時列完整項目、箭頭＝vs 全季）；**Playtype 強弱項**（Synergy 百分位，門檻每場回合數 ≥ 1.0、排除 Misc；強項只列 ≥ 50、弱項只列 < 50——攻守百分位皆越高越好，已用資料驗證：防守 PPP 越低百分位越高；2026-11-20 起**進攻端／防守端並列**，桌機兩欄、手機上下排）；雷達移入；On/Off 顯示「在場 − 離場」差值；陣容手機只顯示姓氏
+  - **縮短頁面**（2026-12-23，樣張 `_mockup/overview-short.html`）：手機全隊 10.1 → 6.0 個螢幕、球員（LaMelo Ball）11.9 → 9.3。三個做法：
+    - **跳到區塊**（`JumpBar.js`，`ChapterNav` 的 `jump`）：清單從畫面上的 `data-jump` 讀，新區塊要給 `UI.Section jump="兩三個字"`、同頁不可重複（漏了 `tests/js/overview.test.js` 會失敗，但只檢查 `OverviewTab.js` 裡的區塊；放在其他檔的自己記得加）。最後幾塊太短捲不到頂，照使用者點的那一塊標示
+    - **先列前 3 名**：灰狼進階追蹤排行（`ItgPlayer.js` 的 `TOP`）、五人陣容（`DataTable limit={3} exportAll`）。排序、CSV 都是全部列；`exportAll`＝匯出配圖前先展開成全部（只給列數少的表用）
+    - **單場數據收合**：見「單場數據面板」
   - **攻守切換**（2026-11-20 起）：總覽不是 `sided` 章節，章節列不顯示攻守；雷達（`RadarPanel` 外層管攻守、`RadarBody` 以 `key` 重建換軸，主序列顏色依自己的攻守）與單場面板各自在標題旁有 `UI.Seg`（選項共用 `UI.SIDE_OPTIONS`），初始值＝全域 `viewSide`，之後互不影響
   - **期間篩選時跟著期間的效率三塊**（2026-11-20 起，讀 bundle 每場的 `adv`，見「單場數據」）：全隊效率（`GameAgg.teamAdvanced`）、個人效率（`playerAdvanced`）、在場／不在場（`onOff`）。沒篩選時照舊顯示整季快照與名次；篩選時顯示期間值、箭頭＝vs 全季（同一截至日）、**不排名**（聯盟名次只有整季資料）、近似值格子標「≈」（`StatCell approx`／`UI.ApproxMark`）。公式（2026-11-19 整季快照對帳）：
     - 精確：全隊進攻／防守效率＝Σ得分÷Σ回合（防守用對手得分與對手回合）、淨效率、節奏（依比賽分鐘加權）、TS%、eFG%、助攻率＝AST÷FGM、失誤率＝TOV÷回合（全隊精確項最大差 0.05）；球員 AST/TO、失誤率＝TOV÷(FGA＋0.44FTA＋AST＋TOV)、在場效率
@@ -676,6 +681,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 球員模式才顯示
 
 ### 單場數據面板（`SingleGamePanel.js`）
+- **預設收合**（2026-12-23 起）：只留一行結果（比分；球員另列得分、籃板、助攻或「這場沒有出賽」）與「看單場頁」，展開才有日期選單、攻守切換與各組數據。展開狀態存在模組變數，換球員、換章節保留，重新整理回到收合。收合時一樣讀那一份單場文件（和首頁共用快取），沒有多發請求
 - 當季模式下、球員/球隊視圖底部顯示；日期選單讀 `wolves_games_index/{season}_{seasonTypeView}`（隨例行/季後切換；`gamesIndex` state，一份 doc；只有已結束賽季走 `Cache` 的 `idx`（30 天），當季每次讀最新、空清單一律不快取——開季曾把空清單快取住導致單場入口消失）
 - 切換賽別後原選日期不在新清單 → 自動跳到新清單最後一場；缺值卡片顯示「—」（不印孤立單位）
 - 選日期後經 `gamesData.loadGameDocs(date)` 讀兩份單場文件（與單場頁共用快取，**未定稿 `final=false` 不寫入快取**），依攻守取 defs，**只渲染該實體有資料的群組**（`def.metrics.some(有值)`）→ 自動隱藏單場沒有的 DefenseBox/PlayType；投籃拆分（ShotProfile）由 `AppLogic.withShotProfile` 用本場出手與命中換算（分母為 0 顯示「—」）

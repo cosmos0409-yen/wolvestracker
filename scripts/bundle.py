@@ -97,6 +97,7 @@ ORDER = [
     "RosterRail.js",
     "IdentityBar.js",
     "PeriodControl.js",
+    "JumpBar.js",
     "ChapterNav.js",
     "CommandPalette.js",
     "appLogic.js",

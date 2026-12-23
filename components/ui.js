@@ -475,7 +475,8 @@ window.UI = (function () {
     // columns: [{ key, label, en, align:'left'|'right', render(row), sortValue(row), cellClass(row) }]
     // exportTitle：給了就在表格右上加「匯出」（PNG 配圖＋CSV）；CSV 值取 c.csv(r)，否則取 r[c.key] 原始值
     // stackFirst：手機（< sm）把第一欄移到該列上方獨占一行、數字欄收窄，給第一欄很長的表（五人陣容）——否則名字在窄欄折成好幾行、右側欄位被擠到畫面外
-    // limit：先排序全部列、只顯示前 limit 列，底下「顯示全部 N 列」（組合頁幾百組時用）；匯出 CSV 一律是全部列。unit：按鈕上的量詞
+    // limit：先排序全部列、只顯示前 limit 列，底下「顯示全部 N 列」（組合頁、總覽五人陣容）；匯出 CSV 一律是全部列。unit：按鈕上的量詞
+    // exportAll：匯出配圖前先展開成全部列（列數少的表用；組合頁幾百組不可用，圖會長到不能看）
     // exportSource：匯出的資料來源說明（預設 NBA.com）
     // ── 官方大頭貼（2026-12-19 起全站一律用這裡，不在各檔自己寫 <img>）──
     // 來源 cdn.nba.com 的 260x190（每張約 15 KB、瀏覽器快取 12 小時；查不到人時 NBA 回通用剪影，不算錯誤）。
@@ -526,10 +527,18 @@ window.UI = (function () {
         </div>
     );
 
+    // 展開／收合一段內容的整列按鈕（長表格先列前幾名、總覽單場數據）。children＝收合時的字，展開後固定寫「收合」
+    const MoreBtn = ({ open, onClick, children, className = 'mt-2' }) => (
+        <button type="button" aria-expanded={!!open} onClick={onClick} data-export-hide
+            className={`block min-h-[36px] w-full border border-white/[0.12] px-3 text-center text-[12.5px] text-slate-300 hover:border-white/30 hover:text-slate-50 ${className}`}>
+            {open ? '收合 ▴' : <>{children} ▾</>}
+        </button>
+    );
+
     // mobileCard：給了就在手機（< sm）改成一列一張卡片（數字旁直接標名稱，不靠表頭對欄），桌機照舊是表格。
     //   mobileSort：手機排序鈕 [{ key（欄位 key）, label, dir: 'asc'|'desc' }]；手機沒有表頭可點，所以另給。
     //   排序、limit「顯示全部」、匯出都和表格共用同一份狀態
-    const DataTable = ({ columns, rows, initialSort = null, rowKey = (r, i) => i, caption, exportTitle, exportSource, stackFirst = false, limit = 0, unit = '列', mobileCard = null, mobileSort = null }) => {
+    const DataTable = ({ columns, rows, initialSort = null, rowKey = (r, i) => i, caption, exportTitle, exportSource, stackFirst = false, limit = 0, unit = '列', exportAll = false, mobileCard = null, mobileSort = null }) => {
         const [sort, setSort] = React.useState(initialSort);   // { key, dir: 'asc'|'desc' }
         const cardRef = React.useRef(null);
         const [showAll, setShowAll] = React.useState(false);
@@ -557,7 +566,10 @@ window.UI = (function () {
         });
         const shown = limit && !showAll ? sorted.slice(0, limit) : sorted;
         // 匯出圖片：手機上表格是隱藏的，改拍卡片清單
-        const exportNode = () => (wrapRef.current && wrapRef.current.offsetParent !== null ? wrapRef.current : cardRef.current || wrapRef.current);
+        const exportNode = () => {
+            if (exportAll && limit && !showAll) window.ReactDOM.flushSync(() => setShowAll(true));
+            return wrapRef.current && wrapRef.current.offsetParent !== null ? wrapRef.current : cardRef.current || wrapRef.current;
+        };
         return (
             <div>
             {exportTitle && (
@@ -634,12 +646,7 @@ window.UI = (function () {
                 </table>
             </div>
             {limit > 0 && sorted.length > limit && (
-                <div className="mt-3 flex justify-center">
-                    <button type="button" onClick={() => setShowAll(v => !v)}
-                        className="min-h-[28px] rounded-full border border-white/15 px-4 text-[12px] text-slate-300 hover:border-white/30 hover:text-slate-50">
-                        {showAll ? '收合' : `顯示全部 ${sorted.length} ${unit}`}
-                    </button>
-                </div>
+                <MoreBtn open={showAll} onClick={() => setShowAll(v => !v)}>{`顯示全部 ${sorted.length} ${unit}`}</MoreBtn>
             )}
             </div>
         );
@@ -740,8 +747,9 @@ window.UI = (function () {
 
     // 區塊：取代舊的「左色條大框」。accent 保留原本色條語意（攻綠/守紅/Clutch 琥珀/結構藍），縮成標題前的小色標
     const ACCENT = { green: 'bg-[#12A150]', red: 'bg-[#EF4444]', blue: 'bg-[#236192]', amber: 'bg-amber-400', silver: 'bg-[#C4CED2]' };
-    const Section = ({ title, en, sub, right, accent, children, className = '' }) => (
-        <section className={className}>
+    // jump：出現在「跳到區塊」按鈕列的短名稱（JumpBar.js，目前只有總覽有那一列）；同一頁不可重複
+    const Section = ({ title, en, sub, right, accent, children, className = '', jump }) => (
+        <section className={className} data-jump={jump}>
             <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-white/15 pb-2.5">
                 <div className="min-w-0">
                     <h2 className="flex items-baseline gap-2 text-[20px] font-bold leading-tight text-slate-50">
@@ -844,5 +852,5 @@ window.UI = (function () {
         }
     }
 
-    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, Face, FaceStack, FaceTiles, headshotUrl, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
+    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, MoreBtn, Face, FaceStack, FaceTiles, headshotUrl, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
 })();

@@ -385,7 +385,7 @@
         const R = I().RULES;
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section title="最佳搭檔" en="Best Partners" accent="green"
+                <UI.Section jump="搭檔" title="最佳搭檔" en="Best Partners" accent="green"
                     sub={`全季 · 二人組合依淨效率、擋拆依每回合得分排序 · 「最常」＝一起最多的那一位（不在前 ${R.bestTop} 時才補上）`}>
                     <div className="grid gap-4 lg:grid-cols-2">
                         <div className="border border-white/[0.08] p-3">
