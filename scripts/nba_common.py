@@ -370,7 +370,8 @@ RANK_SKIP = {"GP", "MIN", "AVG_REB_DIST", "*_OPP_FGA",
 # suspect_ratio：異常欄位裡低於本季中位數這個比例的場次列為可疑；min_games：本季少於幾場不比（中位數不穩）
 # suspect_min_median：本季中位數低於這個值的欄位不找可疑場次（一場 1～2 次的欄位，0 和 1 分不出是少抓還是真的沒有）
 # 2026-11-26 起只有「有可疑場次」才通知；逐場少但找不到偏低場次的放 info.drift 只記 log
-# （11/25～26 前場地板球 −11.8%、干擾兩分 −3.5% 誤報：NBA 重查 11/21 前場地板球確實 0，落差是賽後修正與整季兜不攏，重抓補不回來）
+# （11/25～26 前場地板球 −11.8%、干擾兩分 −3.5%：偏低的不是列出來的可疑日期，而是 NBA 事後修正了別場；
+# 拚搶數據現在由 refresh_hustle.py 每週重查補上，見 merge_hustle）
 CONSISTENCY_RULES = {"rel": 0.03, "abs": 3, "suspect_ratio": 0.7, "suspect_min_median": 5, "min_games": 5}
 # 不能加總比對的欄位（平均型、場數、勝負；TIME_OF_POSS 在 NBA 單日 DateFrom=DateTo 與整季快照口徑固定差 ~31%，如 21.6 vs 16.4 分鐘）
 CONSISTENCY_SKIP = {"GP", "W", "L", "MIN", "AVG_REB_DIST", "PTS_PER_TOUCH", "D_GP", "TIME_OF_POSS"}
@@ -400,7 +401,7 @@ def consistency_issues(team_snapshot, bundle_games, rules=None):
     只比快照已涵蓋的場次＝依日期排序的前 base.GP 場（昨晚剛抓、快照還沒算進去的場次不比）。
     **只把「逐場比快照少、而且找得到偏低場次」（少抓）當異常**：逐場比快照多的放 info.over——2026-11-15～16 卡位逐場多 3 次（+4.8%）
     連報兩天，那是 NBA 整季與單場兜不攏；逐場少但沒有偏低場次的放 info.drift——2026-11-25～26 前場地板球、干擾兩分誤報，
-    是 NBA 賽後小幅修正（每場 ±1），重抓也補不回來。兩者都只記 log、不通知。
+    多半是 NBA 賽後修正，拚搶數據由每週的 refresh_hustle.py 補上。兩者都只記 log、不通知。
     回傳 (issues, info)：issues＝[{cat, key, label, bundle_sum, snap_total, pct, suspects[(date, value)]}]（落差大的在前，suspects 一定非空）；
     info＝{n_games, n_fields, skipped（逐場沒有這欄或缺場）, over／drift（格式同 issues、沒有 suspects）, reason（沒比的原因）}"""
     r = dict(CONSISTENCY_RULES, **(rules or {}))
@@ -1978,6 +1979,49 @@ def fetch_hustle(season, season_type_api, player_or_team="Player", game_date=Non
             results[ident] = {}
         apply_fields(results[ident], row, headers_list, hustle_fields)
     return results
+
+
+HUSTLE_MIN_KEEP = 0.7   # 重查時干擾投籃掉到原本的幾成以下就不採用（NBA 回半成品或改到不合理）
+
+
+def merge_hustle(team_doc, player_doc, teams, players):
+    """把重查的拚搶數據併進既有單場文件（純函式，refresh_hustle.py 用）。
+    team_doc／player_doc：wolves_team_games／wolves_player_games 文件；
+    teams／players：fetch_hustle 單日結果（球隊 key 為 'MIN'／TEAM_ID、球員 key 為 PlayerID）。
+    只改文件裡已經有的 HUSTLE_FIELDS 欄位：不新增欄位、不動其他數據；NBA 沒回的球員維持原值。
+    回傳 {error, changes, team_update, player_update}；error 非空＝整場不採用（缺灰狼或對手、球員空的、數字異常變少）。
+    changes＝[(誰, 欄位, 舊值, 新值)]，誰＝'MIN'／對手 TEAM_ID／球員名。"""
+    out = {"error": "", "changes": [], "team_update": {}, "player_update": {}}
+    keys = [f[0] for f in HUSTLE_FIELDS]
+    opp_id = str(team_doc.get("oppId") or "")
+    sides = [("MIN", "stats")] + ([(opp_id, "opp")] if opp_id and team_doc.get("opp") else [])
+    if not players:
+        out["error"] = "NBA 沒有回球員資料"
+        return out
+    for who, _field in sides:
+        if not teams.get(who):
+            out["error"] = f"NBA 沒有回 {'灰狼' if who == 'MIN' else '對手'} 的球隊資料"
+            return out
+    for who, field in sides:
+        old, new = (team_doc.get(field) or {}).get("CONTESTED_SHOTS") or 0, teams[who].get("CONTESTED_SHOTS") or 0
+        if new < old * HUSTLE_MIN_KEEP:
+            out["error"] = f"干擾投籃從 {old:g} 掉到 {new:g}，數字不合理，不採用"
+            return out
+
+    def merged(who, rec, fresh):
+        rec = dict(rec or {})
+        for k in keys:
+            if k in rec and k in fresh and rec[k] != fresh[k]:
+                out["changes"].append((who, k, rec[k] or 0, fresh[k]))
+                rec[k] = fresh[k]
+        return rec
+
+    out["team_update"] = {field: merged(who, team_doc.get(field), teams[who]) for who, field in sides}
+    out["player_update"] = {
+        field: {name: merged(name, rec, players.get(str((rec or {}).get("playerId")), {}))
+                for name, rec in player_doc[field].items()}
+        for field in ("players", "oppPlayers") if player_doc.get(field)}
+    return out
 
 
 # ==========================================

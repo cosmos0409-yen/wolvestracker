@@ -104,7 +104,7 @@ python -m http.server 8000
 
 ## 部署設定
 
-- **排程**：Windows 工作排程器四個工作——`WolvesTracker`（每日 03:00 抓取＋薪資同步）、`WolvesWatchdog`（15:00 看門狗補抓）、`WolvesWatchdogMorning`（早上補跑主排程）、`WolvesShotchart`（每週一投籃熱圖）；建立指令與設定見 handover「自動化排程」
+- **排程**：Windows 工作排程器四個工作——`WolvesTracker`（每日 03:00 抓取＋薪資同步）、`WolvesWatchdog`（15:00 看門狗補抓）、`WolvesWatchdogMorning`（早上補跑主排程）、`WolvesShotchart`（每週一投籃熱圖＋拚搶數據重查）；建立指令與設定見 handover「自動化排程」
 - **Firebase**：專案 `wolves-traker`；本地寫入憑證 `firebase-key.json`（在 .gitignore，勿提交）；安全規則在 repo 的 `firestore.rules`（公開唯讀、只有後端服務帳號寫入）。**新增集合必在 `firestore.rules` 加 read 規則並發佈、在 Console 加 `*` 索引豁免**，集合清單見 handover「Firebase 設定」「Firebase 資料結構」
 - **GitHub Pages**：`main` 分支根目錄直接部署 `index.html`
 

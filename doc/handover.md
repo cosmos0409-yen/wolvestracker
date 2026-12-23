@@ -61,8 +61,9 @@
 ### 指令完整參數
 
 - 每日抓取：`python scripts/fetch_data.py`（賽別依全聯盟賽程判斷 `nba_common.get_season_type()`：例行賽／季後賽最後一場隔天為止；賽程上有灰狼附加賽（gameId 005）的日子是**附加賽**，只擷取單場＋更新預覽、不寫快照；開季前、灰狼沒打的附加賽空檔、季後賽結束都當休賽期跳過，賽程檔抓不到才退回日期規則；Synergy 與 base 都空才當被擋而終止，開季 Synergy 未釋出照常寫入；補期末快照用 `--force-type playoffs --date YYYY-MM-DD`；只抓缺漏單場 `--games-only`；每次執行寫 `fetch_status.json`，被擋結束碼 2；開頭連續 3 項失敗就提前結束，`nba_common.enable_block_guard`）
-- 看門狗：排程 `WolvesWatchdog` 台北 15:00 跑 `python scripts/watchdog.py`（主排程沒完成 → 完整補抓、昨晚那場缺 → `--games-only`，有補抓或失敗才跳桌面通知，log `watchdog_log.txt`）；早上排程 `WolvesWatchdogMorning`（09:00＋登入＋解鎖，跑 `--morning`：只在 03:00 主排程今天沒完成時完整補抓，今天已失敗過就不重試、留給 15:00，否則不發 request 直接結束）；手動 `--dry-run`（只判斷）／`--test-notify`；主排程跑超過 60 分鐘就放棄這次補抓（不並行）；`run_watchdog.bat` 的 stderr 不可導到 `watchdog_log.txt`（檔案鎖），補抓輸出遇 `fetch_log.txt` 被鎖改寫 `fetch_log_watchdog.txt`；15:00 那次最後一步「逐場對帳」（全隊逐場 bundle 加總 vs 整季快照，0 request，門檻 `nba_common.CONSISTENCY_RULES`，只在逐場比快照少**而且找得到偏低場次**（少抓）時通知、log 附重抓指令；逐場比快照多、或逐場少但沒有偏低場次（NBA 賽後小幅修正，重抓補不回來）的只記 log；本季中位數低於 5 的低次數欄位（地板球、製造進攻犯規等）不找可疑場次；手動 `--check-data [--dry-run]`）
+- 看門狗：排程 `WolvesWatchdog` 台北 15:00 跑 `python scripts/watchdog.py`（主排程沒完成 → 完整補抓、昨晚那場缺 → `--games-only`，有補抓或失敗才跳桌面通知，log `watchdog_log.txt`）；早上排程 `WolvesWatchdogMorning`（09:00＋登入＋解鎖，跑 `--morning`：只在 03:00 主排程今天沒完成時完整補抓，今天已失敗過就不重試、留給 15:00，否則不發 request 直接結束）；手動 `--dry-run`（只判斷）／`--test-notify`；主排程跑超過 60 分鐘就放棄這次補抓（不並行）；`run_watchdog.bat` 的 stderr 不可導到 `watchdog_log.txt`（檔案鎖），補抓輸出遇 `fetch_log.txt` 被鎖改寫 `fetch_log_watchdog.txt`；15:00 那次最後一步「逐場對帳」（全隊逐場 bundle 加總 vs 整季快照，0 request，門檻 `nba_common.CONSISTENCY_RULES`，只在逐場比快照少**而且找得到偏低場次**（少抓）時通知、log 附重抓指令；逐場比快照多、或逐場少但沒有偏低場次（多半是 NBA 賽後修正，拚搶數據由每週重查補上）的只記 log；本季中位數低於 5 的低次數欄位（地板球、製造進攻犯規等）不找可疑場次；手動 `--check-data [--dry-run]`）
 - 投籃熱圖：每日抓取已順帶增量（定稿場次每場 1 request 併入 `wolves_shotcharts`，以全隊文件 `gameDates` 判斷已併入）；每週整季重抓 `python scripts/fetch_shotchart.py` 對帳＋更新受助攻比例（跨季重跑 `--season 2024-25 --type regular`）
+- 拚搶數據賽後重查：`python scripts/refresh_hustle.py`（每週一接在投籃熱圖後面，重查最近 14 天的場次，每場 2 requests；`--days N`／`--dates`／`--all`／`--dry-run`）。規則見「單場數據」
 - 單場回補：`python scripts/backfill_games.py --season 2024-25 --type regular`（附加賽 `--type playin`，回補後 `build_bundles.py --season X --type playin`；2022-23 兩場已補）（補失敗場 `--dates 2024-11-21,2025-01-09`；只補 box score `--box-only`，每場 4 requests，2025-26 已補；已有 box 只補進階＋單場 On/Off `--adv-only`，每場 2 requests，2026-27 起才有；已有 box 只重抓單場 On/Off `--onoff-only`，每場 1 request（2026-11-21 補存不在場節奏時用，2026-27 起已補）；已有單場只補灰狼球員的最近防守者類別 `--matchup-only [--matchup-cats 2PT,Rim]`，每類每場 1 request，2026-27 起已補；由每日快照相減重算單場 Playtype `--playtype-only [--dry-run]`，0 request，2026-27 起才有材料）
 - 單場球員混入外隊：`backfill_games.py --season X --type Y --clean-players --dry-run`（多欄位對帳，0 request；確認後拿掉 `--dry-run` 寫入→`build_bundles.py`→前端單場快取鍵換版，見 doc/handover.md；2022-23～2025-26 已清）
 - 歷史回補：`python scripts/backfill_history.py --season 2024-25 --type regular`（完整類別終點快照；只補 Hustle 欄位加 `--only-hustle`、只補全隊最近防守者加 `--only-team-matchup`（4 requests）；只補最近防守者指定類別（球員＋全隊）加 `--only-matchup [--matchup-cats 2PT,Rim]`，每類每份 2 requests，2022-23 起兩分／護框已補；只補球員進階＋得分組成（含全隊進階）加 `--only-adv-scoring`，每份 6 requests，2022-23 起已補；只補組合頁文件加 `--only-lineups`，每份 3 requests，2022-23 起已補）
@@ -131,6 +132,7 @@
 - 最近防守者（Defense Dashboard）：類別在 `nba_common.MATCHUP_CATEGORIES`（總體／三分／兩分／籃下 < 6 Ft，加類別加一列；單場對手只抓 `MATCHUP_OPP_CATEGORIES`）；「vs 平常」（`*_PLUSMINUS`）期間值一律用 `GameAgg.NORMAL_DEFS` 依出手數加權；小樣本門檻 `DEF_SHOT_RULES`（整季／期間 < 20 次標「樣本小」、單場 < 3 次 vs 平常不計），格子給 `att`／`signed`；逐場的「平常」是擷取當下的射手本季命中率，會漂移（見 doc/handover.md）
 - 逐場重算規則都在 `GameAgg`：命中率類 `RATIO_DEFS`（含三分出手占比 `FG3A_FREQ`）、eFG `EFG_DEFS`、真實命中率 `TS_DEFS`、沒存分子的比率用 `WAVG_DEFS` 依權重欄加權（如切入助攻率 × 切入次數）；新增比率指標先決定走哪一種，不可落到逐場直接平均
 - 總覽的全隊效率、個人效率（`playerAdvancedDefs`）、在場／不在場：沒篩選時顯示整季快照（含名次）；篩選期間時改用 `GameAgg.teamAdvanced`／`playerAdvanced`／`onOff` 讀 bundle 的 `adv` 重算（2026-11-20 起，公式與近似值見「各章節」總覽），沒有 `adv` 的賽季（2025-26 以前）效率類顯示「—」。得分組成（`scoringShareDefs`／`scoringSituationDefs`）：篩選時四項占比與禁區得分改用 `GameAgg.scoringMix`，快攻／二波／失誤後得分與造成犯規逐場沒有 → 格子變淡（2026-11-21 起）；`TM_TOV_PCT` 在 API 已是百分比，欄位表不乘 100；全隊 Misc 沒有 `PFD`
+- **拚搶數據（`HUSTLE_FIELDS`）NBA 賽後會陸續修正**，單場文件定稿後不再抓就會停在舊數字（2026-12-23 查證：30 場有 23 場至少一項被改過；11/29 地板球 1→6 約 4 天後才改）。NBA 現在的單場加總與整季累計完全一致，重抓就補得回來 → 每週 `refresh_hustle.py` 重查最近 14 天。規則在 `nba_common.merge_hustle`：只改文件裡已有的拚搶欄位（灰狼與對手的球隊、球員），其他一律不動；NBA 沒回灰狼／對手／球員，或干擾投籃掉到原本七成以下就整場不採用；兩份單場文件一起寫。本季單場快取只有 1 天，不必換版；重查舊賽季才要 `CACHE_NS.gc.ver`、`gb.ver` +1
 - 單場 Tracking 是賽後 12 小時內擷取，NBA 之後可能補正（2026-11-12 發現開季頭 4 場切入次數少一半）；看門狗每天自動比對全隊，通知後用 `backfill_games.py --dates` 重抓（見 doc/handover.md FAQ）
 - 最近防守者的「場均」分母只算有防守到出手的場次（快照另存 `D_GP`）：「樣本小 · N 次」用場均 × `D_GP`，不可用 base 出賽場數
 - 單場數值讀進來一律經 `cleanGameStats`／`cleanGameDoc`（`gamesData.js`）：NBA 未釋出時回的 C&S／Pull Up「整組 0」（同時缺 `TOUCHES`）與 0 分母命中率清成 `null` 顯示「—」，不當真的 0；新增讀 bundle／單場文件的地方要套用。抓取端同規則 `nba_common.tracking_zero_filled` 標 `partial` 讓每日補抓重抓，改規則兩邊一起改
@@ -211,6 +213,7 @@ wolvestracker/
 │   ├── watchdog.py                  ← 每日抓取看門狗（15:00 檢查、分級補抓、最後逐場對帳、桌面通知；--dry-run／--test-notify／--check-data）
 │   ├── backfill_history.py          ← 歷史賽季回補腳本（import nba_common；--only-hustle／--only-team-matchup／--only-matchup／--only-adv-scoring／--only-lineups／--only-itg 只補單項）
 │   ├── fetch_shotchart.py           ← 投籃熱圖爬蟲（每週，逐球員 + 全隊）
+│   ├── refresh_hustle.py            ← 拚搶數據賽後重查（每週，接在投籃熱圖後面；只更新既有單場的 HUSTLE_FIELDS，再重建 bundle 與題材）
 │   ├── backfill_games.py            ← 單場數據回補（DateFrom=DateTo 逐場；--index-only 產索引；--box-only 只補 box score；--adv-only 已有 box 的場次只補進階＋單場 On/Off；--matchup-only 只補灰狼球員的最近防守者指定類別；--blueprint-only 只補賽後 Blueprint；--clean-players 對帳剔除非當時隊員）
 │   ├── sync_salary.py               ← 薪資同步：Google Sheet 發佈的 CSV → wolves_salary/main（每日排程順跑）
 │   ├── build_preview.py             ← 賽前預覽：賽程檔＋30 隊數據 → wolves_games_index/{season}_preview（每日由 fetch_data 呼叫；--dry-run）
@@ -227,7 +230,7 @@ wolvestracker/
 ├── fetch_status.json                ← fetch_data.py 執行結果（看門狗讀；本機產物，不進版控）
 ├── watchdog_log.txt                 ← 看門狗每日一行結論（watchdog_err.log 收未捕捉例外；皆不進版控）
 ├── _salary_seed/                    ← 薪資 Sheet 的本地參考副本（未進版控；Sheet 才是資料來源）
-├── run_shotchart.bat                ← Windows 排程：每週投籃熱圖
+├── run_shotchart.bat                ← Windows 排程：每週投籃熱圖＋拚搶數據重查
 ├── _local/                          ← 本機雜物（不進版控）：backfill/ 回補驗證檔（backfill_history.py 寫這裡）、logs/ 舊 log 與封存的 fetch_log、debug/ 早期除錯腳本
 └── doc/
     ├── handover.md                  ← 本文件（現況）
@@ -248,6 +251,7 @@ wolvestracker/
   - `test_now_east.py` 美東時間（zoneinfo vs 手寫夏令規則逐時比對 2024–2030、夏令切換、賽季界線）
   - `test_ranks.py` 全隊／球員聯盟名次（方向、並列、RANK_SKIP、合格門檻、出手門檻、參考名次）
   - `test_consistency.py` 逐場對帳（少抓且有偏低場次才算異常、多的記 over、少但沒偏低場次記 drift、低次數欄位的 0 不算可疑、快照未涵蓋的場次不比）
+  - `test_refresh_hustle.py` 拚搶數據重查（只改拚搶欄位、缺資料或數字異常變少就整場不採用、試跑不寫入、各賽別最近場次、未定稿不碰）
   - `test_fetch_flow.py`＋`fake_nba.py` 抓取流程假資料（每日、只抓單場、強制快照、附加賽期間、季後賽首日補附加賽、歷史回補）：寫入哪些文件與結構、request 清單、旁路呼叫；**新增快照類別沒加進 `DATA_KEYS` 會失敗**；本地輸出經 `WOLVES_LOCAL_DIR` 導到暫存
   - `test_contracts.py` 前後端成對規則（同一組時間點兩邊算出的資料賽季／名冊賽季／美東日期、賽別標籤與 gameId 前綴、`INSIGHT_MARK_RULES`＝`HISTORY_RULES`、`tracking_zero_filled`⇔`cleanGameStats`、單場 `playtype` 欄位⇔`GamePT.derive` 與 `tab=pt`、期間 `_pt` 文件⇔`PtPeriod.sum`）；`test_game_playtype.py` 單場 Playtype 相減與寫入（假 Firestore）；前端 `gamept.test.js` 單場 Playtype 計算；`tests/js/eval_bundle.js` 讓 Python 在 Node 沙盒裡呼叫前端函式
 - 前端 `tests/js/*.test.js`：`static`（字型檔涵蓋介面與資料的每個中文字、字型與 React 版本、首頁不連第三方程式與字型、Service Worker 快取範圍）、`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常、全季對齊快照）、`compare`（用真的 React 把比較頁畫成 HTML，確認每個分頁、每個細項類別都有列；測其他頁面時照這個寫法，`load_bundle` 傳 `React`）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`overview`（跳到區塊判斷、長表格前 3 名、總覽區塊都有短名稱）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
@@ -438,7 +442,7 @@ wolvestracker/
 | `WolvesTracker` | 每日 03:00（喚醒＋錯過補跑＋用電池可跑） | `run_fetch.bat` | 抓累積快照（與前一筆完全相同則跳過寫入）＋補抓單場（有新場次就重算單場題材 `build_insights`）＋寫賽前預覽 `build_preview`（+1 request）；接著跑 `sync_salary.py`（休賽期也會跑） | `fetch_log.txt` |
 | `WolvesWatchdog` | 每日 15:00（喚醒＋錯過補跑＋用電池可跑，上限 2 小時） | `run_watchdog.bat` | 看門狗：主排程沒完成 → 完整補抓；昨晚那場缺 → 只抓單場；有補抓或失敗才跳桌面通知；最後一步逐場對帳（2026-11-13 起，0 request，逐場少且有偏低場次才通知） | `watchdog_log.txt`（補抓過程併入 `fetch_log.txt`，標頭 `=== [watchdog] ...`；被主排程鎖住時寫 `fetch_log_watchdog.txt`） |
 | `WolvesWatchdogMorning` | 每日 09:00＋登入＋解鎖螢幕（2026-10-28 起） | `run_watchdog.bat --morning` | 早上看門狗：03:00 主排程今天該跑卻沒完成 → 完整補抓；已完成或未到觸發時間就安靜結束（不發 request、不寫 log） | `watchdog_log.txt`（標 `[早上]`） |
-| `WolvesShotchart` | 每週一 14:30 | `run_shotchart.bat` | 逐球員投籃座標（整季覆寫） | `shotchart_log.txt` |
+| `WolvesShotchart` | 每週一 14:30 | `run_shotchart.bat` | 逐球員投籃座標（整季覆寫）；接著跑 `refresh_hustle.py` 重查最近 14 天的拚搶數據（約 14 requests）。熱圖失敗時重查照跑，結束碼以熱圖的為準 | `shotchart_log.txt` |
 
 （`WolvesBackfill` 已刪除；backfill queue 完成後不再需要）
 
@@ -835,6 +839,8 @@ Firestore Rules 沒涵蓋 history collections。貼上本文件「Firestore 安�
 
 ### Q: 逐場加總和整季快照對不上（例如 Splits 全季切入次數比 NBA 少）
 2026-11-13 起看門狗每天 15:00 會自動比對全隊，有落差會跳通知「逐場資料可能少抓」，`watchdog_log.txt` 列出欄位、落差、可疑日期與重抓指令；手動檢查用 `python scripts/watchdog.py --check-data --dry-run`。只有某位球員對不上、全隊沒超過門檻時，要自己查：讀本季全隊 bundle，列出每場的那個欄位，看有沒有明顯偏低的場次。2026-11-12 發現開季頭 4 場（10/21～10/26）的 Tracking 切入次數只有後來的一半：單場文件是賽後 12 小時內抓的，NBA 之後補正了，但文件已定稿不會再重抓（`tracking_zero_filled` 只抓得到「整組 0」）。修法：`python scripts/backfill_games.py --type regular --dates 日期,日期`（每場約 28 requests）→ `build_bundles.py --season X --type Y` → `build_insights.py` → `cache.js` 的 `CACHE_NS.gc.ver` +1。注意最近防守者的「場均」分母只算有防守到出手的場次，用「場均 × 出賽場數」比對會誤判，要比加總。
+
+**拚搶數據（地板球、干擾投籃、卡位、掩護助攻等）對不上**：先跑 `python scripts/refresh_hustle.py --all --dry-run` 看差異，拿掉 `--dry-run` 就會更新並重建 bundle 與題材（整季 30 場約 60 requests、3 分鐘），不必用 `backfill_games.py` 整場重抓。切入次數的落差是另一回事，不要重抓（見「待辦與可清理」）。
 
 ### Q: 單場題材（本場題材）的門檻、指標或文案想調整
 - **門檻／指標**：改 `nba_common.py` 的 `INSIGHT_RULES`（前幾名、最少樣本、上場分鐘、每人／全場張數、Four Factors 權重）、`INSIGHT_TEAM_METRICS`（加一列：欄名、中文、方向 high／low／neutral、最低出手）、`INSIGHT_PLAYER_METRICS`（欄名、中文、本場門檻）→ `python scripts/build_insights.py --dry-run --date 2026-11-02,2026-10-31` 看結果 → 拿掉 `--dry-run` 重算全部（約 20 秒，只寫有變的）→ `cache.js` 的 `CACHE_NS.gc.ver` +1（快取本身有 1～7 天期限，不急可不換）→ `bundle.py`。新增 low 方向的全隊指標時，前端 `GamePage.js` 的 `FEWER_IS_BETTER` 也要加（決定用「多／少」字眼）

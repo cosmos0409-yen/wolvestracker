@@ -5,7 +5,7 @@
 ## 常用指令（Python 一律用 Python312；有 `--dry-run` 的先跑它）
 - 每日抓取 `python scripts/fetch_data.py`：賽別依全聯盟賽程；附加賽日只抓單場＋預覽；被擋結束碼 2；補期末快照 `--force-type playoffs --date D`、只抓單場 `--games-only` →「自動化排程」
 - 看門狗 `python scripts/watchdog.py`（排程台北 15:00＋早上 `--morning`；手動參數見該章）→「自動化排程」
-- 投籃熱圖每週 `python scripts/fetch_shotchart.py`（每日抓取已順帶增量；跨季 `--season 2024-25 --type regular`）
+- 投籃熱圖每週 `python scripts/fetch_shotchart.py`（每日抓取已順帶增量；跨季 `--season 2024-25 --type regular`）；排程接著跑 `refresh_hustle.py`（NBA 賽後會改拚搶數據，重查最近 14 天；`--dates`／`--all`／`--dry-run`）→「單場數據」
 - 單場回補 `python scripts/backfill_games.py --season S --type regular|playoffs|playin`（`--dates`／`--box-only`／`--adv-only`／`--onoff-only`／`--matchup-only`／`--playtype-only`；外隊 `--clean-players`；參數見「指令完整參數」）→「單場數據」
 - 歷史回補 `python scripts/backfill_history.py --season S --type T`（只補單項 `--only-*`，清單見「指令完整參數」）→「歷史賽季快照」
 - Inside the Game 只抓這批 `fetch_data.py --itg-only [--dry-run]`；歷史 `backfill_history.py --only-itg`；賽後 Blueprint 回補 `backfill_games.py --type regular --blueprint-only [--dry-run]` →「Inside the Game」

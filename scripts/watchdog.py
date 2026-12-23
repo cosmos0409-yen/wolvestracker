@@ -310,7 +310,7 @@ def check_data(dry_run=False):
         def fmt(items):
             return "；".join(f"{it['label']} {it['bundle_sum']:g} vs {it['snap_total']:g}（{it['pct']:+g}%）" for it in items or [])
         over, drift = fmt(info.get("over")), fmt(info.get("drift"))
-        # 不通知的兩種落差：逐場多（整季與單場兜不攏）、逐場少但沒有偏低場次（NBA 賽後小幅修正，重抓補不回來）
+        # 不通知的兩種落差：逐場多（整季與單場兜不攏）、逐場少但沒有偏低場次（多半是 NBA 賽後修正，拚搶數據由每週 refresh_hustle.py 補上）
         notes = (f"；逐場比快照多（不通知）：{over}" if over else "") + \
                 (f"；逐場比快照少但沒有偏低場次（不通知）：{drift}" if drift else "")
         if not issues:
