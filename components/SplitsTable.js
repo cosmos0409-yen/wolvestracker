@@ -73,7 +73,7 @@
                                     <td></td>{cols.map(c => <td key={c.id} className={c.set === shown ? '' : 'max-md:hidden'}></td>)}
                                 </tr>
                                 {s.rows.map(r => (
-                                    <tr key={r.m.key} className="group/row hover:bg-[#0F1E32]">
+                                    <tr key={r.m.key} data-m={r.m.key} className="group/row hover:bg-[#0F1E32]">
                                         <th scope="row" className={`${stick} ${cellPad} bg-[#0A1626] text-slate-200 group-hover/row:bg-[#0F1E32]`}>
                                             <span className="flex items-center justify-between gap-2">
                                                 <span>{r.m.label}{r.m.englishLabel && <span className="ml-1.5 font-mono text-[10px] text-slate-500 max-lg:hidden">{r.m.englishLabel}</span>}</span>

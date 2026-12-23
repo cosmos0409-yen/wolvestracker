@@ -245,9 +245,9 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
 
             {/* 受助攻（全季快照，不隨篩選） */}
             {Object.keys(assisted).length > 0 && (<UI.Locked on={filtered}>
-                <UI.Section title="受助攻比例" en="Assisted FGM%" accent="blue" sub="命中球中由隊友助攻的比例 · 全季快照（期間篩選時停用）">
+                <UI.Section sec="assisted" title="受助攻比例" en="Assisted FGM%" accent="blue" sub="命中球中由隊友助攻的比例 · 全季快照（期間篩選時停用）">
                     <UI.Ledger cols="grid-cols-3">
-                        {[['整體受助攻', '%AST FGM', 'PCT_AST_FGM'], ['兩分受助攻', '%AST 2PM', 'PCT_AST_2PM'], ['三分受助攻', '%AST 3PM', 'PCT_AST_3PM']].map(([l, en, k]) => (
+                        {window.assistedDefs.map(({ label: l, englishLabel: en, key: k }) => (
                             <UI.StatCell key={k} label={l} en={en} value={typeof assisted[k] === 'number' ? assisted[k] : null} unit="%"
                                 gkey={k} citeAsOf="none" citeNote="全季（賽後隔天更新）" />
                         ))}
@@ -289,7 +289,7 @@ const ScoringMix = ({ scoring, teamMode, period = null }) => {
         ? `${period.label}（${period.cur.GP} 場）· 長條＝禁區＋中距離＋三分＋罰球（合計 100%）· 箭頭＝vs 全季 · 篩選時不排名`
         : `得分從哪裡來 · 長條＝禁區＋中距離＋三分＋罰球（合計 100%）· 整季快照${nOf ? ` · 小字為${teamMode ? ` ${nOf} 隊名次` : `聯盟名次（${nOf} 人）`}（占比依大小排，不是好壞）` : ''}`;
     return (
-        <UI.Section title="得分組成" en="Scoring Breakdown" accent="green" sub={sub}
+        <UI.Section sec="scoring" title="得分組成" en="Scoring Breakdown" accent="green" sub={sub}
             right={<button type="button" onClick={addLine}
                 className="inline-flex min-h-[28px] items-center whitespace-nowrap rounded-full border border-white/15 px-3 text-[12px] text-slate-300 hover:border-[#12A150] hover:text-[#12A150]">＋ 整組加入</button>}>
             <div className="mb-2.5 flex h-[30px] border border-white/[0.08]" role="img" aria-label={`得分組成：${line}`}>
@@ -303,7 +303,7 @@ const ScoringMix = ({ scoring, teamMode, period = null }) => {
                 {SHARE.map(m => {
                     const r = rk(m.key), d = deltaOf(m.key);
                     return (
-                        <div key={m.key} className="flex items-baseline gap-1.5 whitespace-nowrap text-[12px] text-slate-200">
+                        <div key={m.key} data-m={m.key} className="flex items-baseline gap-1.5 whitespace-nowrap text-[12px] text-slate-200">
                             <i className="inline-block h-2.5 w-2.5 shrink-0 translate-y-px" style={{ background: m.color }}></i>{m.label}
                             <span className="font-display text-[20px] font-semibold tabular-nums text-slate-50">{Number(src[m.key]).toFixed(1)}<span className="ml-0.5 text-[11px] text-slate-400">%</span></span>
                             {r && <span className={`font-mono text-[10.5px] ${r.top ? 'text-[#12A150]' : 'text-slate-400'}`}>第{r.rank}</span>}

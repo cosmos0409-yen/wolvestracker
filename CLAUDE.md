@@ -44,6 +44,7 @@
 - 欄位單位：`TM_TOV_PCT` 在 API 已是百分比、不再乘 100；全隊 Misc 沒有 `PFD`
 - 全域期間：逐場來源吃 `periodCtx`；整季快照包 `UI.Locked on={periodOn}`、個別缺值格給 `naNote`，**不可默默顯示沒篩選的數字**；新章節在 `TABS` 標 `period: true`
 - 元件一律用 `window.UI`（橫捲表展開列 `UI.ExpandRow`、長首欄 `stackFirst`、自訂橫捲加 `UI.scrollHint`；總覽的 `UI.Section` 要給 `jump` 短名稱，否則不會出現在「跳到區塊」）
+- 新的指標區塊要進搜尋：給 `UI.Section sec`（或 `jump`）並加進 `MetricSearch.build()` →「前端架構、各頁網址與資料層」
 - 球員頭像一律 `UI.Face`（名字一定保留；手機表格有頭像＋名字時改每組一張卡片 `mobileCard`）→「色票與介面規則」
 - 數字用 `fix1`／`fixSigned`／`Num`／`UI.cellNum`，不在各檔另寫；聯盟名次只給當季快照格（`leagueRank`＋`rankWhy`），補充放 `note` 不黏進數值
 - 複製引用與加入引用籃都收在「?」小卡（`UI.Info` 的 `cite`／`quote`），格式在 `quoteFormat.js` →「色票與介面規則」

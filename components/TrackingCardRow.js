@@ -21,7 +21,7 @@ const TrackingCardRow = ({ title, category, metrics, current, prev, onClick, sou
         return n < (window.DEF_SHOT_RULES || {}).seasonMin ? n : null;
     };
     return (
-        <section onClick={clickable ? () => onClick({ type: 'tracking', id: category, source }) : undefined}
+        <section data-sec={category} onClick={clickable ? () => onClick({ type: 'tracking', id: category, source }) : undefined}
             className={`mb-6 last:mb-0 ${clickable ? 'group cursor-pointer' : ''}`}>
             <header className="flex items-baseline justify-between gap-3 mb-2">
                 <h3 className="flex items-baseline gap-2 min-w-0">

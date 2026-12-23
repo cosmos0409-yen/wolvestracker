@@ -187,6 +187,7 @@ wolvestracker/
 │   ├── Masthead.js / GameCalendar.js / RosterRail.js / IdentityBar.js / ChapterNav.js / CommandPalette.js ← 版面骨架、賽程月曆與快速搜尋
 │   ├── Availability.js              ← 單場頁「缺陣」一列、全隊總覽「出賽狀況」
 │   ├── JumpBar.js                   ← 「跳到區塊」按鈕列（章節列底下，目前只有總覽）
+│   ├── MetricSearch.js              ← 搜尋面板的「指標」：清單、排序、跳過去標示（window.MetricSearch）
 │   ├── PeriodControl.js             ← 全域期間的膠囊／面板（含條件編輯器）／手機提示列
 │   ├── appLogic.js                  ← App 的純計算 window.AppLogic（歷史快照轉換、快照定位與取值、季別提示、名單排序、防守缺資料說明、薪資膠囊、未開打場次、附加賽摘要、組合／比較頁狀態更新；有測試）
 │   ├── appData.js                   ← App 的資料載入 hooks：useCloudReady、useSeasonSnapshots（當季／歷史快照、跨季比較與雷達疊加）、useScheduleData（比賽索引、賽程、賽前預覽）、useSeasonGames（逐場 bundle、條件戰績逐場）
@@ -298,6 +299,8 @@ wolvestracker/
 - 網址帶日期時用 `pendingDateRef` 延後套用：資料載入 effect 一開始會清空 `selectedDate`
 - 狀態變動用 `history.replaceState`（不產生瀏覽紀錄）；同分頁貼上新連結靠 `hashchange` 套用
 - 快捷鍵：`/` 開 `CommandPalette`（球員/章節/賽季/攻守/賽別/最近 10 場比賽，比對走 `nameKey`）；數字鍵切**目前畫面的分頁列**——主畫面 `1–6` 章節（App 全域 keydown，`ownPageRef` 為真時不處理）、獨立整頁用 `UI.useTabKeys(keys|() => keys, onChange)`（單場、薪資；hook 要在提早 return 之前呼叫，分頁清單晚點才知道時傳函式）；輸入框聚焦或 Modal 開著時不攔截
+  - **指標搜尋**（2026-12-23 起，`MetricSearch.js`；使用者選「只帶路」，不附數字）：打了字才列，排在其他結果後面，先列 6 個。清單由指標定義產生（`overviewSummaryDefs`、`teamAdvancedDefs`、`playerAdvancedDefs`、`SPLITS_BASE_DEF`、`trackingDefs`、`shootingDefs`、`scoring*Defs`、`assistedDefs`、`defenseDefs`、`oppZonesDefs`、`clutchDefs`），依目前看全隊或球員分開；身分列已有的四項帶去 Splits。選了 → App 的 `locate` 切章節（Splits 另切欄位組）→ `MetricSearch.locate` 等 `[data-tab] [data-sec] [data-m]` 出現、捲到中間、標 2 秒；10 秒沒出現就提示沒有這項數據
+  - 屬性從哪來：`data-m`＝`UI.StatCell` 的 `gkey`、`SplitsTable` 的列；`data-sec`＝`UI.Section` 的 `sec`（沒給用 `jump`）、`TrackingCardRow` 的 `category`。新的指標區塊要給 `data-sec` 並加進 `MetricSearch.build()`；口語說法加 `ALIAS`。Playtype 類型、引力與擋拆等 Inside the Game 指標目前不在清單裡
 - **主畫面賽季不存 localStorage**（2026-10-24）：`selectedSeasonKey` 初值＝網址 `s=` 或 `current`，App 掛載時刪除舊版的 `wt_pref_selectedSeasonKey`。原本存了會讓開站首頁（單場）回主畫面跳到上次看的舊賽季，`#vs`／`#cap` 刊頭賽程膠囊也顯示上季最後一場
 
 ### 防守數據：Hustle 欄位與全隊最近防守者（2026-10-23 起）

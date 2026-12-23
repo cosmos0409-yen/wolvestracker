@@ -413,7 +413,7 @@ window.UI = (function () {
         }, quote || {}));
         const dimNA = missing && !!naNote;
         return (
-            <div className={`group/cell relative border-r border-b border-white/[0.08] px-3 pt-2.5 pb-3 min-w-0 ${dimNA ? 'opacity-50' : ''}`}>
+            <div data-m={gkey} className={`group/cell relative border-r border-b border-white/[0.08] px-3 pt-2.5 pb-3 min-w-0 ${dimNA ? 'opacity-50' : ''}`}>
                 {/* 有 gkey：複製引用收進「?」小卡；沒有 gkey 才放右上角獨立複製鈕 */}
                 {!gkey && !missing && (
                     <CopyBtn className="absolute right-1 top-1"
@@ -748,8 +748,8 @@ window.UI = (function () {
     // 區塊：取代舊的「左色條大框」。accent 保留原本色條語意（攻綠/守紅/Clutch 琥珀/結構藍），縮成標題前的小色標
     const ACCENT = { green: 'bg-[#12A150]', red: 'bg-[#EF4444]', blue: 'bg-[#236192]', amber: 'bg-amber-400', silver: 'bg-[#C4CED2]' };
     // jump：出現在「跳到區塊」按鈕列的短名稱（JumpBar.js，目前只有總覽有那一列）；同一頁不可重複
-    const Section = ({ title, en, sub, right, accent, children, className = '', jump }) => (
-        <section className={className} data-jump={jump}>
+    const Section = ({ title, en, sub, right, accent, children, className = '', jump, sec }) => (
+        <section className={className} data-jump={jump} data-sec={sec || jump}>
             <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-white/15 pb-2.5">
                 <div className="min-w-0">
                     <h2 className="flex items-baseline gap-2 text-[20px] font-bold leading-tight text-slate-50">

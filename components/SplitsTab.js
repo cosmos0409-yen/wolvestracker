@@ -11,7 +11,7 @@
 //   period：全域期間狀態；periodCtx：{ isTeam, teamGames, playerGames, season, nameOf, isPlayoffs }（條件的母體與球員逐場由 App 載入）
 //   期間選單與條件編輯器在章節列的期間面板（PeriodControl.js），這裡只顯示結果（條件另有符合／其他／全季戰績）
 const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, highlightDate, onFocusChange, onGameClick, rankable = false,
-    isTeam = true, period, periodCtx = {}, advanced = null, onPeriodChange }) => {
+    isTeam = true, period, periodCtx = {}, advanced = null, onPeriodChange, locateGroup = null, locateKey = null }) => {
     const { useState, useEffect } = React;
     const GA = window.GameAgg;
     const TrackingCardRow = window.TrackingCardRow;
@@ -55,6 +55,8 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
             }
         }
     }, [focusMetric, highlightDate, !!games]);
+    // 搜尋面板帶來的指標（App 的 locate）：切到它所在的欄位組，顯示方式不動；捲動與標示由 MetricSearch.locate 做
+    useEffect(() => { if (locateGroup) { setGroup(locateGroup); setOpenGroup(null); } }, [locateGroup, locateKey]);
     // 每次渲染後檢查：從網址聚焦且走勢已出現 → 捲到畫面中央（只做一次）。
     // 不能在設定狀態時就捲：當下欄位組還沒切換、版面高度還會變
     useEffect(() => {
@@ -176,7 +178,7 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
                         options={GROUPS.map(([v, l]) => ({ value: v, label: l }))} />
                 </>}>
                 {condResult}
-                <div ref={ledgerRef}>
+                <div ref={ledgerRef} data-sec="splits">
                 {condOn && (!cond || !cond.ready) ? null : periodAgg.GP === 0 ? (
                     <UI.Note>{condOn ? (isTeam ? '沒有符合條件的比賽' : '符合條件的比賽中，這位球員都沒有上場') : '此期間沒有比賽'}</UI.Note>
                 ) : isTable ? (

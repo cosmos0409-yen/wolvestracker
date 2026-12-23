@@ -49,6 +49,7 @@ const App = () => {
     // 網址帶的日期要等快照載入建立後才套用：載入 effect 換季時會清空 selectedDate（回到最新日）
     const pendingDateRef = useRef(urlInit.selectedDate || null);
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const [locate, setLocate] = useState(null);   // 搜尋面板選的指標，找到或放棄後清掉
     const [statusOpen, setStatusOpen] = useState(false);
     const [selectedCard, setSelectedCard] = useState(null);
     // 賽季不記憶：開站一律看當季，舊賽季只靠網址 s= 打開（舊版存下的 wt_pref_selectedSeasonKey 由 Cache.purge 清掉）
@@ -413,6 +414,13 @@ const App = () => {
             .then(blocks => { if (live) setPtDoc({ id: ptId, blocks }); });
         return () => { live = false; };
     }, [ptId]);
+    useEffect(() => {
+        if (!locate) return;
+        if (activeTab !== locate.tab) { setLocate(null); return; }   // 還沒找到就換了章節 → 不找了
+        return window.MetricSearch.locate(locate, (ok) => {
+            if (!ok) { window.UI.toast(`${isHistoryMode ? '這個賽季' : '目前'}沒有「${locate.label}」的數據`); setLocate(null); }
+        });
+    }, [locate, activeTab]);
     const ptBlocks = ptDoc.id === ptId ? ptDoc.blocks : undefined;
     const ptPeriodOn = !!ptId && ptBlocks !== null;
 
@@ -658,6 +666,9 @@ const App = () => {
         { id: 'ty_r', group: '檢視', label: '例行賽', run: () => changeType('regular') },
         { id: 'ty_p', group: '檢視', label: '季後賽', run: () => changeType('playoffs') },
     ];
+    // 指標（MetricSearch.js）：切到那個章節 → 等那一格出現 → 捲過去標 2 秒。這個賽季或對象沒有那項數據 → 提示
+    const paletteMetrics = useMemo(() => (paletteOpen ? window.MetricSearch.build(viewMode === 'TEAM') : []), [paletteOpen, viewMode]);
+    const goMetric = (m) => { leaveGame(); setFocus(null); setActiveTab(m.tab); setLocate({ ...m, n: Date.now() }); };
     const paletteItems = [
         ...paletteBase.map(it => ({ ...it, run: () => { leaveGame(); it.run(); } })),
         // 賽程：下一場（預覽模式）；group 叫「賽程」，打「賽程」就找得到
@@ -841,7 +852,7 @@ const App = () => {
                             </>)}
                         </div>
                     ) : showSkeleton ? <SkeletonBlock /> : (
-                    <div className="min-w-0 space-y-6">
+                    <div className="min-w-0 space-y-6" data-tab={activeTab}>
                         {/* 篩選中、但這個章節跟不上期間：說清楚是整季數據（篩選保留，回到其他章節繼續生效） */}
                         {periodOn && !noCurrentSnapshots && !(TABS.find(t => t.key === activeTab) || {}).period && (
                             <window.UI.Note>本章節為整季數據，期間篩選（{periodLabel}）不適用；篩選條件保留，回到其他章節繼續生效。</window.UI.Note>
@@ -873,7 +884,7 @@ const App = () => {
                                 games={seasonGames} base={currentBase} seasonLabel={primaryLabel}
                                 isPlayoffs={isHistoryMode ? currentSeasonType === '季後賽' : seasonTypeView === 'playoffs'}
                                 focusMetric={activeFocus ? activeFocus.m : null} highlightDate={activeFocus ? activeFocus.hl : null}
-                                onFocusChange={onSplitsFocus}
+                                onFocusChange={onSplitsFocus} locateGroup={locate && locate.group} locateKey={locate && locate.n}
                                 onGameClick={(d) => openGame(d, viewMode === 'PLAYER' ? selectedPlayer : '')}
                                 rankable={!!window.RankCtx && window.RankCtx.latest}
                                 season={splitsBundle[0]} seasonType={splitsBundle[1]} isTeam={viewMode === 'TEAM'}
@@ -1053,7 +1064,7 @@ const App = () => {
                 isHistoryMode={isHistoryMode} seasonTypeView={seasonTypeView}
                 history={viewMode === 'TEAM' ? teamHistory : playerHistory} />}
 
-            {window.CommandPalette && <window.CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} />}
+            {window.CommandPalette && <window.CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} metrics={paletteMetrics} onMetric={goMetric} />}
             {window.QuoteBasket && <window.QuoteBasket />}
         </div>
     );

@@ -7,6 +7,36 @@
 // （後三者 2026-11-20 起，用逐場 bundle 的 adv 重算，見 GameAgg.teamAdvanced／playerAdvanced／onOff；篩選時不排名、近似值標 ≈）；
 // 其他區塊（Playtype 強弱項、雷達、Clutch、陣容）是整季快照，篩選時包 UI.Locked（變淡、不能點）；單場面板本來就是單場，不受影響
 // teamGames：全隊逐場（球員視角的在場／不在場要用全隊場次；全隊視角＝games；還沒載入＝null）
+// 季平均欄位、全隊效率欄位、身分列已顯示的欄位（搜尋面板 MetricSearch.js 也讀）
+window.overviewSummaryDefs = [
+    { key: 'PTS', label: '得分', en: 'PTS' },
+    { key: 'REB', label: '籃板', en: 'REB' },
+    { key: 'AST', label: '助攻', en: 'AST' },
+    { key: 'STL', label: '抄截', en: 'STL' },
+    { key: 'BLK', label: '阻攻', en: 'BLK' },
+    { key: 'FG_PCT', label: '命中率', en: 'FG%', pct: true },
+    { key: 'FG3_PCT', label: '三分命中率', en: '3P%', pct: true },
+    { key: 'FT_PCT', label: '罰球命中率', en: 'FT%', pct: true },
+    { key: 'TOV', label: '失誤', en: 'TOV' },
+    { key: 'PLUS_MINUS', label: '正負值', en: '+/-', plus: true },
+    // 球員才有（全隊的在「全隊效率」）：逐場 PTS／FGA／FTA 等重算，跟著期間（GameAgg.TS_DEFS／EFG_DEFS）
+    { key: 'TS_PCT', label: '真實命中率', en: 'TS%', pct: true, playerOnly: true },
+    { key: 'EFG_PCT', label: '有效命中率', en: 'eFG%', pct: true, playerOnly: true },
+];
+window.teamAdvancedDefs = [
+    { key: 'OFF_RATING', label: '進攻效率', en: 'OffRtg' },
+    { key: 'DEF_RATING', label: '防守效率', en: 'DefRtg', lower: true },
+    { key: 'NET_RATING', label: '淨效率', en: 'NetRtg', plus: true },
+    { key: 'PACE', label: '節奏', en: 'Pace', neutral: true },
+    { key: 'TS_PCT', label: '真實命中率', en: 'TS%', pct: true },
+    { key: 'EFG_PCT', label: '有效命中率', en: 'eFG%', pct: true },
+    { key: 'AST_PCT', label: '助攻率', en: 'AST%', pct: true },
+    { key: 'TM_TOV_PCT', label: '失誤率', en: 'TOV%', pct: true, lower: true },
+    { key: 'OREB_PCT', label: '進攻籃板率', en: 'OREB%', pct: true },
+    { key: 'DREB_PCT', label: '防守籃板率', en: 'DREB%', pct: true },
+];
+window.identityKeys = (isTeam) => (isTeam ? ['PTS', 'REB', 'AST', 'PLUS_MINUS'] : ['PTS', 'REB', 'AST', 'FG_PCT']);
+
 const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null, itgPlayerDoc = null, onPeriodChange = null, onGame = null }) => {
     // 這一季有沒有 Inside the Game 球員數據（2025-26 起）：歷史快照會替每個人塞 playerId，要看真的數值欄
     const itgAvailable = !!itgPlayerDoc && Object.values(itgPlayerDoc.gravity || {}).some(v => v && typeof v.AVGGRAVITYSCORE === 'number');
@@ -17,25 +47,11 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
 
     // 季平均欄位（NBA.com traditional 主體）。身分列已顯示的不重複列出：
     //   球隊身分列 = PTS/REB/AST/+-；球員身分列 = PTS/REB/AST/FG%（見 IdentityBar.js 的 FIELDS）
-    const SUMMARY = [
-        { key: 'PTS', label: '得分', en: 'PTS' },
-        { key: 'REB', label: '籃板', en: 'REB' },
-        { key: 'AST', label: '助攻', en: 'AST' },
-        { key: 'STL', label: '抄截', en: 'STL' },
-        { key: 'BLK', label: '阻攻', en: 'BLK' },
-        { key: 'FG_PCT', label: '命中率', en: 'FG%', pct: true },
-        { key: 'FG3_PCT', label: '三分命中率', en: '3P%', pct: true },
-        { key: 'FT_PCT', label: '罰球命中率', en: 'FT%', pct: true },
-        { key: 'TOV', label: '失誤', en: 'TOV' },
-        { key: 'PLUS_MINUS', label: '正負值', en: '+/-', plus: true },
-        // 球員才有（全隊的在「全隊效率」）：逐場 PTS／FGA／FTA 等重算，跟著期間（GameAgg.TS_DEFS／EFG_DEFS）
-        { key: 'TS_PCT', label: '真實命中率', en: 'TS%', pct: true, playerOnly: true },
-        { key: 'EFG_PCT', label: '有效命中率', en: 'eFG%', pct: true, playerOnly: true },
-    ].filter(s => !(s.playerOnly && viewMode === 'TEAM'));
+    const SUMMARY = window.overviewSummaryDefs.filter(s => !(s.playerOnly && viewMode === 'TEAM'));
     // 期間：全域期間篩選（章節列／身分列的「期間」膠囊）。先套「數據截至」，再套期間。
     // 篩選時身分列（全季數字）不再重複，故顯示完整 10 項，箭頭＝vs 全季（截至同一天）
     const P = window.Period;
-    const IN_IDENTITY = viewMode === 'TEAM' ? ['PTS', 'REB', 'AST', 'PLUS_MINUS'] : ['PTS', 'REB', 'AST', 'FG_PCT'];
+    const IN_IDENTITY = window.identityKeys(viewMode === 'TEAM');
 
     // 優先用 bundle 逐場算（截至該日，任何日期皆穩定）；bundle 未載入或無資料則退回快照 base（沒有逐場就不能篩期間）
     const gamesUntil = (games && games.length) ? games.filter(g => !untilDate || g.date <= untilDate) : null;
@@ -66,18 +82,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
     const whyOf = (cat, key) => window.rankWhy(cat, key);
 
     // 全隊效率（Advanced 快照，每 100 回合／百分比）；lower：越低越好（篩選時的 vs 全季箭頭用）；neutral：不判好壞
-    const ADVANCED = [
-        { key: 'OFF_RATING', label: '進攻效率', en: 'OffRtg' },
-        { key: 'DEF_RATING', label: '防守效率', en: 'DefRtg', lower: true },
-        { key: 'NET_RATING', label: '淨效率', en: 'NetRtg', plus: true },
-        { key: 'PACE', label: '節奏', en: 'Pace', neutral: true },
-        { key: 'TS_PCT', label: '真實命中率', en: 'TS%', pct: true },
-        { key: 'EFG_PCT', label: '有效命中率', en: 'eFG%', pct: true },
-        { key: 'AST_PCT', label: '助攻率', en: 'AST%', pct: true },
-        { key: 'TM_TOV_PCT', label: '失誤率', en: 'TOV%', pct: true, lower: true },
-        { key: 'OREB_PCT', label: '進攻籃板率', en: 'OREB%', pct: true },
-        { key: 'DREB_PCT', label: '防守籃板率', en: 'DREB%', pct: true },
-    ];
+    const ADVANCED = window.teamAdvancedDefs;
     const hasAdvanced = isTeam && advanced && typeof advanced.OFF_RATING === 'number';
     // 個人效率（球員整季進階快照，2026-11-12 起；時光機選到更早的日期沒有這欄 → 整區不顯示）
     const PLAYER_ADV = window.playerAdvancedDefs || [];

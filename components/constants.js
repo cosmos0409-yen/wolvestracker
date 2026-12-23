@@ -389,6 +389,11 @@ window.playerAdvancedDefs = [
 ];
 // 得分組成（投籃章節、跨季「得分組成」）：快照 scoring（nba_common.fetch_scoring），球員與全隊，2026-11-12 起，整季快照。
 // 長條四段（禁區＋中距離＋三分＋罰球＝100%），顏色不用紅（紅＝防守／負值）
+window.assistedDefs = [
+    { key: 'PCT_AST_FGM', label: '整體受助攻', englishLabel: '%AST FGM' },
+    { key: 'PCT_AST_2PM', label: '兩分受助攻', englishLabel: '%AST 2PM' },
+    { key: 'PCT_AST_3PM', label: '三分受助攻', englishLabel: '%AST 3PM' },
+];
 window.scoringShareDefs = [
     { key: 'PCT_PTS_PAINT', label: '禁區', longLabel: '禁區得分占比', englishLabel: '%PTS Paint', unit: '%', color: '#12A150', neutral: true },
     { key: 'PCT_PTS_2PT_MR', label: '中距離', longLabel: '中距離得分占比', englishLabel: '%PTS Mid-Range', unit: '%', color: '#C4CED2', neutral: true },

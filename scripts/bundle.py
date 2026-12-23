@@ -101,6 +101,7 @@ ORDER = [
     "PeriodControl.js",
     "JumpBar.js",
     "ChapterNav.js",
+    "MetricSearch.js",
     "CommandPalette.js",
     "appLogic.js",
     "appData.js",
