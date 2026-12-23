@@ -56,6 +56,7 @@ ORDER = [
     "MetricComponents.js",
     "PlayTypeCard.js",
     "PlaytypeSection.js",
+    "PlaytypePeriod.js",
     "TrackingCardRow.js",
     "ShotChart.js",
     "DefenseHeatmap.js",

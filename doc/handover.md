@@ -172,6 +172,7 @@ wolvestracker/
 │   ├── SingleGamePanel.js / Highlights.js ← 單場面板、近期異動
 │   ├── GamePage.js                  ← 單場比賽頁（#game=日期[&tab=]，單場分頁；未開打場次改畫 PreviewPanel）
 │   ├── GamePlaytype.js              ← 單場頁 Playtype 分頁（window.GamePT 純計算＋GamePlaytypeSection，tab=pt）
+│   ├── PlaytypePeriod.js            ← 全隊 Playtype 跟著期間（window.PtPeriod 純計算＋PlaytypePeriodSection）
 │   ├── TeamStatus.js                ← 球隊現況列（首頁賽程條下：戰績、淨效率、近 5 場、下一場）
 │   ├── PreviewPanel.js              ← 賽前預覽模式（看板、雙方對照、交手、近況）
 │   ├── SchedulePage.js              ← 完整賽程（#schedule：桌面月曆格／手機清單）
@@ -247,7 +248,7 @@ wolvestracker/
   - `test_ranks.py` 全隊／球員聯盟名次（方向、並列、RANK_SKIP、合格門檻、出手門檻、參考名次）
   - `test_consistency.py` 逐場對帳（少抓且有偏低場次才算異常、多的記 over、少但沒偏低場次記 drift、低次數欄位的 0 不算可疑、快照未涵蓋的場次不比）
   - `test_fetch_flow.py`＋`fake_nba.py` 抓取流程假資料（每日、只抓單場、強制快照、附加賽期間、季後賽首日補附加賽、歷史回補）：寫入哪些文件與結構、request 清單、旁路呼叫；**新增快照類別沒加進 `DATA_KEYS` 會失敗**；本地輸出經 `WOLVES_LOCAL_DIR` 導到暫存
-  - `test_contracts.py` 前後端成對規則（同一組時間點兩邊算出的資料賽季／名冊賽季／美東日期、賽別標籤與 gameId 前綴、`INSIGHT_MARK_RULES`＝`HISTORY_RULES`、`tracking_zero_filled`⇔`cleanGameStats`、單場 `playtype` 欄位⇔`GamePT.derive` 與 `tab=pt`）；`test_game_playtype.py` 單場 Playtype 相減與寫入（假 Firestore）；前端 `gamept.test.js` 單場 Playtype 計算；`tests/js/eval_bundle.js` 讓 Python 在 Node 沙盒裡呼叫前端函式
+  - `test_contracts.py` 前後端成對規則（同一組時間點兩邊算出的資料賽季／名冊賽季／美東日期、賽別標籤與 gameId 前綴、`INSIGHT_MARK_RULES`＝`HISTORY_RULES`、`tracking_zero_filled`⇔`cleanGameStats`、單場 `playtype` 欄位⇔`GamePT.derive` 與 `tab=pt`、期間 `_pt` 文件⇔`PtPeriod.sum`）；`test_game_playtype.py` 單場 Playtype 相減與寫入（假 Firestore）；前端 `gamept.test.js` 單場 Playtype 計算；`tests/js/eval_bundle.js` 讓 Python 在 Node 沙盒裡呼叫前端函式
 - 前端 `tests/js/*.test.js`：`static`（字型檔涵蓋介面與資料的每個中文字、字型與 React 版本、首頁不連第三方程式與字型、Service Worker 快取範圍）、`firestorelite`（讀取層：型別解碼、合併讀取、不帶標頭、退回標準寫法、錯誤代碼、首頁預先讀取的賽季界線）、`applogic`（App 拆出的純計算：歷史快照轉換、PlayerID 取法、名單排序、季別提示、防守缺資料、薪資膠囊、附加賽摘要、組合／比較頁狀態）、`gameagg`（Σ分子/Σ分母、eFG、TS、加權、在場效率、vs 平常、全季對齊快照）、`compare`（用真的 React 把比較頁畫成 HTML，確認每個分頁、每個細項類別都有列；測其他頁面時照這個寫法，`load_bundle` 傳 `React`）、`cache`（到期、開站清理、存滿刪最舊、私密模式）、`format`（fix1／fixSigned／Num／cellNum）、`dates`（含夏令的賽季界線、賽別小工具）、`quote`（貼文格式）、`overview`（跳到區塊判斷、長表格前 3 名、總覽區塊都有短名稱）、`capcalc`（合成資料手算＋`tests/fixtures/salary_main_2026-11-19.json` 真實快照：兩種總額與 Sheet 的 Spotrac 參考值逐元相符、層級與繳稅紀錄一致、2024-25 稅額手算核對）
 - 每批都做過「故意改壞」檢查（拿掉 `DATA_KEYS` 一欄、寬限天數改 0、季平均改逐場平均），測試都會失敗
 - 加測試：後端照 `test_*.py` 放 `tests/py/`（開頭 `import _common` 取得 scripts 路徑）；前端放 `tests/js/*.test.js`。沙盒建立的陣列／物件原型和 Node 主環境不同，`deepEqual` 前先 `JSON.parse(JSON.stringify(x))`
@@ -371,6 +372,7 @@ wolvestracker/
   - 對手分區與全隊最近防守者只有 2026-10 起擷取的場次有（往年賽季維持停用）
 - **投籃「得分組成」的期間篩選**（2026-11-21 起）：App 傳 `scoringPeriod`（`GameAgg.scoringMix`，全隊與球員）→ `ScoringMix` 的 `period`：長條、四項占比（禁區＝2×(RA＋PAINT 命中)、中距離＝2×MID 命中、三分＝3×三分命中、罰球＝罰球命中，各÷得分，差 ≤ 0.07）附 vs 全季、禁區得分跟著期間，篩選時不排名；快攻／二波／失誤後得分與造成犯規變淡。受助攻比例維持停用（逐場沒有助攻來源）
 - Playtype：`PlaytypeSection.js`，預設 Synergy 式可排序表格（Freq/Poss/PPP/百分位/FG%），可切卡片（`wt_pref_playtypeView`）
+  - **全隊跟著期間**（2026-12-23 起，`PlaytypePeriod.js`）：選了期間就換成 `PlaytypePeriodSection`（期間使用率、每場回合數、每回合得分／失分、差、全季值與名次）。資料＝`wolves_games_index/{season}_{type}_pt`（`loadPtBlocks`，選了期間才讀），整組場次都在期間內才加總，拆不開或還沒更新的場次在畫面寫明；不到 10 回合不判好壞。使用率的期間值與全季刻度都用畫面上幾類的合計當分母（防守端官方使用率含沒提供的空切、其他，不可直接比）。球員、沒有這份文件的賽季（2025-26 以前）維持整季表格＋「不適用」提示；擋拆與區域聯防仍是整季，篩選時 `UI.Locked`
 - 投籃：命中率格可點看趨勢；熱圖命中＝實心綠點、未中＝空心紅環，球場線月光銀畫在點下方
 - 投籃「與上季比」（2026-10-19，分區組）：打開時才讀上一季同實體 shotchart（`loadShotDoc`，與本季共用解析與 `__shootTabCache`）；本季套期間篩選、上季一律全季；格子加「上季 % ／差／占比」，下方 `ZoneDiffCourt` 半場圖；任一季該區出手 < 10 標灰；上季無文件時按鈕顯示「XXXX 無資料」
 - **Splits「對照表｜卡片」**（2026-12-23，使用者從樣張 `_mockup/splits-table.html` 選方案 A＝一列一個指標）：計算 `splitTableData.js`（`window.SplitTableData`，有測試）、畫面 `SplitsTable.js`，接在 `SplitsTab.js`
@@ -567,6 +569,7 @@ wolves_team_games/{YYYY-MM-DD}     stats:{...}（灰狼）、opp:{...}（對手�
 - **清理資料或單場文件新增前端要讀的欄位 → `cache.js` 的 `CACHE_NS.gc.ver` +1**（舊鍵開站時自動清掉；2026-11-19 前各處自有快取鍵的換版歷程見 history.md 更新紀錄）。球隊／球員 bundle 只有記憶體快取，重新整理就是新資料
 - **灰狼單場球員以 box score 上場名單的 PlayerID 過濾，不用名字**：名冊 API 與數據 API 的名字寫法可能不同（2025-26 實例：`Terrence Shannon Jr.` vs `Terrence Shannon Jr`），用名字過濾會整個人漏掉。名字清單只在 box score 抓不到時當後備（`keep_is_fallback`）；`backfill_games.py --min-gp > 0` 時才另外套輪換門檻。
 - **`playtype`（單場 Playtype，全隊；2026-11-21 起）**：Synergy 不吃日期，只能由每日快照的整數總量相減（`stats[]` 每項的 `gp/possTotal/ptsTotal/fgmTotal/fgaTotal`，`fetch_synergy_data` 用 `PerMode=Totals`）。
+- **期間用的場次組 `wolves_games_index/{season}_{type}_pt`**（2026-12-23 起，`nba_common.playtype_blocks`，由 `write_game_playtypes` 一起寫，內容沒變不寫，0 request）：`blocks[{d:[日期…], off:{類型:[poss,pts,fgm,fga]}, def:{…}}]`，每組＝兩個已知累計點之間的比賽；一場的組和單場 `playtype` 相同，兩場以上的組是單場拆不開但合計知道的。手動重算 `backfill_games.py --playtype-only`（可先 `--dry-run`）
   - 規則（`nc.split_game_playtypes`）：第 n 場＝第一份 `gp ≥ n` 的快照 − 最後一份 `gp == n-1` 的快照（第 1 場以 0 為基底）。
   - 形狀：可拆 `{ ok: true, n, preGP, snaps: [賽前 doc id|null, 賽後 doc id], off: [{ t, poss, pts, fgm, fga, prePoss, prePts }], def: […] }`（全為整數，依本場回合數排序；`pre*`＝賽前整季累計，前端算賽前季均）；拆不開（賽後快照一次多兩場以上）`{ ok: false }`；還沒有賽後快照就**不寫**（下次執行再補）。防守端沒有 Cut／Misc。NBA 事後修正造成的負差照實保留。
   - 寫入（`nc.write_game_playtypes`）：讀當季該賽別全隊快照（doc id 範圍＋`seasonType` 過濾）與比賽索引，內容有變才 `update`。`fetch_data.py` 在 `capture_recent_games()` 擷取單場之後呼叫——單場重抓是 `.set()` 整份覆寫，會洗掉 `playtype`，同一輪補回；主排程與 `--games-only` 都經過。附加賽沒有快照，跳過。手動重算 `backfill_games.py --season S --type T --playtype-only [--dry-run]`（0 request）。

@@ -401,6 +401,21 @@ const App = () => {
         </div>
     );
 
+    // 期間用的全隊 Playtype 場次組（PlaytypePeriod.js；選了期間才讀）：undefined 還沒讀到、null 這個賽季沒有（維持整季表格＋「不適用」提示）
+    const ptKey = isCloud && viewMode === 'TEAM' && window.Period && window.Period.isActive(period)
+        ? [isHistoryMode ? (curOpt?.season || '') : window.CURRENT_SEASON, isHistoryMode ? (curOpt?.type || 'regular') : seasonTypeView] : null;
+    const ptId = ptKey ? ptKey.join('_') : '';
+    const [ptDoc, setPtDoc] = useState({ id: '', blocks: undefined });
+    useEffect(() => {
+        if (!ptKey || ptDoc.id === ptId) return;
+        let live = true;
+        window.loadPtBlocks(...ptKey).catch(e => { console.warn('playtype blocks load failed', e); return null; })
+            .then(blocks => { if (live) setPtDoc({ id: ptId, blocks }); });
+        return () => { live = false; };
+    }, [ptId]);
+    const ptBlocks = ptDoc.id === ptId ? ptDoc.blocks : undefined;
+    const ptPeriodOn = !!ptId && ptBlocks !== null;
+
     // 章節定義（ChapterNav、快捷鍵 1–6、搜尋面板共用）
     const TABS = [
         // sided：該章節內容會隨攻／守切換（章節列只在這些章節顯示攻守切換；新章節用到 viewSide 就加上）
@@ -410,7 +425,8 @@ const App = () => {
         { key: 'splits', label: 'Splits', period: true },
         { key: 'shooting', label: '投籃', period: true },
         { key: 'defense', label: '防守', period: true },
-        { key: 'playtype', label: 'Playtype', sided: true },
+        // Playtype 只有全隊、而且有場次組文件（2026-27 起）時跟著期間；球員與更早的賽季是整季
+        { key: 'playtype', label: 'Playtype', sided: true, period: viewMode === 'TEAM' && ptBlocks !== null },
         { key: 'comparison', label: '跨季' },
     ];
 
@@ -949,20 +965,26 @@ const App = () => {
                         )}
 
                         {/* Playtype（Synergy 式表格／卡片，受攻守切換控制） */}
-                        {activeTab === 'playtype' && window.PlaytypeSection && (
+                        {activeTab === 'playtype' && ptPeriodOn && (
+                            periodWaiting || ptBlocks === undefined
+                                ? <window.UI.Note>{periodWaiting ? '期間條件還沒選完，或資料載入中' : '載入這段期間的 Playtype…'}</window.UI.Note>
+                                : <window.PlaytypePeriodSection blocks={ptBlocks} dates={periodDates} stats={currentStats} side={viewSide} onOpen={setSelectedCard}
+                                    label={periodLabel} cite={periodRes.cite} rec={periodRec} />
+                        )}
+                        {activeTab === 'playtype' && !ptPeriodOn && window.PlaytypeSection && (
                             <window.PlaytypeSection title={viewMode === 'PLAYER' ? selectedPlayer + selTag : '全隊'}
                                 stats={currentStats} prevStats={prevStats} side={viewSide} onOpen={setSelectedCard}
                                 teamRank={viewMode === 'TEAM'} />
                         )}
                         {/* 擋拆（NBA Inside the Game，2026-12-19 起；整季快照，資料＝wolves_games_index/{season}_{type}_itg） */}
                         {activeTab === 'playtype' && window.BallScreensSection && isCloud && (viewMode === 'TEAM' || currentPlayerId) && (
-                            <window.BallScreensSection season={itgSeason} type={viewType} side={viewSide} isTeam={viewMode === 'TEAM'}
+                            <window.UI.Locked on={ptPeriodOn}><window.BallScreensSection season={itgSeason} type={viewType} side={viewSide} isTeam={viewMode === 'TEAM'}
                                 playerId={currentPlayerId} playerName={selectedPlayer}
-                                lineupsHref={window.UrlState.lineupsHref({ n: 'bs', season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType })} />
+                                lineupsHref={window.UrlState.lineupsHref({ n: 'bs', season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType })} /></window.UI.Locked>
                         )}
                         {/* 區域聯防（ItgHandleZone.js；只有全隊，跟章節的攻守切換；沒有這批數據的賽季不顯示） */}
                         {activeTab === 'playtype' && window.ZoneSection && isCloud && viewMode === 'TEAM' && (
-                            <window.ZoneSection season={itgSeason} type={viewType} side={viewSide} />
+                            <window.UI.Locked on={ptPeriodOn}><window.ZoneSection season={itgSeason} type={viewType} side={viewSide} /></window.UI.Locked>
                         )}
 
                         {/* 跨季比較 */}

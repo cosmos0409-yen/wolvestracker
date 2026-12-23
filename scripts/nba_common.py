@@ -1025,8 +1025,36 @@ def split_game_playtypes(snaps, game_dates):
     return out
 
 
+def playtype_blocks(snaps, game_dates):
+    """期間 Playtype 用：把整季切成「能拆開的最小場次組」（前端 PtPeriod 把整組都在期間內的加總；參數同 split_game_playtypes）。
+    已知累計點＝0（開季）與「第一份 gp ≥ n 的快照剛好 gp == n」的每個 n；相鄰兩點 a、b 之間（第 a+1～b 場）是一組：
+      {d: [日期…], off: {類型: [poss, pts, fgm, fga]}, def: {…}}＝第一份 gp == b 的快照 − 最後一份 gp == a 的快照（整數，負差照實保留）
+    只有一場的組和 split_game_playtypes 的那場相同；兩場以上的組是單場拆不開、但合計知道的（整組都在期間內才能用）。
+    最後一個已知點之後的比賽（還沒有賽後快照）不輸出"""
+    usable = [(d, st) for d, st in snaps if st and all("possTotal" in s for s in st)]
+    firsts = {}
+    for n in range(1, len(game_dates) + 1):
+        after = next(((d, st) for d, st in usable if _pt_gp(st) >= n), None)
+        if after and _pt_gp(after[1]) == n:
+            firsts[n] = after
+    out, a = [], 0
+    for b, after in sorted(firsts.items()):
+        before = next(((d, st) for d, st in reversed(usable) if _pt_gp(st) == a and d < after[0]), None) if a else None
+        ka = {(s["side"], s["playType"]): s for s in (before[1] if before else [])}
+        block = {"d": list(game_dates[a:b]), "off": {}, "def": {}}
+        for s in after[1]:
+            p = ka.get((s["side"], s["playType"]), {})
+            v = [int(s.get(f) or 0) - int(p.get(f) or 0) for _k, f in PT_TOTAL_FIELDS]
+            if any(v):
+                block["off" if s["side"] == "offensive" else "def"][s["playType"]] = v
+        out.append(block)
+        a = b
+    return out
+
+
 def write_game_playtypes(db, season, type_key, dry_run=False):
     """讀當季該賽別的全隊每日快照與比賽索引，把 split_game_playtypes 的結果寫進 wolves_team_games/{date}.playtype。
+    另把 playtype_blocks 寫成一份小文件 wolves_games_index/{season}_{type}_pt（全隊 Playtype 章節的期間篩選用；內容沒變不寫）。
     只在單場文件存在、且內容不同時 update（冪等，可天天跑）。單場重抓是 .set() 整份覆寫會洗掉 playtype，
     所以每日抓取在擷取單場之後呼叫（同一輪補回）。附加賽沒有快照，跳過。回傳統計 dict。"""
     stat = {"ok": 0, "na": 0, "written": 0, "same": 0, "noDoc": 0}
@@ -1065,6 +1093,16 @@ def write_game_playtypes(db, season, type_key, dry_run=False):
         else:
             ref.update({"playtype": pt})
         stat["written"] += 1
+    blocks = playtype_blocks(snaps, dates)
+    if blocks:   # 舊結構的快照（2025-26 以前，沒有整數總量）算不出來 → 不寫，前端維持整季
+        ref = db.collection("wolves_games_index").document(f"{season}_{type_key}_pt")
+        cur = ref.get()
+        if not cur.exists or (cur.to_dict() or {}).get("blocks") != blocks:
+            stat["blocks"] = len(blocks)
+            if dry_run:
+                print(f"  [dry-run] 會寫入 wolves_games_index/{season}_{type_key}_pt（{len(blocks)} 組、{sum(len(b['d']) for b in blocks)} 場）")
+            else:
+                ref.set({"season": season, "seasonType": label, "updatedAt": datetime.now().isoformat(timespec="seconds"), "blocks": blocks})
     print(f"🧩 單場 Playtype {season} {label}：可拆 {stat['ok']}、拆不開 {stat['na']}、"
           f"{'待寫入' if dry_run else '寫入'} {stat['written']}、未變 {stat['same']}、無單場文件 {stat['noDoc']}"
           f"（快照 {len(snaps)} 份、{len(dates)} 場）")

@@ -20,7 +20,7 @@
 - 鍵：每日快照球員用 playerName、歷史快照用 PlayerID（前端 `normalizeHistoryPlayer` 對齊），勿更動；單場與網址一律用 PlayerID 對人
 - 聯盟名次：全隊類別 `team_id=0`＋`split_league()`；新欄位判斷方向（`RANK_LOWER_BETTER`／`RANK_SKIP`）；新命中率欄加 `PLAYER_RANK_ATT_PAIRS` →「Q: 想新增數據」
 - 快照的球員數據是整季合併（含季中轉隊前）：只算灰狼的累計值用逐場 bundle
-- 單場 Playtype 只由每日快照相減（`nc.split_game_playtypes`⇔前端 `GamePT.derive`，存 `wolves_team_games.playtype`）；單場整份 `.set()` 會洗掉它，重補後跑 `--playtype-only` →「單場數據」
+- 單場 Playtype 只由每日快照相減（`nc.split_game_playtypes`⇔前端 `GamePT.derive`，存 `wolves_team_games.playtype`）；單場整份 `.set()` 會洗掉它，重補後跑 `--playtype-only`（連期間用的 `_pt` 文件一起重算；`nc.playtype_blocks`⇔`PtPeriod.sum`） →「單場數據」
 - Inside the Game API 只有整季：**不可套 `_with_date()`**（會被默默忽略）；新一支加 `ITG_PARTS`，放快照的類別加 `DATA_KEYS`；附加賽不抓；zone 的每回合得分是 NBA 口徑，不跟站內效率並列；單場頁（首頁）只讀小文件 `loadItgLite`，不可改讀完整文件 →「Inside the Game」
 - NBA 請求：逐球員 shotchartdetail 只能每週；每日只准單場全隊查詢；回補分批；全部逾時多半是指紋被擋 → FAQ「NBA API 跑失敗」
 - Tracking「整組 0」前後端同規則（`tracking_zero_filled`⇔`cleanGameStats`）；前端讀單場數值一律經 `cleanGameStats`／`cleanGameDoc`
@@ -37,7 +37,7 @@
 ## 前端
 - `components/*.js` 掛 `window.*`，`bundle.py` 依 ORDER 串接、esbuild 不改名識別字；Tailwind class 寫完整（不可字串拼接）；提交連整個 `dist/` 與 `index.html`；`dist/` 加新檔案類型要改 `sw.js`；程式與字型不連外部 CDN；圖表自繪 SVG 不引套件
 - `App.js` 只放主畫面狀態與組裝：純計算 `appLogic.js`（要測試）、資料載入 `appData.js`、整頁路由 `appRoute.js` →「App.js 的分工」
-- 資料層：季平均／Splits／趨勢／對戰與篩選期間的效率、防守、得分組成 → `GameAgg` 算逐場 bundle（新單場欄位放 `adv` 不放 `stats`）；Playtype／Clutch → 快照；投籃 → 逐球；單場 → `loadGameDocs` →「前端架構、各頁網址與資料層」
+- 資料層：季平均／Splits／趨勢／對戰與篩選期間的效率、防守、得分組成 → `GameAgg` 算逐場 bundle（新單場欄位放 `adv` 不放 `stats`）；Playtype／Clutch → 快照（全隊 Playtype 的期間值 → `loadPtBlocks`）；投籃 → 逐球；單場 → `loadGameDocs` →「前端架構、各頁網址與資料層」
 - 逐場重算不可直接平均比率：新比率指標先決定走 `RATIO_DEFS`／`EFG_DEFS`／`TS_DEFS`／`WAVG_DEFS` 哪一種；次數類 defs 加 `neutral: true`
 - 效率：球員效率一律是**在場**效率（`ON_PTS`÷`ON_POSS` 加權）；不在場只用官方單場 On/Off（不可全隊減在場；區間要含該員沒上場的全隊場次）→「各章節」
 - 最近防守者：「vs 平常」期間值用 `NORMAL_DEFS` 依出手加權；場均分母用 `D_GP`；全隊版＝對手全部出手，不是球員加總

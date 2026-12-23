@@ -12,6 +12,7 @@ window.CACHE_NS = {
     gb: { ver: 1, note: '已結束賽季的逐場 bundle（loadSeasonGames）' },
     hist: { ver: 2, note: 'v2：2026-12-19 --only-itg 回補 Inside the Game 類別。歷史賽季終點快照（readHistoryCache；重跑 backfill_history.py 要 +1）' },
     av: { ver: 1, note: '已結束賽季的出賽與缺陣名單 wolves_games_index/{season}_{type}_avail（loadAvail；重跑 build_availability.py 改到舊賽季要 +1）' },
+    pt: { ver: 1, note: '已結束賽季的期間用全隊 Playtype 場次組 wolves_games_index/{season}_{type}_pt（loadPtBlocks；重跑 backfill_games.py --playtype-only 改到舊賽季要 +1）' },
     home: { ver: 1, note: '上次開站時的最新一場日期（appRoute 首頁先顯示它、背景再確認；鍵 last）' },
     bp: { ver: 1, note: '賽後 Blueprint 單場數值 wolves_blueprints/{日期}（loadBlueprint；後端只在第一次抓到時寫入，重抓 --force 後要 +1）' },
     itg: { ver: 2, note: 'v2：2026-12-19 加 shotqLeague（出手難度聯盟中位數）。已結束賽季的 Inside the Game 文件 wolves_games_index/{season}_{type}_itg（loadItg）' },

@@ -83,6 +83,19 @@ class FrontBackContracts(unittest.TestCase):
         self.assertEqual(js["def"], [["Isolation", 43 // 4 - 20 // 4, round((51 // 4 - 22 // 4) / (43 // 4 - 20 // 4), 2)]])
         self.assertEqual(js["tab"], "pt")
 
+    def test_period_playtype_blocks_same(self):
+        """期間 Playtype：後端 playtype_blocks 的格式＝前端 PtPeriod.sum 讀的；全部場次加總＝最後一份快照的累計"""
+        def snap(gp, poss, pts):
+            return [{"side": sd, "playType": "Spotup", "gp": gp, "possTotal": poss // k, "ptsTotal": pts // k, "fgmTotal": pts // 3, "fgaTotal": poss - 3}
+                    for sd, k in (("offensive", 1), ("defensive", 2))]
+        dates = ["2026-11-01", "2026-11-03", "2026-11-05"]
+        blocks = nc.playtype_blocks([("2026-11-02", snap(1, 20, 22)), ("2026-11-06", snap(3, 63, 71))], dates)
+        js = eval_js("""
+            const b = %s, all = w.PtPeriod.sum(b, new Set(%s)), last = w.PtPeriod.sum(b, new Set(['2026-11-05']));
+            return { got: all.got, off: all.off.Spotup, def: all.def.Spotup, last: [last.got, last.split] };
+        """ % (json.dumps(blocks), json.dumps(dates)))
+        self.assertEqual(js, {"got": 3, "off": [63, 71, 23, 60], "def": [31, 35, 23, 60], "last": [0, 1]})
+
 
 ZERO_CASES = [
     {"CATCH_SHOOT_FGA": 0, "CATCH_SHOOT_FGM": 0, "PULL_UP_FGA": 5, "PULL_UP_FGM": 2},                    # 缺 TOUCHES＋C&S 全 0 → 是

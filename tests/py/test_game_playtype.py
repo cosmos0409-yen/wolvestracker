@@ -65,6 +65,28 @@ class SplitGamePlaytypes(unittest.TestCase):
         self.assertEqual(nc.split_game_playtypes([], DATES), {})
 
 
+class PlaytypeBlocks(unittest.TestCase):
+    def test_blocks(self):
+        b = nc.playtype_blocks(SNAPS, DATES)
+        self.assertEqual([x["d"] for x in b], [["2026-10-21"], ["2026-10-23"], ["2026-10-25", "2026-10-26"]])   # 10-28 還沒有賽後快照
+        self.assertEqual(b[0]["off"], {"Isolation": [10, 12, 5, 9], "Spotup": [20, 22, 8, 19]})
+        self.assertEqual(b[2]["off"]["Isolation"], [11, 11, 4, 9])     # 減同 GP 的最後一份（含修正）：30−19、33−22、13−9、26−17
+        self.assertEqual(b[2]["def"], {"Isolation": [15, 15, 6, 14]})
+
+    def test_single_game_block_equals_split(self):
+        """只有一場的組要和單場頁的數字相同"""
+        split = nc.split_game_playtypes(SNAPS, DATES)
+        for x in nc.playtype_blocks(SNAPS, DATES):
+            if len(x["d"]) != 1:
+                continue
+            for side in ("off", "def"):
+                self.assertEqual({r["t"]: [r[k] for k, _f in nc.PT_TOTAL_FIELDS] for r in split[x["d"][0]][side]}, x[side])
+
+    def test_old_or_empty(self):
+        self.assertEqual(nc.playtype_blocks([], DATES), [])
+        self.assertEqual(nc.playtype_blocks([("2026-10-22", [{"side": "offensive", "playType": "Isolation", "gp": 1}])], DATES), [])
+
+
 # ── 假 Firestore（只支援 write_game_playtypes 用到的操作）──
 class _Snap:
     def __init__(self, doc_id, data): self.id, self._d = doc_id, data
@@ -79,6 +101,11 @@ class _Ref:
     def update(self, data):
         self.store[self.c][self.d].update(data)
         self.store.setdefault("_updates", []).append(self.d)
+
+
+    def set(self, data):
+        self.store[self.c][self.d] = data
+        self.store.setdefault("_sets", []).append(self.d)
 
 
 class _Query:
@@ -101,7 +128,7 @@ class WriteGamePlaytypes(unittest.TestCase):
     def make(self):
         return {
             "wolves_games_index": {"2026-27_regular": {"games": [{"date": d} for d in DATES]}},
-            "wolves_team_stats": {d: {"stats": st, "seasonType": "例行賽"} for d, st in SNAPS}
+            "wolves_team_stats": {d: {"stats": [dict(x) for x in st], "seasonType": "例行賽"} for d, st in SNAPS}
                                  | {"2026-10-20": {"stats": snap(9, {ISO: (1, 1, 1, 1)}), "seasonType": "季後賽"}},   # 別的賽別不算
             "wolves_team_games": {d: {"date": d} for d in DATES if d != "2026-10-26"},   # 10-26 沒有單場文件
         }
@@ -119,11 +146,27 @@ class WriteGamePlaytypes(unittest.TestCase):
         self.assertEqual((s2["written"], s2["same"]), (0, 3))
         self.assertEqual(len(store["_updates"]), n)                                # 第二次不寫
 
+    def test_period_doc_written_once(self):
+        """期間用的小文件：只寫一次、內容沒變不重寫；只有舊結構快照的賽季不寫"""
+        store = self.make()
+        db = _DB(store)
+        nc.write_game_playtypes(db, "2026-27", "regular")
+        nc.write_game_playtypes(db, "2026-27", "regular")
+        self.assertEqual(store["_sets"], ["2026-27_regular_pt"])
+        self.assertEqual(store["wolves_games_index"]["2026-27_regular_pt"]["blocks"], nc.playtype_blocks(SNAPS, DATES))
+        old = self.make()
+        for v in old["wolves_team_stats"].values():
+            for s in v["stats"]:
+                s.pop("possTotal")
+        nc.write_game_playtypes(_DB(old), "2026-27", "regular")
+        self.assertNotIn("_sets", old)
+
     def test_dry_run_and_playin_do_not_write(self):
         store = self.make()
         s = nc.write_game_playtypes(_DB(store), "2026-27", "regular", dry_run=True)
         self.assertEqual(s["written"], 3)
         self.assertNotIn("_updates", store)
+        self.assertNotIn("_sets", store)
         self.assertEqual(nc.write_game_playtypes(_DB(store), "2026-27", "playin")["written"], 0)
 
 

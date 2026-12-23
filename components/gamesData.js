@@ -244,6 +244,26 @@ window.loadAvail = function (season, type) {
     return (mem[key] = p);
 };
 
+// 期間用的全隊 Playtype 場次組 wolves_games_index/{season}_{type}_pt（nba_common.playtype_blocks；PlaytypePeriod.js 用）→ blocks 陣列。
+// 2026-27 起才有，沒有這份文件回 null。同一次開站只讀一次；已結束的賽季存 window.Cache
+window.loadPtBlocks = function (season, type) {
+    if (!window.db || !window.firebaseModules) return Promise.resolve(null);
+    const key = `${season}_${type}`;
+    const mem = (window.__ptMem = window.__ptMem || {});
+    if (mem[key]) return mem[key];
+    const cacheable = season !== window.CURRENT_SEASON;
+    const c = cacheable ? window.Cache.get('pt', key) : null;
+    if (c) return (mem[key] = Promise.resolve(c));
+    const { doc, getDoc } = window.firebaseModules;
+    const p = getDoc(doc(window.db, 'wolves_games_index', `${key}_pt`)).then(snap => {
+        const v = snap.exists() ? (snap.data().blocks || null) : null;
+        if (v && cacheable) window.Cache.set('pt', key, v, 30 * window.Cache.DAY);
+        return v;
+    });
+    p.catch(() => { if (mem[key] === p) delete mem[key]; });
+    return (mem[key] = p);
+};
+
 window.loadLineups = function (season, type) {
     if (!window.db || !window.firebaseModules) return Promise.resolve(null);
     const id = `${season}_${type}_lineups`;
