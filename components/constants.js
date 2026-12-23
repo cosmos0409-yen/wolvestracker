@@ -577,6 +577,11 @@ window.kickoffTPE = (g) => {
         return t.date === addDay(g.date, 1) ? `台北隔日 ${t.time}` : `台北 ${Number(t.date.slice(5, 7))}/${Number(t.date.slice(8))} ${t.time}`;
     } catch (e) { return ''; }
 };
+// 完整台北日期（球隊現況列用，不靠旁邊的美東日期就看得懂）：「台北 12/24 09:00」
+window.kickoffTPEDate = (g) => {
+    if (!g || !g.utc) return '';
+    try { const t = zoned(g.utc, 'Asia/Taipei'); return `台北 ${Number(t.date.slice(5, 7))}/${Number(t.date.slice(8))} ${t.time}`; } catch (e) { return ''; }
+};
 // 美東當地開賽時間「20:30」（含夏令時間）
 window.kickoffET = (g) => { if (!g || !g.utc) return ''; try { return zoned(g.utc, 'America/New_York').time; } catch (e) { return ''; } };
 // 美東今天（含夏令，與 nba_common.get_today_str() 同規則；每日快照 id 也是這個）

@@ -182,3 +182,10 @@ test('Blueprint 球員列與最難進球：依出手排序、防守距離換呎�
     assert.deepEqual(J(I.bpHardest(BPDOC, 'MIN').map(s => s.xfg)), [0.2, 0.6]);
     assert.equal(I.bpName(BPDOC, 2), 'L. Doncic'); assert.equal(I.bpName(BPDOC, 9), '9');
 });
+
+test('topHandles：取分數最高的幾段，維持比賽時間順序', () => {
+    const list = [60.3, 74.8, 64.6, 60.7, 63.1].map(v => ({ HANDLE_SCORE: v }));
+    assert.deepEqual(J(I.topHandles(list, 2)).map(x => x.HANDLE_SCORE), [74.8, 64.6]);
+    assert.equal(I.topHandles(list.slice(0, 1), 2).length, 1);
+    assert.equal(list[0].HANDLE_SCORE, 60.3);
+});

@@ -205,8 +205,32 @@
         return out;
     };
 
+    // 球隊現況列（首頁）：只在「本季最新一場」給值，其他情況回 null（看舊比賽、附加賽、索引還沒到）
+    // index：同賽別比賽索引（舊→新）；preview：賽前預覽文件（undefined＝載入中，戰績與近況先給）
+    const teamStatus = ({ index, preview, date, typeKey, isCurrent }) => {
+        const gs = index || [], last = gs[gs.length - 1];
+        if (!isCurrent || typeKey === 'playin' || !last || last.date !== date) return null;
+        const wins = (l) => l.filter(g => g.wl === 'W').length;
+        const rec = (l) => `${wins(l)}-${l.length - wins(l)}`;
+        const isHome = (g) => /vs\.?\s/.test(g.matchup || '');
+        const form = gs.slice(-5);
+        let n = 0;
+        while (n < gs.length && gs[gs.length - 1 - n].wl === last.wl) n++;
+        const lg = (preview && preview.league) || {}, me = lg.MIN;
+        // 聯盟表可能是另一個賽別的（季後賽初期）：場數和索引對得上（差 2 場內）才用
+        const net = me && typeof me.NET_RATING === 'number' && Math.abs((me.W || 0) + (me.L || 0) - gs.length) <= 2
+            ? { value: me.NET_RATING, ranks: (preview.ranks || {}).MIN || {} } : null;
+        const nx = ((preview && preview.games) || []).find(g => g.date > last.date && !g.score) || null;
+        const op = nx && net ? lg[nx.opp] : null;
+        return {
+            w: wins(gs), l: gs.length - wins(gs), home: rec(gs.filter(isHome)), away: rec(gs.filter(g => !isHome(g))),
+            form: form.map(g => ({ date: g.date, wl: g.wl })), formW: wins(form), streak: { wl: last.wl, n }, net,
+            next: nx && { date: nx.date, utc: nx.utc, home: nx.home, opp: nx.opp, rec: op && typeof op.W === 'number' ? `${op.W}-${op.L}` : '' },
+        };
+    };
+
     window.AppLogic = {
         HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, rosterOrder, loadedSeasonKey,
-        defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap, withShotProfile,
+        defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap, withShotProfile, teamStatus,
     };
 })();

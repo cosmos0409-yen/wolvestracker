@@ -176,3 +176,26 @@ test('withShotProfile：單場投籃拆分由出手與命中換算；分母為 0
     assert.equal(L.withShotProfile(null), null);
     assert.deepEqual(plain(L.withShotProfile({ DRIVES: 3 })), { DRIVES: 3 });
 });
+
+test('teamStatus：只在本季最新一場給值；戰績、主客、連勝敗、下一場', () => {
+    const mk = (date, m, wl) => ({ date, matchup: `MIN ${m}`, wl });
+    const index = [mk('2026-12-10', '@ SAC', 'L'), mk('2026-12-12', '@ PHX', 'W'), mk('2026-12-14', '@ UTA', 'W'), mk('2026-12-16', 'vs. LAL', 'L'), mk('2026-12-18', 'vs. LAL', 'L'), mk('2026-12-21', 'vs. PHX', 'L')];
+    const preview = { league: { MIN: { W: 2, L: 4, NET_RATING: 6.8 }, MIL: { W: 5, L: 26 } }, ranks: { MIN: { NET_RATING: 4 } },
+        games: [{ date: '2026-12-21', opp: 'PHX', score: [113, 119] }, { date: '2026-12-23', opp: 'MIL', home: false, utc: '2026-12-24T01:00:00Z' }, { date: '2026-12-25', opp: 'OKC', home: true }] };
+    const base = { index, preview, date: '2026-12-21', typeKey: 'regular', isCurrent: true };
+    const s = plain(L.teamStatus(base));
+    assert.deepEqual([s.w, s.l, s.home, s.away, s.formW, s.form.length], [2, 4, '0-3', '2-1', 2, 5]);
+    assert.deepEqual(s.streak, { wl: 'L', n: 3 });
+    assert.deepEqual([s.net.value, s.net.ranks.NET_RATING], [6.8, 4]);
+    assert.deepEqual([s.next.date, s.next.opp, s.next.home, s.next.rec], ['2026-12-23', 'MIL', false, '5-26']);
+    assert.equal(w.kickoffTPEDate(s.next), '台北 12/24 09:00');
+    assert.equal(L.teamStatus({ ...base, date: '2026-12-18' }), null, '看舊比賽不顯示');
+    assert.equal(L.teamStatus({ ...base, isCurrent: false }), null, '舊賽季不顯示');
+    assert.equal(L.teamStatus({ ...base, typeKey: 'playin' }), null, '附加賽不顯示');
+    assert.equal(L.teamStatus({ ...base, index: [] }), null, '索引還沒到');
+    const wait = L.teamStatus({ ...base, preview: undefined });
+    assert.deepEqual([wait.w, wait.net, wait.next], [2, null, null], '預覽還在載入：先給戰績');
+    const other = L.teamStatus({ ...base, preview: { ...preview, league: { MIN: { W: 50, L: 32, NET_RATING: 5 } } } });
+    assert.equal(other.net, null, '聯盟表是別的賽別（場數對不上）不顯示');
+    assert.equal(L.teamStatus({ ...base, preview: { ...preview, games: preview.games.slice(0, 1) } }).next, null, '沒有下一場');
+});

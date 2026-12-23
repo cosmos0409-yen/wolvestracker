@@ -135,6 +135,11 @@
     const segSeconds = (x) => Math.max(0, Math.round(clockSec(x.START_GAME_CLOCK) - clockSec(x.END_GAME_CLOCK)));
     const handleOf = (doc) => (doc && doc.handle) || null;
     // 一場（美東日期）的灰狼片段，依節次與時間先後
+    // 分數最高的 n 段，維持原本（比賽時間）順序
+    const topHandles = (list, n) => {
+        const top = new Set([...list].sort((a, b) => b.HANDLE_SCORE - a.HANDLE_SCORE).slice(0, n));
+        return list.filter(x => top.has(x));
+    };
     const gameHandles = (doc, date) => ((handleOf(doc) || {}).mine || [])
         .filter(x => x.date === date)
         .sort((a, b) => (a.PERIOD || 0) - (b.PERIOD || 0) || clockSec(b.START_GAME_CLOCK) - clockSec(a.START_GAME_CLOCK));
@@ -217,7 +222,7 @@
 
     window.ITG = { COV, SCR, BHD, RULES, num, ppp, share, mix, pairsOf, pairKey, nameOf, pairRows, breakdown, topCoverage,
         teamRow, leagueSum, leagueAvg, playerAgg, bestDuos, bestScreens,
-        MOVES, clockSec, segSeconds, gameHandles, playerHandles,
+        MOVES, clockSec, segSeconds, gameHandles, topHandles, playerHandles,
         ZONE_SMALL, ZONE_ROWS, zoneTable, zoneRow, tableRank, zoneLowerBetter, coverageVsLeague,
         bpShots, bpAgg, bpTeam, bpPlayers, bpHardest, bpName };
 })();

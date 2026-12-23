@@ -73,6 +73,7 @@ ORDER = [
     "SingleGamePanel.js",
     "PreviewPanel.js",
     "GamePlaytype.js",
+    "TeamStatus.js",
     "GamePage.js",
     "CapPage.js",
     "SchedulePage.js",

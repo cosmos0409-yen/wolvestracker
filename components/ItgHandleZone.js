@@ -57,11 +57,15 @@
     };
 
     // ── 單場頁「本場精彩持球」 ──
+    // 預設只列分數最高的幾段（手機上一段約 190px 高），其餘按「看全部」
+    const TOP_N = 2;
     const GameHandles = ({ season, type, date }) => {
         const doc = useItg(season, type, true);
+        const [openDate, setOpenDate] = useState('');   // 展開全部的那一場；換場次自動收合
         if (!doc || !doc.handle) return null;   // 載入中、沒有這批數據的賽季：不佔位
         const H = doc.handle;
         const list = I().gameHandles(doc, date);
+        const all = openDate === date, shown = all ? list : I().topHandles(list, TOP_N);
         const perGame = H.games ? (H.n / H.games).toFixed(1) : null;
         return (
             <UI.Section title="本場精彩持球" en="Handle Score · NBA Inside the Game" accent="amber"
@@ -73,7 +77,7 @@
                         <span>灰狼本季 <b className="font-mono font-medium text-slate-200">{(H.mine || []).length}</b> 段</span>
                     </div>
                     <div className="grid gap-2">
-                        {list.map(x => (
+                        {shown.map(x => (
                             <div key={`${x.GAME_ID}-${x.POSSESSION}-${x.PLAYER_ID}`}
                                 className="grid grid-cols-[54px_1fr] items-center gap-x-2.5 gap-y-1 border border-white/[0.08] bg-white/[0.02] p-2.5 sm:grid-cols-[132px_64px_1fr_auto] sm:gap-x-3.5 sm:py-2 sm:pl-2 sm:pr-3">
                                 <Thumb x={x} />
@@ -97,6 +101,12 @@
                             </div>
                         ))}
                     </div>
+                    {list.length > TOP_N && (
+                        <button type="button" aria-expanded={all} onClick={() => setOpenDate(all ? '' : date)}
+                            className="mt-2.5 inline-flex min-h-[32px] items-center whitespace-nowrap rounded-full border border-white/15 px-3.5 text-[12.5px] text-slate-200 hover:border-[#12A150] hover:text-[#12A150]">
+                            {all ? `只看分數最高 ${TOP_N} 段` : `看全部 ${list.length} 段`}
+                        </button>
+                    )}
                     <p className="mt-2 text-[12px] text-slate-500">影片是 NBA 的，點了另開分頁播放，本站不嵌入。距離單位是呎（1 呎≈30 公分），半場長 47 呎。資料：NBA Inside the Game{asOfTxt(doc)}。</p>
                 </> : (
                     <p className="border-l-2 border-white/15 py-1 pl-2.5 text-[12.5px] leading-relaxed text-slate-400">

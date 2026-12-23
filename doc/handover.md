@@ -1,6 +1,6 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-12-23（全站檢視第一批修正：比較頁空白、回主畫面捲到最上面、單場面板投籃拆分、「全季」基本數據對齊 NBA 快照）
+> 最後更新：2026-12-23（首頁加球隊現況列、概要改成焦點 → 題材 → vs 季平均優先；同日稍早：比較頁空白等四項修正）
 > 前一次：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
 
 ## 文件地圖與維護方式
@@ -171,6 +171,7 @@ wolvestracker/
 │   ├── SingleGamePanel.js / Highlights.js ← 單場面板、近期異動
 │   ├── GamePage.js                  ← 單場比賽頁（#game=日期[&tab=]，單場分頁；未開打場次改畫 PreviewPanel）
 │   ├── GamePlaytype.js              ← 單場頁 Playtype 分頁（window.GamePT 純計算＋GamePlaytypeSection，tab=pt）
+│   ├── TeamStatus.js                ← 球隊現況列（首頁賽程條下：戰績、淨效率、近 5 場、下一場）
 │   ├── PreviewPanel.js              ← 賽前預覽模式（看板、雙方對照、交手、近況）
 │   ├── SchedulePage.js              ← 完整賽程（#schedule：桌面月曆格／手機清單）
 │   ├── LineupsPage.js               ← 組合數據（#lineups：二人／三人／五人、含球員篩選、矩陣）
@@ -680,6 +681,11 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - **賽程月曆 `GameCalendar.js`**（2026-10-23，取代「最新一場」按鈕）：App `scheduleSeason`＝單場頁時 `seasonForDate(gameDate)`、否則刊頭所選賽季 → `gamesData.loadSeasonSchedule(season)`（例行＋季後索引合併、每場帶 `type`）。月曆格子標對手縮寫（`@`＝客場）＋勝綠敗紅，季後賽標「季後」，點日期 `openGame`；彈出層用 `ReactDOM.createPortal` 掛 body（刊頭控制列是 overflow-x-auto，放裡面會被裁），fixed 定位、視窗太矮時內部捲動。搜尋「最近比賽」也讀同一份。2021-22 以前沒有 `wolves_games_index` → 按鈕停用並說明
 - 資料：`wolves_team_games/{date}`（box/stats/opp/matchup/wl/seasonType/final）＋ `wolves_player_games/{date}`（players），經 `gamesData.loadGameDocs(date)` 讀取（與對戰頁、總覽單場面板共用）：記憶體快取 `window.__gameDocCache`＋`Cache` 的 `gc`（本季 1 天、舊季 7 天過期；`final === false` 不寫，免得鎖住半成品；對戰頁傳 `persist=false` 只讀不寫）
 - 比分下方「與 {對手} 歷次交手 →」連到 `#vs=對手`（2026-10-23；沒有 box 的場次也有）
+- **概要順序**（2026-12-23，使用者選定）：本場焦點 → 本場題材 → 本場 vs 季平均 → 本場精彩持球 → NBA 單場聚焦 → 比賽資訊
+- **球隊現況列**（2026-12-23，`TeamStatus.js`；計算 `AppLogic.teamStatus`，有測試）：賽程條下面一列，手機 3 格（戰績＋淨效率名次、近 5 場、下一場）、桌面 4 格（多淨效率，附攻守名次）
+  - **只在本季最新一場顯示**（＝開站首頁）；看舊比賽、舊賽季、附加賽、賽前預覽都不顯示，因為這是「現在」的狀況
+  - 資料用單場頁本來就讀的比賽索引與賽前預覽文件，0 額外讀取；預覽文件載入前先顯示戰績與近況，其他格寫「…」
+  - 聯盟名次只在聯盟表的場數與索引差 2 場內才用（避免季後賽初期拿到例行賽的表）；下一場時間用 `kickoffTPEDate`（完整台北日期）
 - 概要「本場題材」（2026-11-04）：讀 `docs.team.insights`，沒有題材也沒有勝負關鍵就不顯示；沒有 box 的舊場次照樣顯示（題材來自逐場 bundle）。細節見history.md「2026-11-04 手機版巡檢與單場題材」
 - 手機（< 640）另有精簡比分區 `mobileBoard`，原看板 `board` 只在 sm 以上顯示（2026-11-04）
 - 預覽模式（2026-11-04）：沒有單場文件、預覽賽程有這天 → `PreviewPanel`；賽程條尾端「下一場」卡。細節見history.md「2026-11-04 賽前預覽與完整賽程」
@@ -690,7 +696,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 標色 `judge()`：`neutral` 指標不判、分母 < 5 標樣本少、其餘依 `betterIsLarger`。**新增次數類指標要在 `constants.js` 加 `neutral: true`**
 - 降級：沒有 `box` → 只顯示灰狼進階清單；沒有 `opp` → 球隊對比右側「—」並說明；沒有每節比分 → 看板不畫 linescore、不顯示比賽資訊；投籃點沒有 → 說明賽後隔天才會併入
 - 手機：球員選擇鈕放區塊內容第一行（十幾個 chip 放在 `UI.Section` 的 `right` 會撐寬版面）
-- **Inside the Game 區塊**（2026-12-19，附加賽都不顯示）：概要在「本場焦點」後依序是「本場精彩持球」（`window.GameHandles`，讀 ITG 文件 `handle.mine` 這天的片段；隔天才更新，這場沒有片段寫說明）與「NBA 單場聚焦」（`window.GameSpotlight`，讀 Blueprint 的 gravity／leverage／defense，整季值取 ITG 文件 `seasonVals`——單場頁是首頁、為了速度不讀每日快照，所以不可改回讀快照）；投籃分頁在「本場投籃」下面是「出手品質」（`window.GameShotQuality`：兩隊預期 vs 實際、每一球依預期命中率上色的半場 SVG、球員表（手機卡片）、最難的 3 顆進球；1280 寬以上投籃圖與球員表才並排）。Blueprint 還沒產出的場次兩塊都不顯示
+- **Inside the Game 區塊**（2026-12-19，附加賽都不顯示）：概要在「本場 vs 季平均」後依序是「本場精彩持球」（`window.GameHandles`，讀 ITG 文件 `handle.mine` 這天的片段；預設只列分數最高 2 段，其餘按「看全部」；隔天才更新，這場沒有片段寫說明）與「NBA 單場聚焦」（`window.GameSpotlight`，讀 Blueprint 的 gravity／leverage／defense，整季值取 ITG 文件 `seasonVals`——單場頁是首頁、為了速度不讀每日快照，所以不可改回讀快照）；投籃分頁在「本場投籃」下面是「出手品質」（`window.GameShotQuality`：兩隊預期 vs 實際、每一球依預期命中率上色的半場 SVG、球員表（手機卡片）、最難的 3 顆進球；1280 寬以上投籃圖與球員表才並排）。Blueprint 還沒產出的場次兩塊都不顯示
 - **Playtype 分頁**（2026-11-21，`GamePlaytype.js`，網址 `tab=pt`，排在投籃後）：單場文件有 `playtype` 才出現分頁（舊賽季、賽後快照還沒寫好的場次沒有）；`ok: false` 只顯示「因資料來源欠缺而無資料」。只有全隊
   - `GamePT.derive(pt, side)`（純計算，`tests/js/gamept.test.js`）：頻率＝本類回合數 ÷ 全類；PPP 取兩位；差值＝**顯示的兩個數相減**（畫面不會對不起來）；防守端失分少＝好；本場回合數 < `MIN_POSS`（5）不判好壞、整列變淡；賽前季均＝`pre*` ÷ `preGP`
   - 版面：標題右側自帶攻守切換（`UI.SIDE_OPTIONS`，只控制這一塊）→ 4 格摘要（回合數、Synergy 得分 vs 實際比分、每回合得分 vs 賽前季均、最常見類型）→「＋ 整組加入」→ 表格（桌面 8 欄：類型、回合數、頻率條＋季均刻度、得分、FGM-FGA、PPP、賽前季均、差；手機 4 欄：類型＋小字頻率、回合數、PPP、vs 季均）→ 頁尾說明（得分合計 vs 實際、防守端沒有 Cut／Misc、百分位不顯示）

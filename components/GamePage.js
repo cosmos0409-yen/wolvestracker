@@ -1043,7 +1043,8 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     const handles = !isPlayin && window.GameHandles ? <window.GameHandles season={season} type={typeKey} date={date} /> : null;
     // NBA 單場聚焦（賽後 Blueprint，BlueprintGame.js；整季值取自同賽季的 ITG 文件）
     const spotlight = !isPlayin && window.GameSpotlight ? <window.GameSpotlight date={date} season={season} type={typeKey} /> : null;
-    const overviewBody = (leaders || story || vsSection || info) ? <>{leaders}{handles}{spotlight}{story}{vsSection}{info}</> :<UI.Note>這場沒有可摘要的資料，請看其他分頁</UI.Note>;
+    // 概要順序（2026-12-23 使用者選定）：焦點 → 題材 → vs 季平均 → NBA 的兩塊（精彩持球、單場聚焦）→ 比賽資訊
+    const overviewBody = (leaders || story || vsSection || info) ? <>{leaders}{story}{vsSection}{handles}{spotlight}{info}</> :<UI.Note>這場沒有可摘要的資料，請看其他分頁</UI.Note>;
     const TABS = [
         { key: 'overview', label: '概要', body: overviewBody },
         (boxSection || noBoxPlayers) && { key: 'box', label: box ? 'Box Score' : '球員進階', body: boxSection || noBoxPlayers },
@@ -1059,6 +1060,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     return (
         <div>
             {strip}
+            {window.TeamStatus && <window.TeamStatus index={index} preview={preview} date={date} typeKey={typeKey} season={season} />}
             {mobileBoard}
             {board}
             <div ref={tabTopRef} aria-hidden="true"></div>
