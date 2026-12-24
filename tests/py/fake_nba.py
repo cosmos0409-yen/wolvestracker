@@ -205,6 +205,8 @@ with contextlib.redirect_stdout(io.StringIO()):
         else:
             import build_preview
             build_preview.build = rec("build_preview.build")
+            import build_matchup
+            build_matchup.build = rec("build_matchup.build")
             import fetch_data as m
             m.should_skip_write = lambda db, c, t, d: (False, None)
             m.capture_recent_games = rec("capture_recent_games")

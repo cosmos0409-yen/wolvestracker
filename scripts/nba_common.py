@@ -920,7 +920,7 @@ def fetch_team_game_log(season, season_type_api):
 # ==========================================
 # Synergy PlayType（攻守戰術數據）
 # ==========================================
-def fetch_synergy_data(season, season_type_api, player_or_team="T"):
+def fetch_synergy_data(season, season_type_api, player_or_team="T", league_out=None):
     """
     抓取 Synergy 戰術數據（進攻與防守）
     player_or_team: 'T' 查球隊（過濾出灰狼）, 'P' 查球員（保留全聯盟，由呼叫端以名單過濾）
@@ -929,6 +929,7 @@ def fetch_synergy_data(season, season_type_api, player_or_team="T"):
     使用 PerMode=Totals 抓整數總量（gp/possTotal/ptsTotal/fgmTotal/fgaTotal），
     供未來單場 PlayType 相減還原；顯示用的 poss（每場）由總量 / GP 推導，
     比率（freq/ppp/fgPct/percentile）與 PerGame 模式相同。Synergy 不支援日期篩選。
+    league_out：給 dict 時（球隊模式）另外填 {(side, playType): [{teamId, ppp, freq, pct（百分位 0～1）}]} 全部 30 隊（對戰頁用，0 額外 request）
     """
     results = []
     for side in ["offensive", "defensive"]:
@@ -945,6 +946,11 @@ def fetch_synergy_data(season, season_type_api, player_or_team="T"):
             headers_list = data['resultSets'][0]['headers']
             rows = data['resultSets'][0]['rowSet']
             if player_or_team == "T":
+                if league_out is not None:
+                    col = {c: headers_list.index(c) for c in ("TEAM_ID", "PPP", "POSS_PCT", "POSS", "PERCENTILE")}
+                    league_out[(side, ptype)] = [{"teamId": r[col["TEAM_ID"]], "ppp": r[col["PPP"]], "freq": round(r[col["POSS_PCT"]] * 100, 1),
+                                                  "pct": r[col["PERCENTILE"]]}
+                                                 for r in rows if r[col["POSS"]] > 0]
                 rows = [r for r in rows if r[headers_list.index("TEAM_ID")] == TEAM_ID]
             for row in rows:
                 # 門檻過濾：只要有任何球權（POSS 總量 > 0）就算達到門檻

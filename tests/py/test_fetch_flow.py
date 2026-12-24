@@ -74,7 +74,7 @@ class DailyFlow(unittest.TestCase):
 
     def test_side_effects(self):
         d = run("daily")
-        self.assertEqual([s[0] for s in d["side"]], ["write_lineups", "write_itg_doc", "capture_recent_games", "build_preview.build", "write_status"])
+        self.assertEqual([s[0] for s in d["side"]], ["write_lineups", "write_itg_doc", "build_matchup.build", "capture_recent_games", "build_preview.build", "write_status"])
         self.assertEqual(side(d, "capture_recent_games")[0][1][1], "Regular+Season")
         self.assertEqual(side(d, "write_status")[0][1][:2], ["full", True])
 

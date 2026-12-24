@@ -1,18 +1,23 @@
 // 單隊對戰頁：網址 #vs=DEN[&r=cur|YYYY-YY][&t=regular|playoffs][&m=指標]（獨立整頁）
+// 順序（2026-12-24 改版，手機約 2.5 個螢幕）：頁首 → 本季雙方對照 → 雙方主力 → 交手紀錄 → 不一樣的地方 → 更多（打法／box 合計／投籃分布，點開才看）
 // 資料：範圍內球隊逐場 bundle（同對戰首頁，window.Matchup）
 //       ＋交手場次的單場文件（gamesData.loadGameDocs：每節比分、對手 box、灰狼球員；只讀不寫 localStorage）
+//       ＋30 隊本季檔案（loadMatchupTeams）、各季全聯盟球員例行賽場均（loadPlayerAvg）——build_matchup.py 每日寫
 //       ＋按了才讀的投籃點（wolves_shotcharts/TEAM_{season}_{type}，ShootingTab 的 loadShotDoc）
-// box score 只有 2025-26 起才有：每節分差、對手端兩區只算有 box 的場次，並寫出涵蓋幾場
-// props：team（三碼）、range、type、metric（網址 m=：標亮並捲過去）、onRange、onType、onOpenGame(date)
+// 2024-25 以前沒有 box score：每節分差、缺陣、對手球員只算有 box 的場次
+// props：team（三碼）、range、type、metric（網址 m=：展開全部指標、標亮並捲過去）、onRange、onType、onOpenGame(date)
 (function () {
     const isNum = window.Num.isNum;
     const fmt = v => (isNum(v) ? window.fix1(v) : '—');
     const signed = v => (isNum(v) ? window.fixSigned(v) : '—');
+    const signedInt = v => signed(v).replace(/\.0$/, '');
     const toneText = t => (t === 'good' ? 'text-[#12A150]' : t === 'bad' ? 'text-[#EF4444]' : 'text-slate-300');
-    // 已在頁首的比賽結果，不列入「最突出」
+    const signText = v => (v > 0 ? 'text-[#12A150]' : v < 0 ? 'text-[#EF4444]' : 'text-slate-400');
+    const abbr = n => window.SplitCond.abbr(n);
+    const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+    const narrow = () => window.matchMedia && window.matchMedia('(max-width: 639px)').matches;
+    // 已在頁首的比賽結果，不列入「不一樣的地方」
     const RESULT_KEYS = ['PLUS_MINUS', 'PTS', 'OPP_PTS'];
-    // box 的上場時間是 "38:01" 字串
-    const minutesOf = v => (isNum(v) ? v : typeof v === 'string' && v.includes(':') ? Number(v.split(':')[0]) + Number(v.split(':')[1]) / 60 : 0);
     // 同時最多 limit 個讀取（一次讀十幾場時不要全部併發，long-polling 會卡）
     const mapLimit = async (items, limit, fn) => {
         const out = new Array(items.length);
@@ -22,25 +27,7 @@
         return out;
     };
 
-    // ── 由交手場次的單場文件推得的彙整（只算有 box 的場次）──
-    const withBox = (docs) => Object.entries(docs || {})
-        .map(([date, v]) => ({ date, box: v && v.team && v.team.box && (v.team.box.teams || []).length === 2 ? v.team.box : null }))
-        .filter(x => x.box);
-
-    // 每節分差：Q1–Q4 各場平均（灰狼 − 對手）；延長賽另計（只算有打延長的場次）
-    function periodDiffs(docs) {
-        const qs = [[], [], [], []], ot = [];
-        withBox(docs).forEach(({ box }) => {
-            const me = box.teams.find(t => t.tricode === 'MIN'), op = box.teams.find(t => t.tricode !== 'MIN');
-            if (!me || !op || me.periods.length < 4 || op.periods.length < 4) return;
-            for (let i = 0; i < 4; i++) qs[i].push(me.periods[i].pts - op.periods[i].pts);
-            if (me.periods.length > 4) ot.push(me.periods.slice(4).reduce((a, p, i) => a + p.pts - ((op.periods[i + 4] || {}).pts || 0), 0));
-        });
-        const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-        return { n: qs[0].length, q: qs.map(avg), ot: { n: ot.length, avg: avg(ot) } };
-    }
-
-    // 兩隊 box 合計（同一批有 box 的場次）
+    // 兩隊 box 合計（只算有 box 的場次）
     const BOX_ROWS = [
         { key: 'PTS', label: '得分' }, { key: 'FG_PCT', label: '命中率', num: 'FGM', den: 'FGA' },
         { key: 'FG3_PCT', label: '三分%', num: 'FG3M', den: 'FG3A' }, { key: 'FG3A', label: '三分出手' },
@@ -48,91 +35,330 @@
         { key: 'REB', label: '籃板' }, { key: 'OREB', label: '進攻籃板' }, { key: 'AST', label: '助攻' },
         { key: 'TOV', label: '失誤', low: true }, { key: 'STL', label: '抄截' }, { key: 'BLK', label: '阻攻' }, { key: 'PF', label: '犯規', low: true },
     ];
-    function boxTotals(docs) {
-        const games = withBox(docs);
-        const side = (pick) => {
+    function boxTotals(boxes) {
+        const side = (mine) => {
             const s = {};
-            games.forEach(({ box }) => { const t = pick(box.teams).totals || {}; Object.keys(t).forEach(k => { if (isNum(t[k])) s[k] = (s[k] || 0) + t[k]; }); });
+            boxes.forEach(box => { const t = (box.teams.find(x => (x.tricode === 'MIN') === mine) || {}).totals || {}; Object.keys(t).forEach(k => { if (isNum(t[k])) s[k] = (s[k] || 0) + t[k]; }); });
             const out = {};
-            BOX_ROWS.forEach(r => { out[r.key] = r.den ? (s[r.den] ? 100 * s[r.num] / s[r.den] : null) : (games.length ? (s[r.key] || 0) / games.length : null); });
+            BOX_ROWS.forEach(r => { out[r.key] = r.den ? (s[r.den] ? 100 * s[r.num] / s[r.den] : null) : (boxes.length ? (s[r.key] || 0) / boxes.length : null); });
             return out;
         };
-        return { n: games.length, me: side(ts => ts.find(t => t.tricode === 'MIN')), op: side(ts => ts.find(t => t.tricode !== 'MIN')) };
+        return { n: boxes.length, me: side(true), op: side(false) };
     }
 
-    // 對手球員打灰狼（box 名單，以 personId 合併）
-    function oppPlayers(docs, team) {
-        const by = {};
-        withBox(docs).forEach(({ box }) => box.players.forEach(p => {
-            if (p.tricode !== team || !p.stats || !Object.keys(p.stats).length) return;
-            const r = (by[p.personId] = by[p.personId] || { pid: p.personId, name: p.name, n: 0, PTS: 0, REB: 0, AST: 0, PM: 0, MIN: 0 });
-            r.n++; r.PTS += p.stats.PTS || 0; r.REB += p.stats.REB || 0; r.AST += p.stats.AST || 0;
-            r.PM += p.stats.PLUS_MINUS || 0; r.MIN += minutesOf(p.stats.MIN);
-        }));
-        return Object.values(by).map(r => ({ ...r, PTS: r.PTS / r.n, REB: r.REB / r.n, AST: r.AST / r.n, PM: r.PM / r.n, MIN: r.MIN / r.n }))
-            .sort((a, b) => b.PTS - a.PTS);
-    }
-
-    // 灰狼球員打這隊（單場球員文件，以 playerId 合併；數值走 GameAgg，百分比 Σ/Σ）
-    function wolvesPlayers(docs) {
-        const by = {};
-        Object.values(docs || {}).forEach(v => Object.entries((v && v.player && v.player.players) || {}).forEach(([name, st]) => {
-            if (!st || !st.playerId) return;
-            (by[st.playerId] = by[st.playerId] || { pid: st.playerId, name, games: [] }).games.push({ stats: st });
-        }));
-        return Object.values(by).map(r => ({ ...r, n: r.games.length, agg: window.GameAgg.aggregate(r.games, null, 'TEAM') }))
-            .sort((a, b) => (b.agg.PTS || 0) - (a.agg.PTS || 0));
-    }
-
+    const Loading = ({ children }) => <div className="animate-pulse py-6 text-center text-[12px] text-slate-500">{children}</div>;
     const Tile = ({ label, value, sub, tone }) => (
-        <div className="border-b border-r border-white/[0.08] px-3 py-2.5">
-            <div className="text-[11px] text-slate-400">{label}</div>
-            <div className={`mt-0.5 font-display text-[26px] font-semibold leading-none tabular-nums ${tone || 'text-slate-50'}`}>{value}</div>
-            {sub && <div className="mt-1 font-mono text-[11px] text-slate-500">{sub}</div>}
+        <div className="min-w-0 border-b border-r border-white/[0.08] px-3 py-2.5 max-sm:px-2">
+            <div className="truncate text-[12px] text-slate-400">{label}</div>
+            <div className={`mt-0.5 whitespace-nowrap font-display text-[26px] font-semibold leading-none tabular-nums max-sm:text-[20px] ${tone || 'text-slate-50'}`}>{value}</div>
+            {sub && <div className="mt-1 whitespace-nowrap text-[11px] text-slate-400 max-sm:text-[10.5px]">{sub}</div>}
         </div>
     );
 
-    // 灰狼球員展開：讀他在範圍內的逐場 bundle，比較「打這隊」與「他自己的範圍平均」
+    // ── 本季雙方對照：一方進攻 × 另一方防守（30 隊本季檔案；計算在 Matchup.compareRows／compareKeys）──
+    const rankCls = r => (r <= 10 ? 'text-[#12A150]' : r >= 21 ? 'text-[#EF4444]' : 'text-slate-400');
+    const Compare = ({ doc, team }) => {
+        const UI = window.UI, M = window.Matchup;
+        const [off, setOff] = React.useState('MIN');
+        const [full, setFull] = React.useState(() => !narrow());
+        const def = off === 'MIN' ? team : 'MIN';
+        const keys = M.compareKeys(doc, team), rows = M.compareRows(doc, off, def);
+        const Side = ({ x, dp, end }) => (
+            <div className={`flex items-baseline gap-2 ${end ? 'flex-row-reverse' : ''}`}>
+                <b className="font-display text-[20px] font-semibold leading-none tabular-nums text-slate-50 max-sm:text-[18px]">{isNum(x.v) ? x.v.toFixed(dp) : '—'}</b>
+                <span className={`font-mono text-[12px] ${rankCls(x.r)}`}>{isNum(x.r) ? `第${x.r}` : '—'}</span>
+            </div>
+        );
+        const grid = 'grid grid-cols-[1fr_112px_1fr] max-sm:grid-cols-[1fr_96px_1fr]';
+        return (
+            <UI.Section jump="對照" title="本季雙方對照" accent="green"
+                sub={keys.length ? `聯盟名次差最多的 ${keys.length} 項，截至 ${md(doc.statsAsOf)}。` : `雙方本季沒有名次差很多的項目，截至 ${md(doc.statsAsOf)}。`}>
+                {keys.length > 0 && (
+                    <ul className="border-t border-white/[0.08]" aria-label="名次差最多的項目">
+                        {keys.map(r => (
+                            <li key={r.off + r.key} className="flex items-baseline gap-3 border-b border-white/[0.08] py-2 text-[14px] text-slate-100 max-sm:gap-2 max-sm:py-[7px] max-sm:text-[13px]">
+                                <span className={`w-[76px] shrink-0 whitespace-nowrap text-[12px] max-sm:w-16 ${r.win === 'MIN' ? 'text-[#12A150]' : 'text-[#EF4444]'}`}>{r.win === 'MIN' ? '灰狼占優' : `${team} 占優`}</span>
+                                <span>{r.label}：{r.off} 進攻第 <b className="font-mono font-medium">{r.a.r}</b>，{r.def} 防守第 <b className="font-mono font-medium">{r.b.r}</b></span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {full && (
+                    <div className="mt-4">
+                        <UI.Seg ariaLabel="攻守方向" size="sm" value={off} onChange={setOff}
+                            options={[{ value: 'MIN', label: `灰狼進攻 × ${team} 防守` }, { value: team, label: `${team} 進攻 × 灰狼防守` }]} />
+                        <div className="mt-3 grid gap-x-7 gap-y-5 md:grid-cols-2">
+                            {[['整體', '投籃分區命中率'], ['Playtype']].map((gs, i) => (
+                                <div key={i} className="space-y-5">
+                                    {gs.map(g => (
+                                        <div key={g}>
+                                            <div className={`${grid} mb-1 items-baseline border-b border-white/15 pb-1 text-[12px] text-slate-400`}>
+                                                <span>{off} 進攻</span><span className="whitespace-nowrap text-center text-[13px] font-medium text-slate-100">{g}</span><span className="text-right">{def} 防守</span>
+                                            </div>
+                                            {rows.filter(r => r.group === g).map(r => {
+                                                const mine = r.edge && (r.edge > 0 ? off : def) === 'MIN';
+                                                return (
+                                                    <div key={r.key} className={`${grid} items-center whitespace-nowrap border-b border-white/[0.08] py-1.5`}
+                                                        style={r.edge ? { background: `linear-gradient(${r.edge > 0 ? 90 : 270}deg, ${mine ? 'rgba(18,161,80,.2)' : 'rgba(239,68,68,.18)'}, transparent 55%)` } : undefined}>
+                                                        <Side x={r.a} dp={r.dp} />
+                                                        <div className="text-center text-[12.5px] leading-snug text-slate-300">{r.label}<span className="block text-[11px] text-slate-400">{r.note}</span></div>
+                                                        <Side x={r.b} dp={r.dp} end />
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                        <p className="mt-3 text-[12px] text-slate-400">底色＝雙方名次差 {window.MATCHUP_RULES.edgeRank} 名以上，靠哪一邊就是哪一邊占優。Playtype 為每回合得分／失分。</p>
+                    </div>
+                )}
+                <UI.MoreBtn open={full} onClick={() => setFull(!full)}>看完整對照（效率、投籃分區、Playtype）</UI.MoreBtn>
+            </UI.Section>
+        );
+    };
+
+    // 灰狼球員展開：讀他在範圍內的逐場 bundle，比較「打這隊」與「他自己各季的平均」
     const PlayerDetail = ({ pid, name, team, seasons, type }) => {
         const UI = window.UI, M = window.Matchup;
-        const { useState, useEffect } = React;
-        const [games, setGames] = useState(null);
-        useEffect(() => {
+        const [games, setGames] = React.useState(null);
+        React.useEffect(() => {
             let off = false;
             setGames(null);
             M.loadWindowGames(seasons, type, pid).then(gs => { if (!off) setGames(gs); })
                 .catch(e => { console.error('matchup player detail', e); if (!off) setGames([]); });
             return () => { off = true; };
         }, [pid, seasons.join(','), type]);
-        if (games === null) return <div className="py-4 text-center text-[12px] text-slate-500 animate-pulse">載入 {name} 的逐場資料…</div>;
+        if (games === null) return <Loading>載入 {name} 的逐場資料…</Loading>;
         const sub = games.filter(g => g.oppAbbr === team);
-        if (!sub.length) return <UI.Note>{name} 的逐場 bundle 裡沒有對 {team} 的比賽。</UI.Note>;
-        const CORE = ['PTS', 'REB', 'AST', 'FG_PCT', 'FG3_PCT', 'PLUS_MINUS'];
-        const all = M.flatMetrics(M.groupDefs('PLAYER'))
-            .map(m => ({ m, base: M.baseline(games, m.key) })).filter(x => x.base)
-            .map(x => ({ ...x, dev: M.deviation(x.base, sub, x.m) })).filter(x => x.dev);
-        const core = CORE.map(k => all.find(x => x.m.key === k)).filter(Boolean);
-        const rest = all.filter(x => !CORE.includes(x.m.key) && x.dev.z !== null && !x.m.neutral)
-            .sort((a, b) => Math.abs(b.dev.z) - Math.abs(a.dev.z)).slice(0, 6);
-        const Row = ({ x }) => (
-            <li className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-baseline gap-3 py-1.5 text-[13px]">
-                <span className="truncate text-slate-200">{window.metricLabel(x.m)}</span>
-                <span className="font-mono tabular-nums text-slate-50">{fmt(x.dev.value)}</span>
-                <span className="font-mono text-[11px] tabular-nums text-slate-500">平均 {fmt(x.base.value)}</span>
-                <span className={`w-24 whitespace-nowrap text-right font-mono text-[11px] tabular-nums ${toneText(x.dev.tone)}`}>
-                    {signed(x.dev.diff)}{x.dev.z !== null ? ` · z ${signed(x.dev.z)}` : ''}
-                </span>
-            </li>
-        );
+        if (!sub.length) return <UI.Note>{name} 的逐場資料裡沒有對 {team} 的比賽。</UI.Note>;
+        const CORE = ['FG_PCT', 'FG3_PCT', 'PLUS_MINUS'], SHOWN = ['PTS', 'REB', 'AST'];
+        const all = M.flatMetrics(M.groupDefs('PLAYER')).map(m => ({ m, dev: M.deviation(M.baseline(games, m.key), sub, m) })).filter(x => x.dev);
+        const list = CORE.map(k => all.find(x => x.m.key === k)).filter(Boolean).concat(
+            all.filter(x => !CORE.includes(x.m.key) && !SHOWN.includes(x.m.key) && x.dev.z !== null && !x.m.neutral)
+                .sort((a, b) => Math.abs(b.dev.z) - Math.abs(a.dev.z)).slice(0, 5));
         return (
-            <div className="border-l-2 border-[#12A150]/50 bg-white/[0.02] px-4 py-3">
-                <p className="mb-2 text-[12px] text-slate-400">{name}：對 {team} {sub.length} 場，範圍內共 {games.length} 場（只算替灰狼出賽）</p>
-                <div className="grid gap-x-8 md:grid-cols-2">
-                    <div><h4 className="text-[11px] text-slate-500">基本</h4><ol className="divide-y divide-white/[0.06]">{core.map(x => <Row key={x.m.key} x={x} />)}</ol></div>
-                    <div><h4 className="text-[11px] text-slate-500">偏離最多的其他指標</h4><ol className="divide-y divide-white/[0.06]">{rest.map(x => <Row key={x.m.key} x={x} />)}</ol></div>
-                </div>
+            <div className="border-l-2 border-[#12A150]/50 bg-white/[0.02] px-3 py-2">
+                <ul className="divide-y divide-white/[0.06]">
+                    {list.map(({ m, dev }) => (
+                        <li key={m.key} className="grid grid-cols-[minmax(0,1fr)_auto_auto_3rem] items-baseline gap-3 py-1 text-[13px]">
+                            <span className="truncate text-slate-200">{window.metricLabel(m)}</span>
+                            <span className="font-mono tabular-nums text-slate-50">{fmt(dev.value)}</span>
+                            <span className="font-mono text-[11px] tabular-nums text-slate-400">平均 {fmt(dev.base)}</span>
+                            <span className={`text-right font-mono text-[12px] tabular-nums ${toneText(dev.tone)}`}>{signed(dev.diff)}</span>
+                        </li>
+                    ))}
+                </ul>
             </div>
         );
+    };
+
+    // ── 雙方主力：本季上場時間最多的 5 人，數字是範圍內打對方的平均，下方 +/− 是和自己整季平均的差 ──
+    const PCOL = 'grid grid-cols-[34px_minmax(0,1fr)_repeat(3,64px)] items-center gap-x-2 text-right max-sm:grid-cols-[34px_minmax(0,1fr)_repeat(3,48px)] max-sm:gap-x-1.5';
+    const PlayerRow = ({ p, open, onToggle, children }) => {
+        const UI = window.UI, x = p.vs || p.season;
+        const Tag = onToggle ? 'button' : 'div';
+        const small = p.gone ? `${p.vs.n} 場 · 已離隊` : p.vs ? `${p.vs.n} 場 · ${Math.round(p.vs.min)} 分鐘` : '沒交手過 · 本季平均';
+        return (
+            <div className={`border-b border-white/[0.08] ${p.gone ? 'opacity-60' : ''}`}>
+                <Tag {...(onToggle ? { type: 'button', onClick: onToggle, 'aria-expanded': open } : {})} className={`${PCOL} w-full py-1.5 text-[14px] max-sm:text-[13px] ${onToggle ? 'hover:bg-white/[0.03]' : ''}`}>
+                    <UI.Face id={p.pid} name={p.name} size="lg" />
+                    <span className="min-w-0 text-left leading-tight">
+                        <span className="block truncate text-slate-100">{p.name}</span>
+                        <span className="block whitespace-nowrap text-[11px] text-slate-400">{small}</span>
+                    </span>
+                    {['pts', 'reb', 'ast'].map(k => {
+                        const d = p.vs && p.vs.base ? window.Num.round1(p.vs[k] - p.vs.base[k]) : null;
+                        return (
+                            <span key={k} className={`font-mono leading-tight tabular-nums ${p.vs ? 'text-slate-50' : 'text-slate-400'}`}>
+                                {fmt(x[k])}
+                                {p.vs && <span className={`block text-[11.5px] ${d === null || p.vs.n < 3 ? 'text-slate-400' : signText(d)}`}>{d === null ? '—' : signed(d)}</span>}
+                            </span>
+                        );
+                    })}
+                </Tag>
+                {open && children}
+            </div>
+        );
+    };
+    const People = ({ view, team, seasons, type }) => {
+        const UI = window.UI;
+        const [side, setSide] = React.useState(view.op.length ? team : 'MIN'), [more, setMore] = React.useState(false), [pid, setPid] = React.useState(null);
+        const col = (k) => {
+            const list = view[k === 'MIN' ? 'me' : 'op'];
+            return (
+                <div key={k} className={side === k ? '' : 'max-sm:hidden'}>
+                    <div className={`${PCOL} py-1 text-[12px] text-slate-400`}>
+                        <span className="col-span-2 text-left text-[13px] font-medium text-slate-100">{k === 'MIN' ? `灰狼打 ${team}` : `${team} 打灰狼`}</span><span>得分</span><span>籃板</span><span>助攻</span>
+                    </div>
+                    {!list.length && <p className="border-t border-white/[0.08] py-3 text-[13px] text-slate-400">{k === 'MIN' ? '沒有球員資料。' : '這個範圍沒有對手的 box score。'}</p>}
+                    {(more ? list : list.slice(0, 5)).map(p => (
+                        <PlayerRow key={p.pid} p={p} open={pid === p.pid} onToggle={k === 'MIN' && p.vs ? () => setPid(pid === p.pid ? null : p.pid) : null}>
+                            <PlayerDetail pid={p.pid} name={p.name} team={team} seasons={seasons} type={type} />
+                        </PlayerRow>
+                    ))}
+                </div>
+            );
+        };
+        return (
+            <UI.Section jump="主力" title="雙方主力" accent="green" sub="打對方的平均，下方 +/− 是比他自己的整季平均多或少。點灰狼球員看更多。">
+                <div className="mb-2 sm:hidden">
+                    <UI.Seg ariaLabel="球隊" size="sm" value={side} onChange={setSide} options={[{ value: team, label: `${team} 主力` }, { value: 'MIN', label: '灰狼主力' }]} />
+                </div>
+                <div className="grid gap-x-7 sm:grid-cols-2">{col(team)}{col('MIN')}</div>
+                {(view.me.length > 5 || view.op.length > 5) && <UI.MoreBtn open={more} onClick={() => setMore(!more)}>顯示其他球員</UI.MoreBtn>}
+            </UI.Section>
+        );
+    };
+
+    // ── 交手紀錄：一場一行，點開看各節比分與缺陣主力 ──
+    const GCOL = 'grid w-full grid-cols-[190px_110px_80px_1fr_16px] items-center gap-x-2 whitespace-nowrap text-left text-[13px] max-sm:grid-cols-[118px_72px_38px_1fr_12px] max-sm:gap-x-1.5';
+    const Games = ({ rows, team, bySeason, onOpenGame }) => {
+        const UI = window.UI;
+        const [all, setAll] = React.useState(false), [open, setOpen] = React.useState(null);
+        const q = window.Matchup.quarterDiffs(rows);
+        const names = l => (l === null ? '沒有資料' : l.length ? l.map(p => abbr(p.n)).join('、') : '無');
+        return (
+            <UI.Section jump="交手" title="交手紀錄" accent="green"
+                sub={<>點一場看各節比分與缺陣主力。{bySeason.length > 1 && <span className="whitespace-nowrap">{bySeason.map(s => `${s.season} ${s.W}-${s.L}`).join(' · ')}</span>}</>}>
+                {q && (
+                    <div className="mb-2 grid grid-cols-[auto_repeat(4,1fr)] items-center gap-3 whitespace-nowrap border border-white/[0.08] px-3 py-2 text-[12px] text-slate-400 max-sm:grid-cols-4 max-sm:gap-x-1.5 max-sm:gap-y-0.5 max-sm:px-2">
+                        <span className="max-sm:col-span-4">各節平均分差{q.n < rows.length ? `（${q.n} 場有資料）` : ''}</span>
+                        {q.avg.map((v, i) => <span key={i}><span className="mr-2 max-sm:mr-0 max-sm:block">第 {i + 1} 節</span><b className={`font-display text-[18px] font-semibold tabular-nums ${signText(v)}`}>{signed(v)}</b></span>)}
+                    </div>
+                )}
+                <div className={`${GCOL} min-h-[28px] border-b border-white/15 text-[12px] text-slate-400`}><span>日期</span><span>比分</span><span>分差</span><span>缺陣主力<span className="max-sm:hidden">（灰狼／{team}）</span></span><span></span></div>
+                {(all ? rows : rows.slice(0, 5)).map(g => (
+                    <div key={g.date}>
+                        <button type="button" aria-expanded={open === g.date} onClick={() => setOpen(open === g.date ? null : g.date)} className={`${GCOL} min-h-[38px] border-b border-white/[0.08] hover:bg-white/[0.03]`}>
+                            <span className="font-mono">{g.date.slice(2).replace(/-/g, '/')}<span className="ml-1.5 font-sans text-[11.5px] text-slate-400 max-sm:ml-1 max-sm:text-[11px]">{g.home ? '主' : '客'}{g.type === 'playoffs' ? '·季後' : ''}</span></span>
+                            <b className="font-display text-[18px] font-semibold tabular-nums text-slate-50">{g.pts}–{g.opp}</b>
+                            <span className={`font-mono tabular-nums ${signText(g.pts - g.opp)}`}>{signedInt(g.pts - g.opp)}</span>
+                            <span className="font-mono text-slate-300">{g.outMe && g.outOp ? `${g.outMe.length}／${g.outOp.length} 人` : '—'}</span>
+                            <span aria-hidden="true" className="text-slate-400">{open === g.date ? '▴' : '▾'}</span>
+                        </button>
+                        {open === g.date && (
+                            <div className="bg-white/[0.03] px-3 py-2 text-[12.5px] leading-[1.8] text-slate-300">
+                                {g.q && <div>各節：<span className="font-mono">{g.q.map(x => x.join('–')).join('　')}</span></div>}
+                                <div>灰狼缺：{names(g.outMe)}</div>
+                                <div>{team} 缺：{names(g.outOp)}</div>
+                                <button type="button" onClick={() => onOpenGame(g.date)} className="min-h-[24px] text-slate-100 underline underline-offset-2 hover:text-[#12A150]">看單場頁</button>
+                            </div>
+                        )}
+                    </div>
+                ))}
+                {rows.length > 5 && <UI.MoreBtn open={all} onClick={() => setAll(!all)}>顯示全部 {rows.length} 場</UI.MoreBtn>}
+            </UI.Section>
+        );
+    };
+
+    // ── 打這隊時不一樣的地方：比較基準是各季自己的平均；全部指標點開才看 ──
+    const StandOuts = ({ devs, groups, team, metric }) => {
+        const UI = window.UI, M = window.Matchup, R = window.MATCHUP_RULES;
+        const [open, setOpen] = React.useState(!!metric);
+        React.useEffect(() => { if (metric) setOpen(true); }, [metric]);
+        // 從首頁熱圖點進來（m=）：展開後捲到該指標
+        React.useEffect(() => {
+            const el = open && metric && document.getElementById(`mu-m-${metric}`);
+            if (el) el.scrollIntoView({ block: 'center' });
+        }, [open, metric]);
+        const top = Object.values(devs).filter(x => !RESULT_KEYS.includes(x.m.key) && !x.m.neutral && x.dev.n >= R.minGames && x.dev.z !== null && Math.abs(x.dev.z) >= R.standOutZ)
+            .sort((a, b) => Math.abs(b.dev.z) - Math.abs(a.dev.z)).slice(0, 5);
+        return (
+            <UI.Section jump="指標" title={`打 ${team} 時不一樣的地方`} accent="green" sub={<>過去交手和當季平均差最多的項目，不代表下一場也會這樣。<UI.Info k="MU_Z" /></>}>
+                {!top.length ? <p className="text-[13px] text-slate-400">沒有明顯突出的項目，和平常打法差不多。</p> : (
+                    <div className="grid grid-cols-3 border-l border-t border-white/[0.08] sm:grid-cols-5">
+                        {top.map(({ m, dev }, i) => (
+                            <div key={m.key} className={i > 2 ? 'max-sm:hidden' : ''}><Tile label={window.metricLabel(m)} value={fmt(dev.value)} tone={toneText(dev.tone)} sub={`平均 ${fmt(dev.base)}`} /></div>
+                        ))}
+                    </div>
+                )}
+                {open && (
+                    <div className="mt-4 grid items-start gap-x-7 gap-y-5 md:grid-cols-2">
+                        {groups.map(gr => {
+                            const ms = M.flatMetrics([gr]).filter(m => devs[m.key]);
+                            return ms.length > 0 && (
+                                <table key={gr.key} className="w-full border-collapse text-[13px]">
+                                    <thead>
+                                        <tr className="border-b border-white/15 text-[12px] text-slate-400">
+                                            <th scope="col" className="px-2 py-1.5 text-left font-medium text-slate-100">{gr.label}</th>
+                                            <th scope="col" className="whitespace-nowrap px-2 py-1.5 text-right font-normal">對 {team}</th>
+                                            <th scope="col" className="whitespace-nowrap px-2 py-1.5 text-right font-normal">平均</th>
+                                            <th scope="col" className="px-2 py-1.5 text-right font-normal">z</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {ms.map(m => {
+                                            const { dev } = devs[m.key], hit = dev.z !== null && Math.abs(dev.z) >= R.standOutZ;
+                                            return (
+                                                <tr key={m.key} id={`mu-m-${m.key}`} className={`border-b border-white/[0.06] ${m.key === metric ? 'bg-[#12A150]/10 outline outline-1 outline-[#12A150]' : ''}`}>
+                                                    <th scope="row" className="px-2 py-1.5 text-left font-normal text-slate-200">{window.metricLabel(m)}</th>
+                                                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-50">{fmt(dev.value)}</td>
+                                                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-400">{fmt(dev.base)}</td>
+                                                    <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${hit ? toneText(dev.tone) : 'text-slate-400'}`}>{dev.z === null ? '—' : signed(dev.z)}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            );
+                        })}
+                    </div>
+                )}
+                <UI.MoreBtn open={open} onClick={() => setOpen(!open)}>顯示全部 {Object.keys(devs).length} 項指標</UI.MoreBtn>
+            </UI.Section>
+        );
+    };
+
+    // ── 更多：點開才看、才讀 ──
+    const Fold = ({ title, note, children }) => {
+        const [open, setOpen] = React.useState(false);
+        return (
+            <div className="border-b border-white/[0.08]">
+                <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] w-full items-center justify-between text-left text-[14px] text-slate-100 hover:text-white">
+                    <span>{title}<span className="ml-2.5 text-[12px] text-slate-400">{note}</span></span><span aria-hidden="true" className="text-slate-400">{open ? '▴' : '▾'}</span>
+                </button>
+                {open && <div className="pb-4 pt-1">{children}</div>}
+            </div>
+        );
+    };
+    const BoxTable = ({ bt, team }) => (
+        <table className="w-full max-w-xl border-collapse text-[13px]">
+            <thead>
+                <tr className="border-b border-white/15 text-[12px] text-slate-400">
+                    <th scope="col" className="px-2 py-1.5 text-left font-normal">項目</th><th scope="col" className="px-2 py-1.5 text-right font-normal">灰狼</th><th scope="col" className="px-2 py-1.5 text-right font-normal">{team}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {BOX_ROWS.map(r => {
+                    const a = bt.me[r.key], b = bt.op[r.key], cmp = isNum(a) && isNum(b) && a !== b ? ((a > b) !== !!r.low ? 1 : -1) : 0;
+                    const cls = on => `px-2 py-1.5 text-right font-mono tabular-nums ${on ? 'font-semibold text-slate-50' : 'text-slate-400'}`;
+                    return (
+                        <tr key={r.key} className="border-b border-white/[0.06]">
+                            <th scope="row" className="px-2 py-1.5 text-left font-normal text-slate-200">{r.label}</th><td className={cls(cmp > 0)}>{fmt(a)}</td><td className={cls(cmp < 0)}>{fmt(b)}</td>
+                        </tr>
+                    );
+                })}
+            </tbody>
+        </table>
+    );
+    // 打開才掛上來 → 這時才讀投籃點（每季約 0.5 MB；只讀有交手的賽季／賽別）
+    const Shots = ({ opp, team }) => {
+        const UI = window.UI;
+        const [shots, setShots] = React.useState(null);
+        React.useEffect(() => {
+            let off = false;
+            const want = new Set(opp.map(g => g.date));
+            Promise.all([...new Set(opp.map(g => `TEAM_${g.season}_${g.type}`))].map(id => window.loadShotDoc(id)))
+                .then(ds => { if (!off) setShots(ds.flatMap(d => (d ? d.shots.filter(s => want.has(s.gdate)) : []))); })
+                .catch(e => { console.error('matchup shots', e); if (!off) setShots({ error: String(e.code || e.message || e) }); });
+            return () => { off = true; };
+        }, [opp]);
+        if (!shots) return <Loading>載入投籃資料…</Loading>;
+        if (shots.error) return <UI.Note tone="warn">投籃資料讀取失敗：{shots.error}</UI.Note>;
+        if (!shots.length || !window.ShotChart) return <UI.Note>這些場次沒有投籃點資料。</UI.Note>;
+        return <window.ShotChart teamMode playerName="灰狼全隊" externalShots={shots} periodLabel={`灰狼對 ${team} · ${opp.length} 場`} />;
     };
 
     const MatchupPage = ({ team, range, type, metric, onRange, onType, onOpenGame }) => {
@@ -142,25 +368,33 @@
         const [err, setErr] = useState(null);
         const [docs, setDocs] = useState(null);          // {date: {team, player}|null}；null＝載入中
         const [docsErr, setDocsErr] = useState(null);
-        const [openPid, setOpenPid] = useState(null);
-        const [shots, setShots] = useState(undefined);   // undefined＝還沒按、'loading'、陣列、{error}
+        const [avg, setAvg] = useState(null);            // {season: 球員場均文件|null}；null＝載入中
+        const [teams, setTeams] = useState(null);        // 30 隊本季檔案
+        const [next, setNext] = useState([]);
 
         useEffect(() => {
             let off = false;
-            setData(null); setErr(null); setShots(undefined); setOpenPid(null);
-            (async () => {
-                try {
-                    const gp = await M.currentRegularGP();
-                    const win = M.windowSeasons(range, gp);
-                    const games = await M.loadWindowGames(win.seasons, type);
-                    if (!off) setData({ win, games, gp });
-                } catch (e) {
-                    console.error('matchup page load', e);
-                    if (!off) setErr(e.message || String(e));
-                }
-            })();
+            setData(null); setErr(null);
+            const win = M.windowSeasons(range);
+            M.loadWindowGames(win.seasons, type).then(games => { if (!off) setData({ win, games }); })
+                .catch(e => { console.error('matchup page load', e); if (!off) setErr(e.message || String(e)); });
             return () => { off = true; };
         }, [range, type]);
+
+        useEffect(() => {
+            let off = false;
+            const seasons = [...new Set([window.CURRENT_SEASON, ...M.windowSeasons(range).seasons])];
+            setAvg(null);
+            Promise.all(seasons.map(s => window.loadPlayerAvg(s))).then(ds => { if (!off) setAvg(Object.fromEntries(seasons.map((s, i) => [s, ds[i]]))); });
+            return () => { off = true; };
+        }, [range]);
+
+        useEffect(() => {
+            let off = false;
+            window.loadMatchupTeams(window.CURRENT_SEASON).then(v => { if (!off) setTeams(v); });
+            window.loadPreview(window.CURRENT_SEASON).then(v => { if (!off) setNext(M.upcoming(v, window.etToday(), team)); });
+            return () => { off = true; };
+        }, [team]);
 
         const opp = useMemo(() => (data ? data.games.filter(g => g.oppAbbr === team) : []), [data, team]);
         const dates = opp.map(g => g.date).join(',');
@@ -182,289 +416,73 @@
             const row = M.tagOpponents(M.byOpponent(data.games), data.games).find(r => r.abbr === team);
             const devs = {};
             M.flatMetrics(groups).forEach(m => {
-                const base = M.baseline(data.games, m.key);
-                const dev = base && M.deviation(base, opp, m);
-                if (dev) devs[m.key] = { m, base, dev };
+                const dev = M.deviation(M.baseline(data.games, m.key), opp, m);
+                if (dev) devs[m.key] = { m, dev };
             });
             return { groups, row, devs };
         }, [data, team]);
 
-        // 從首頁熱圖點進來（m=）：資料到了再捲到該指標
-        useEffect(() => {
-            if (!derived || !metric) return;
-            const el = document.getElementById(`mu-m-${metric}`);
-            if (el) el.scrollIntoView({ block: 'center' });
-        }, [!!derived, metric]);
+        // 指定過去某一季時：主力改列那一季實際交手的人，也不放「本季對照」
+        const past = data && !data.win.seasons.includes(window.CURRENT_SEASON);
+        const rows = useMemo(() => (docs && avg ? M.gameRows(opp, docs, avg) : null), [docs, avg, dates]);
+        const people = useMemo(() => (docs && avg ? M.peopleView(opp, docs, avg, team, past ? null : avg[window.CURRENT_SEASON]) : null), [docs, avg, dates, past]);
 
-        const loadShots = async () => {
-            setShots('loading');
-            try {
-                const want = new Set(opp.map(g => g.date));
-                // 只讀有交手的賽季／賽別（每份約 0.5 MB，大檔會卡住同時進行的其他讀取）
-                const ids = [...new Set(opp.map(g => `TEAM_${g.season}_${g.type}`))];
-                const docsShots = await Promise.all(ids.map(id => window.loadShotDoc(id)));
-                setShots(docsShots.flatMap(d => (d ? d.shots.filter(s => want.has(s.gdate)) : [])));
-            } catch (e) {
-                console.error('matchup shots', e);
-                setShots({ error: String(e.code || e.message || e) });
-            }
-        };
-
-        const name = window.teamName(team);
         window.CiteCtx = { subject: 'Minnesota Timberwolves', season: data ? `對 ${team} · ${data.win.label}` : '', asOfSnap: null, asOfAgg: null, isHistory: false };
+        const me = teams && teams.teams && teams.teams[team];
+        const row = derived && derived.row;
         const head = (
             <div>
                 <h1 className="font-display text-[30px] font-bold leading-tight text-slate-50">
                     MIN <span className="text-slate-500">vs</span> {team}
-                    <span className="ml-2 font-sans text-[16px] font-normal text-slate-400">{name}</span>
-                    {derived && derived.row && window.MatchupTag && <window.MatchupTag tag={derived.row.tag} />}
+                    <span className="ml-2 whitespace-nowrap font-sans text-[16px] font-normal text-slate-400">{window.teamName(team)}{me && isNum(me.v.W) ? `　本季 ${me.v.W}-${me.v.L}` : ''}</span>
+                    {row && window.MatchupTag && <window.MatchupTag tag={row.tag} />}
                 </h1>
-                <window.MatchupRangeBar range={range} type={type} onRange={onRange} onType={onType} regGP={data ? data.gp : undefined}
-                    note={data ? `${data.win.label} · 對 ${team} ${opp.length} 場` : null} />
+                {next.length > 0 && (
+                    <p className="mt-2 text-[13px] text-slate-400">下次交手 {next.slice(0, 3).map((g, i) => <React.Fragment key={g.date}>{i ? '、' : ''}<b className="font-mono font-medium text-slate-100">{md(g.date)}</b> {g.home ? '主' : '客'}</React.Fragment>)}</p>
+                )}
+                <window.MatchupRangeBar range={range} type={type} onRange={onRange} onType={onType}
+                    note={data ? `${data.win.span} · 交手 ${opp.length} 場${row && row.playoffGames ? `（季後賽 ${row.playoffGames} 場）` : ''}` : null} />
             </div>
         );
         if (err) return <div className="space-y-6">{head}<UI.Note tone="warn">讀取失敗：{err}</UI.Note></div>;
-        if (!data) return <div className="space-y-6">{head}<div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入逐場資料…</div></div>;
-        if (!derived) return <div className="space-y-6">{head}<UI.Note>這個範圍沒有和 {team} 交手的比賽{range !== 'recent' ? '，可以改看近三季' : ''}。</UI.Note></div>;
+        if (!data) return <div className="space-y-6">{head}<div className="animate-pulse py-16 text-center text-sm text-slate-500">載入逐場資料…</div></div>;
 
-        const { row, devs, groups } = derived;
-        const md = row.marginDev;
-        const notable = Object.values(devs).filter(x => !RESULT_KEYS.includes(x.m.key) && !x.m.neutral && x.dev.z !== null)
-            .sort((a, b) => Math.abs(b.dev.z) - Math.abs(a.dev.z)).slice(0, 5);
-        const pd = docs ? periodDiffs(docs) : null;
-        const bt = docs ? boxTotals(docs) : null;
-        const ops = docs ? oppPlayers(docs, team) : [];
-        const wps = docs ? wolvesPlayers(docs) : [];
-        const docsNote = docs === null ? <div className="py-6 text-center text-[12px] text-slate-500 animate-pulse">載入交手場次的單場資料…</div>
-            : docsErr ? <UI.Note tone="warn">單場資料讀取失敗：{docsErr}</UI.Note> : null;
-        const gameCols = [
-            {
-                key: 'date', label: '日期', align: 'left', render: g => (
-                    <button type="button" onClick={() => onOpenGame(g.date)} className="min-h-[24px] font-mono text-[13px] hover:text-[#12A150]">{g.date}</button>),
-            },
-            { key: 'type', label: '賽別', align: 'left', render: g => (g.type === 'playoffs' ? <span className="text-[#C4CED2]">季後賽</span> : '例行賽'), csv: g => g.type },
-            { key: 'ha', label: '主客', align: 'left', render: g => ((g.matchup || '').includes('@') ? '客' : '主'), sortValue: g => ((g.matchup || '').includes('@') ? 1 : 0), csv: g => ((g.matchup || '').includes('@') ? '客' : '主') },
-            { key: 'score', label: '比分', render: g => `${g.stats.PTS}–${g.stats.OPP_PTS}`, sortValue: g => g.stats.PTS, csv: g => `${g.stats.PTS}-${g.stats.OPP_PTS}` },
-            { key: 'wl', label: '結果', render: g => <span className={g.wl === 'W' ? 'text-[#12A150]' : 'text-[#EF4444]'}>{g.wl === 'W' ? '勝' : '敗'}</span>, csv: g => g.wl },
-            { key: 'pm', label: '分差', render: g => signed(g.stats.PLUS_MINUS), sortValue: g => g.stats.PLUS_MINUS, csv: g => g.stats.PLUS_MINUS },
-        ];
+        const compare = !past && me && teams.teams.MIN ? <Compare key={team} doc={teams} team={team} /> : null;
+        const tendencies = window.OpponentTendencies && (
+            <Fold title={`${team} 的打法`} note="區域聯防、怎麼防擋拆">
+                <window.OpponentTendencies team={team} type={type === 'playoffs' ? 'playoffs' : 'regular'} season={past ? range : window.CURRENT_SEASON} />
+            </Fold>
+        );
+        if (!derived) return (
+            <div className="space-y-6">{head}<UI.Note>這個範圍沒有和 {team} 交手的比賽{range !== 'recent' ? '，可以改看近三季' : ''}。</UI.Note>{compare}</div>
+        );
 
+        const side = s => (s.n ? `${s.W}-${s.L}` : '—');
+        const boxes = docs ? opp.map(g => M.boxOf(docs[g.date])).filter(Boolean) : [];
+        const wait = docsErr ? <UI.Note tone="warn">單場資料讀取失敗：{docsErr}</UI.Note> : null;
         return (
-            <div className="space-y-8">
+            <div className="space-y-6 sm:space-y-8">
                 {head}
                 {row.n < R.minGames && (
                     <UI.Note tone="warn">這個範圍只和 {team} 交手 {row.n} 場，數字容易被單場手感左右{range !== 'recent' ? <>，建議改看<button type="button" onClick={() => onRange('recent')} className="mx-1 underline underline-offset-2 hover:text-slate-50">近三季</button></> : ''}。</UI.Note>
                 )}
-
-                {/* 頁首數字 */}
-                <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-5">
-                    <Tile label="戰績" value={`${row.W}-${row.L}`} sub={`${row.n} 場${row.playoffGames ? `（季後 ${row.playoffGames}）` : ''}`} />
-                    <Tile label="場均比分" value={`${fmt(row.pts)}–${fmt(row.oppPts)}`} sub="得分–失分" />
-                    <Tile label="場均分差" value={signed(row.margin)} tone={row.margin > 0 ? 'text-[#12A150]' : row.margin < 0 ? 'text-[#EF4444]' : undefined}
-                        sub={md && md.z !== null ? `偏離程度 z ${signed(md.z)}` : '場數不足，不算偏離'} />
-                    <Tile label="主場" value={row.home.n ? `${row.home.W}-${row.home.L}` : '—'} sub={row.home.n ? `分差 ${signed(row.home.margin)}` : '沒有主場交手'} />
-                    <Tile label="客場" value={row.away.n ? `${row.away.W}-${row.away.L}` : '—'} sub={row.away.n ? `分差 ${signed(row.away.margin)}` : '沒有客場交手'} />
+                <div className="grid grid-cols-3 border-l border-t border-white/[0.08]">
+                    <Tile label="戰績" value={`${row.W}-${row.L}`} sub={`主 ${side(row.home)} · 客 ${side(row.away)}`} />
+                    <Tile label="場均比分" value={`${fmt(row.pts)}–${fmt(row.oppPts)}`} sub={`灰狼–${team}`} />
+                    <Tile label="場均分差" value={signed(row.margin)} tone={signText(row.margin)} sub={`主 ${signed(row.home.margin)} · 客 ${signed(row.away.margin)}`} />
                 </div>
-
-                {notable.length > 0 && (
-                    <UI.Section title="最突出的 5 項" en="Stand-outs" accent="green" sub={<>灰狼打 {team} 時，和範圍平均差最多的指標（依偏離程度排序；分差、得分、失分已在上方）。<UI.Info k="MU_Z" /></>}>
-                        <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-5">
-                            {notable.map(({ m, base, dev }) => (
-                                <a key={m.key} href={`#mu-m-${m.key}`} onClick={e => { e.preventDefault(); document.getElementById(`mu-m-${m.key}`).scrollIntoView({ block: 'center' }); }}
-                                    className="border-b border-r border-white/[0.08] px-3 py-2.5 hover:bg-white/[0.03]">
-                                    <div className="truncate text-[11px] text-slate-400">{window.metricLabel(m)}</div>
-                                    <div className={`mt-0.5 font-display text-[26px] font-semibold leading-none tabular-nums ${toneText(dev.tone)}`}>{fmt(dev.value)}</div>
-                                    <div className="mt-1 font-mono text-[11px] text-slate-500">平均 {fmt(base.value)} · z {signed(dev.z)}</div>
-                                </a>
-                            ))}
-                        </div>
-                    </UI.Section>
-                )}
-
-                {/* 對手的打法（NBA Inside the Game，ItgHandleZone.js）：指定單季時看那一季，其餘看當季 */}
-                {window.OpponentTendencies && (
-                    <window.OpponentTendencies team={team} type={type === 'playoffs' ? 'playoffs' : 'regular'}
-                        season={/^\d{4}-\d{2}$/.test(range || '') ? range : window.CURRENT_SEASON} />
-                )}
-
-                <UI.Section title="交手紀錄" en="Games" accent="silver" sub="點日期開單場頁。">
-                    {row.bySeason.length > 1 && (
-                        <div className="mb-3 flex flex-wrap gap-2">
-                            {row.bySeason.map(s => (
-                                <span key={s.season} className="border border-white/10 px-2.5 py-1 text-[12px] text-slate-300">
-                                    {s.season}：<span className="font-mono">{s.W}-{s.L}</span>
-                                    <span className={`ml-1.5 font-mono ${s.margin > 0 ? 'text-[#12A150]' : s.margin < 0 ? 'text-[#EF4444]' : ''}`}>{signed(s.margin)}</span>
-                                </span>
-                            ))}
-                        </div>
-                    )}
-                    <UI.DataTable columns={gameCols} rows={row.games} rowKey={g => g.date} initialSort={{ key: 'date', dir: 'desc' }}
-                        caption={`灰狼對 ${team} 逐場`} exportTitle={`灰狼對 ${team} 交手紀錄`} />
+                {window.JumpBar && <nav aria-label="頁內導覽" className="sticky top-0 z-20 -mx-4 !mt-2 bg-[#0A1626] px-4 pt-2 md:-mx-6 md:px-6"><window.JumpBar /></nav>}
+                {compare}
+                {wait || (!people ? <Loading>載入交手場次的單場資料…</Loading> : <>
+                    <People key={team} view={people} team={team} seasons={data.win.seasons} type={type} />
+                    <Games rows={rows} team={team} bySeason={row.bySeason} onOpenGame={onOpenGame} />
+                </>)}
+                <StandOuts devs={derived.devs} groups={derived.groups} team={team} metric={metric} />
+                <UI.Section jump="更多" title="更多" accent="green">
+                    {tendencies}
+                    {boxes.length > 0 && <Fold title="兩隊數據合計" note={`${boxes.length} 場平均`}><BoxTable bt={boxTotals(boxes)} team={team} /></Fold>}
+                    <Fold title="投籃分布" note="打開才載入"><Shots opp={opp} team={team} /></Fold>
                 </UI.Section>
-
-                <UI.Section title="全部指標" en="All Metrics" accent="blue"
-                    sub={`灰狼打 ${team} 時 vs 範圍平均（${data.win.label}）。綠＝比平常好、紅＝比平常差，次數類不分好壞。`}>
-                    <div className="space-y-6">
-                        {groups.map(gr => {
-                            const ms = M.flatMetrics([gr]).filter(m => devs[m.key]);
-                            if (!ms.length) return null;
-                            return (
-                                <div key={gr.key} className="overflow-x-auto">
-                                    <table className="w-full border-collapse text-[13px]">
-                                        <caption className="mb-1 text-left text-[12px] text-slate-400">{gr.label}</caption>
-                                        <thead>
-                                            <tr className="border-b border-white/15 text-[11px] text-slate-400">
-                                                <th scope="col" className="px-2 py-1.5 text-left font-normal">指標</th>
-                                                <th scope="col" className="px-2 py-1.5 text-right font-normal">對 {team}</th>
-                                                <th scope="col" className="px-2 py-1.5 text-right font-normal">範圍平均</th>
-                                                <th scope="col" className="px-2 py-1.5 text-right font-normal">差</th>
-                                                <th scope="col" className="px-2 py-1.5 text-right font-normal">z</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {ms.map(m => {
-                                                const { base, dev } = devs[m.key];
-                                                const hl = m.key === metric;
-                                                return (
-                                                    <tr key={m.key} id={`mu-m-${m.key}`} className={`border-b border-white/[0.06] ${hl ? 'bg-[#12A150]/10 outline outline-1 outline-[#12A150]' : ''}`}>
-                                                        <th scope="row" className="px-2 py-1.5 text-left font-normal text-slate-200">{window.metricLabel(m)}</th>
-                                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-50">{fmt(dev.value)}</td>
-                                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-400">{fmt(base.value)}</td>
-                                                        <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${toneText(dev.tone)}`}>{signed(dev.diff)}</td>
-                                                        <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-400">{dev.z === null ? '—' : signed(dev.z)}</td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </UI.Section>
-
-                <UI.Section title="每節分差" en="By Quarter" accent="amber"
-                    sub={pd ? `灰狼 − ${team}，各節平均。只算有每節比分的場次（2025-26 起）：${pd.n} / ${opp.length} 場。` : '灰狼 − 對手，各節平均。'}>
-                    {docsNote || (!pd.n ? <UI.Note>範圍內和 {team} 的交手都在 2025-26 以前，沒有每節比分。</UI.Note> : (
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                            {pd.q.map((v, i) => (
-                                <div key={i} className="border border-white/[0.08] px-3 py-2.5">
-                                    <div className="text-[11px] text-slate-400">第 {i + 1} 節</div>
-                                    <div className={`font-display text-[26px] font-semibold tabular-nums ${v > 0 ? 'text-[#12A150]' : v < 0 ? 'text-[#EF4444]' : 'text-slate-200'}`}>{signed(v)}</div>
-                                </div>
-                            ))}
-                            <div className="border border-white/[0.08] px-3 py-2.5">
-                                <div className="text-[11px] text-slate-400">延長賽</div>
-                                <div className="font-display text-[26px] font-semibold tabular-nums text-slate-200">{pd.ot.n ? signed(pd.ot.avg) : '—'}</div>
-                                <div className="font-mono text-[10px] text-slate-500">{pd.ot.n ? `${pd.ot.n} 場有延長` : '沒有延長賽'}</div>
-                            </div>
-                        </div>
-                    ))}
-                </UI.Section>
-
-                <UI.Section title={`${team} 打灰狼`} en="Opponent Box" accent="red"
-                    sub={bt ? `兩隊 box score 合計（場均；百分比為加總後重算）。只算有 box 的場次（2025-26 起）：${bt.n} / ${opp.length} 場。` : '兩隊 box score 合計。'}>
-                    {docsNote || (!bt.n ? <UI.Note>範圍內和 {team} 的交手都在 2025-26 以前，沒有對手的 box score。</UI.Note> : (
-                        <div className="grid gap-8 lg:grid-cols-2">
-                            <div className="overflow-x-auto">
-                                <table className="w-full border-collapse text-[13px]">
-                                    <caption className="sr-only">兩隊 box 合計</caption>
-                                    <thead>
-                                        <tr className="border-b border-white/15 text-[11px] text-slate-400">
-                                            <th scope="col" className="px-2 py-1.5 text-left font-normal">項目</th>
-                                            <th scope="col" className="px-2 py-1.5 text-right font-normal text-[#12A150]">MIN</th>
-                                            <th scope="col" className="px-2 py-1.5 text-right font-normal">{team}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {BOX_ROWS.map(r => {
-                                            const a = bt.me[r.key], b = bt.op[r.key];
-                                            const meBetter = isNum(a) && isNum(b) && a !== b && ((a > b) !== !!r.low);
-                                            return (
-                                                <tr key={r.key} className="border-b border-white/[0.06]">
-                                                    <th scope="row" className="px-2 py-1.5 text-left font-normal text-slate-200">{r.label}</th>
-                                                    <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${meBetter ? 'font-semibold text-slate-50' : 'text-slate-400'}`}>{fmt(a)}</td>
-                                                    <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${!meBetter && isNum(a) && isNum(b) && a !== b ? 'font-semibold text-slate-50' : 'text-slate-400'}`}>{fmt(b)}</td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div>
-                                <h3 className="mb-1.5 text-[12px] text-slate-400">打灰狼表現最好的 {team} 球員（依場均得分）</h3>
-                                <ol className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
-                                    {ops.slice(0, 8).map(p => (
-                                        <li key={p.pid} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 py-1.5 text-[13px]">
-                                            {/* 場數／分鐘放名字下一行：手機上同一行會把名字截掉 */}
-                                            <span className="min-w-0">
-                                                <span className="block truncate text-slate-200">{p.name}</span>
-                                                <span className="block font-mono text-[10px] text-slate-500">{p.n}場 · {p.MIN.toFixed(0)}分鐘</span>
-                                            </span>
-                                            <span className="font-mono tabular-nums text-slate-50">{p.PTS.toFixed(1)}<span className="ml-0.5 text-[10px] text-slate-500">分</span></span>
-                                            <span className="whitespace-nowrap sm:w-40 text-right font-mono text-[11px] tabular-nums text-slate-400">{p.REB.toFixed(1)}板 {p.AST.toFixed(1)}助 · {signed(p.PM)}</span>
-                                        </li>
-                                    ))}
-                                </ol>
-                                <p className="mt-2 text-[11px] text-slate-500">以交手當時的 box score 名單計算；球員之後可能已轉隊。</p>
-                            </div>
-                        </div>
-                    ))}
-                </UI.Section>
-
-                <UI.Section title={`灰狼球員打 ${team}`} en="Wolves Players" accent="green" sub="點球員名，和他自己在範圍內的平均比較（會另讀他的逐場資料）。">
-                    {docsNote || (!wps.length ? <UI.Note>沒有交手場次的球員資料。</UI.Note> : (
-                        <div className="overflow-x-auto border-t border-white/[0.08]">
-                            <table className="w-full border-collapse text-[13px]">
-                                <caption className="sr-only">灰狼球員打 {team} 的場均</caption>
-                                <thead>
-                                    <tr className="border-b border-white/15 text-[11px] text-slate-400">
-                                        {['球員', '場數', '上場', '得分', '籃板', '助攻', '命中率', '三分%', '正負值'].map((h, i) => (
-                                            <th key={h} scope="col" className={`whitespace-nowrap px-2 py-1.5 font-normal ${i ? 'text-right' : 'text-left'}`}>{h}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {wps.map(p => (
-                                        <React.Fragment key={p.pid}>
-                                            <tr className="border-b border-white/[0.06]">
-                                                <th scope="row" className="whitespace-nowrap px-2 py-0 text-left font-normal">
-                                                    <button type="button" aria-expanded={openPid === p.pid} onClick={() => setOpenPid(openPid === p.pid ? null : p.pid)}
-                                                        className={`min-h-[32px] text-left hover:text-[#12A150] ${openPid === p.pid ? 'text-[#12A150]' : 'text-slate-200'}`}>
-                                                        {openPid === p.pid ? '▾ ' : '▸ '}{p.name}
-                                                    </button>
-                                                </th>
-                                                {[p.n, p.agg.MIN, p.agg.PTS, p.agg.REB, p.agg.AST, p.agg.FG_PCT, p.agg.FG3_PCT].map((v, i) => (
-                                                    <td key={i} className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-200">{i === 0 ? v : fmt(v)}</td>
-                                                ))}
-                                                <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-200">{signed(p.agg.PLUS_MINUS)}</td>
-                                            </tr>
-                                            {openPid === p.pid && (
-                                                <UI.ExpandRow colSpan={9}><PlayerDetail pid={p.pid} name={p.name} team={team} seasons={data.win.seasons} type={type} /></UI.ExpandRow>
-                                            )}
-                                        </React.Fragment>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    ))}
-                </UI.Section>
-
-                {/* 投籃圖元件自帶「投籃分布」區塊標題；載到點位前才用這裡的區塊放按鈕（每季約 0.5 MB，按了才讀） */}
-                {Array.isArray(shots) && shots.length && window.ShotChart
-                    ? <window.ShotChart teamMode playerName="灰狼全隊" externalShots={shots} periodLabel={`灰狼對 ${team} · ${opp.length} 場`} />
-                    : (
-                        <UI.Section title="投籃分布" en="Shot Chart" accent="green" sub={`灰狼打 ${team} 的全隊出手位置（範圍內 ${opp.length} 場；每季約 0.5 MB，按了才讀）。`}>
-                            {shots === undefined ? (
-                                <button type="button" onClick={loadShots}
-                                    className="min-h-[32px] rounded-full border border-white/15 px-4 text-[13px] text-slate-300 hover:border-[#12A150] hover:text-slate-50">
-                                    載入投籃分布
-                                </button>
-                            ) : shots === 'loading' ? <div className="py-8 text-center text-sm text-slate-500 animate-pulse">載入投籃資料…</div>
-                                : shots.error ? <UI.Note tone="warn">投籃資料讀取失敗：{shots.error}</UI.Note>
-                                : <UI.Note>這些場次沒有投籃點資料。</UI.Note>}
-                        </UI.Section>
-                    )}
             </div>
         );
     };

@@ -17,7 +17,7 @@ window.GameAgg = (function () {
         FG3A_FREQ: ['FG3A', 'FGA'],   // 三分出手占比（2026-11-12 起由逐場 base 算，取代停抓的投籃拆分）
         REB_COL_PCT: ['REB', 'REB_CHANCES'],
         PCT_BOX_OUTS_REB: ['BOX_OUT_REBS', 'BOX_OUTS'],   // 卡位後自己搶下比例（不以 _PCT 結尾，不加這行會被當次數相加）
-        // 球員在場效率（每 100 回合得／失分）：逐場 bundle 的 ON_PTS／ON_OPP_PTS／ON_POSS 由進階 box 還原（2026-27 起）
+        // 球員在場效率（每 100 回合得／失分）：逐場 bundle 的 ON_PTS／ON_OPP_PTS／ON_POSS 由進階 box 還原（2024-25 起）
         ON_OFF_RATING: ['ON_PTS', 'ON_POSS'], ON_DEF_RATING: ['ON_OPP_PTS', 'ON_POSS'],
     };
     // 最近防守者「vs 平常」：key → [命中欄, 出手欄, 平常命中率欄]

@@ -5,7 +5,7 @@
 //   季平均：該員逐場 bundle 取「此場之前」的比賽（GameAgg）；投籃點：wolves_shotcharts 以 gdate 篩（每日增量、每週整季對帳）
 // 灰狼球員一律用 box score 的 personId 對應 players 文件的 playerId（名字寫法兩邊可能不同，且早期文件含非當時隊員）
 // 舊場次沒有 box（2026-10 以前、未回補者）→ 比分看板／Box Score／焦點／Four Factors 降級隱藏
-// 進階 box（效率／使用率等，boxscoreadvancedv3）與單場 On/Off「不在場」（只有灰狼）2026-27 起才有；
+// 進階 box（效率／使用率等，boxscoreadvancedv3）與單場 On/Off「不在場」（只有灰狼）2024-25 起才有；
 //   效率季均＝此場之前各場依回合數加權（逐場 bundle 的 ON_PTS／ON_POSS，GameAgg 的 ON_*_RATING）
 // props：date、gamePlayer（展開的球員，網址 p=ID-名字；舊連結可能是名字）、onExpand(token|'')、gameTab（網址 tab=，''＝概要）、onGameTab(tab|'')、
 //        gameBox（Box Score 欄組，網址 bx=，''＝傳統／adv＝進階）、onGameBox(v)
@@ -377,7 +377,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
             <div className="font-display text-[34px] font-bold">{meta.matchup} <span className={wl === 'W' ? 'text-[#12A150]' : 'text-[#EF4444]'}>{wl}</span></div>
             <div className="text-[13px] text-slate-400">{date}{docs.team && docs.team.stats && typeof docs.team.stats.PTS === 'number' ? ` · 灰狼 ${docs.team.stats.PTS} 分` : ''}</div>
             {vsLink}
-            <div className="mt-3"><UI.Note>這場沒有 box score（2026-10 起才每場抓取；更早只回補了 2025-26），所以沒有比分看板、Box Score 與 Four Factors。下方灰狼的單場進階數據照常顯示。</UI.Note></div>
+            <div className="mt-3"><UI.Note>這場沒有 box score（2024-25 起才有），所以沒有比分看板、Box Score 與 Four Factors。下方灰狼的單場進階數據照常顯示。</UI.Note></div>
         </div>
     );
 

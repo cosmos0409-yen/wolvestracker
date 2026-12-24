@@ -168,9 +168,11 @@ def main():
         # 同集合還有 {season}_preview（賽前預覽）、{season}_{type}_lineups 等非索引文件，只處理 {season}_{賽別鍵}
         import re
         type_re = "|".join(nc.SEASON_TYPES)
-        for doc in db.collection("wolves_games_index").stream():
-            if re.fullmatch(rf"\d{{4}}-\d{{2}}_({type_re})", doc.id):
-                build_one(db, doc.id)
+        # 先把文件 ID 全部讀完再逐季打包：邊讀邊打包會讓同一個查詢開太久而逾時（2026-12-24 實例：跑到最後一季中斷）
+        ids = [ref.id for ref in db.collection("wolves_games_index").list_documents()]
+        for index_id in ids:
+            if re.fullmatch(rf"\d{{4}}-\d{{2}}_({type_re})", index_id):
+                build_one(db, index_id)
     elif args.season and args.type:
         build_one(db, f"{args.season}_{args.type}")
     else:

@@ -5,14 +5,16 @@
 //   不是快取、不經這裡、也不會被清：偏好 wt_pref_*、雷達軸 wt_radar_axes_*、引用籃 wt_quote_*
 //   localStorage 不能用（私密模式等）時 get 一律回 undefined、set 回 false，畫面照常（只是不快取）
 window.CACHE_NS = {
-    gc: { ver: 2, note: 'v2：2026-11-21 全隊文件加 playtype（單場 Playtype）。單場兩份文件 wolves_team_games＋wolves_player_games（loadGameDocs；單場頁、對戰頁、總覽單場面板共用）' },
+    gc: { ver: 3, note: 'v3：2026-12-24 補 2024-25 box、2025-26 進階；v2：2026-11-21 全隊文件加 playtype（單場 Playtype）。單場兩份文件 wolves_team_games＋wolves_player_games（loadGameDocs；單場頁、對戰頁、總覽單場面板共用）' },
     idx: { ver: 1, note: '已結束賽季的比賽索引 wolves_games_index/{season}_{type}（loadGamesIndex）' },
     pv: { ver: 1, note: '當季賽前預覽 wolves_games_index/{season}_preview（loadPreview）' },
     lu: { ver: 1, note: '已結束賽季的組合文件（loadLineups）' },
-    gb: { ver: 1, note: '已結束賽季的逐場 bundle（loadSeasonGames）' },
+    gb: { ver: 2, note: 'v2：2026-12-24 舊賽季補進階 box 後重建。已結束賽季的逐場 bundle（loadSeasonGames）' },
     hist: { ver: 2, note: 'v2：2026-12-19 --only-itg 回補 Inside the Game 類別。歷史賽季終點快照（readHistoryCache；重跑 backfill_history.py 要 +1）' },
-    av: { ver: 1, note: '已結束賽季的出賽與缺陣名單 wolves_games_index/{season}_{type}_avail（loadAvail；重跑 build_availability.py 改到舊賽季要 +1）' },
+    av: { ver: 2, note: 'v2：2026-12-24 新增 2024-25。已結束賽季的出賽與缺陣名單 wolves_games_index/{season}_{type}_avail（loadAvail；重跑 build_availability.py 改到舊賽季要 +1）' },
     pt: { ver: 1, note: '已結束賽季的期間用全隊 Playtype 場次組 wolves_games_index/{season}_{type}_pt（loadPtBlocks；重跑 backfill_games.py --playtype-only 改到舊賽季要 +1）' },
+    mt: { ver: 1, note: '對戰頁 30 隊本季檔案 wolves_games_index/{season}_teams（loadMatchupTeams；3 小時）' },
+    pa: { ver: 1, note: '全聯盟球員例行賽場均 wolves_games_index/{season}_pavg（loadPlayerAvg；當季 3 小時、已結束賽季 30 天）' },
     home: { ver: 1, note: '上次開站時的最新一場日期（appRoute 首頁先顯示它、背景再確認；鍵 last）' },
     bp: { ver: 1, note: '賽後 Blueprint 單場數值 wolves_blueprints/{日期}（loadBlueprint；後端只在第一次抓到時寫入，重抓 --force 後要 +1）' },
     itg: { ver: 2, note: 'v2：2026-12-19 加 shotqLeague（出手難度聯盟中位數）。已結束賽季的 Inside the Game 文件 wolves_games_index/{season}_{type}_itg（loadItg）' },

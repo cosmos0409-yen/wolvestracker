@@ -55,7 +55,7 @@
         return best.s;
     };
 
-    // 一組場次的戰績與淨效率；沒有進階數據的賽季（2025-26 以前）改用場均分差
+    // 一組場次的戰績與淨效率；沒有進階數據的賽季（2024-25 以前）改用場均分差
     const pack = (games, useNet) => {
         const w = games.filter(g => g.wl === 'W').length, n = games.length;
         const diffs = games.map(g => (g.opp && typeof g.opp.PTS === 'number' && g.stats ? g.stats.PTS - g.opp.PTS : (g.stats || {}).PLUS_MINUS)).filter(v => typeof v === 'number');

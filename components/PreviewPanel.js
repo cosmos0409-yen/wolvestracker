@@ -24,7 +24,7 @@ const PreviewPanel = ({ date, preview, game }) => {
     const phase = hasScore || game.status === 3 || (isFinite(start) && now > start + 3 * 3600 * 1000) ? 'over'
         : game.status === 2 || (isFinite(start) && now > start) ? 'live' : 'pre';
 
-    // ── 交手：近三季（本季未過半多含一季，與對戰頁同規則）──
+    // ── 交手：近三季（與對戰頁同規則）──
     const [h2h, setH2h] = useState(undefined);   // undefined=載入中, null=失敗, {…}
     useEffect(() => {
         let cancelled = false;
@@ -32,7 +32,7 @@ const PreviewPanel = ({ date, preview, game }) => {
         (async () => {
             try {
                 const M = window.Matchup;
-                const win = M.windowSeasons('recent', await M.currentRegularGP());
+                const win = M.windowSeasons('recent');
                 const all = await M.loadWindowGames(win.seasons, 'all');
                 const row = M.tagOpponents(M.byOpponent(all), all).find(r => r.abbr === opp) || null;
                 if (!cancelled) setH2h({ win, row });
@@ -144,7 +144,6 @@ const PreviewPanel = ({ date, preview, game }) => {
     const last = row && row.games.length ? row.games[row.games.length - 1] : null;
     const lastScore = last && last.stats && typeof last.stats.PTS === 'number' && typeof last.stats.PLUS_MINUS === 'number'
         ? `${last.stats.PTS}-${last.stats.PTS - last.stats.PLUS_MINUS}` : '';
-    const rangeName = h2h ? (h2h.win.extended ? '前三季＋本季' : '近三季') : '';
     const h2hSec = (
         <UI.Section title="交手" en="Head to Head" accent="green" className="mt-8">
             {h2h === undefined ? <div className="py-6 text-center text-sm text-slate-500 animate-pulse">讀取交手紀錄…</div>
@@ -152,7 +151,7 @@ const PreviewPanel = ({ date, preview, game }) => {
                 : (
                     <UI.Ledger cols="grid-cols-1 sm:grid-cols-3">
                         <div className={box}>
-                            <div className={lbl}>{rangeName}交手</div>
+                            <div className={lbl}>近三季交手</div>
                             <div className={big}>{row ? `${row.W}-${row.L}` : '0-0'}</div>
                             <div className={sm}>{h2h.win.seasons[h2h.win.seasons.length - 1]} 起 {row ? row.n : 0} 場{row ? ` · ${row.tag ? window.MATCHUP_TAGS[row.tag] : '無標籤'}` : ''}</div>
                         </div>

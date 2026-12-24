@@ -188,7 +188,7 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         const tg = teamGames[k];
         return tg && raw ? window.GameAgg.onOff(raw, C.applyPeriod(tg, kind)) : undefined;   // undefined＝載入中
     };
-    // 舊賽季沒有單場 On/Off（2026-27 起才有）：篩選期間時整段都缺 → 當作無資料，不顯示只有離場的半套數字
+    // 舊賽季沒有單場 On/Off（2024-25 起才有）：篩選期間時整段都缺 → 當作無資料，不顯示只有離場的半套數字
     const noGameOO = (oo) => kind !== 'all' && !!oo && oo.teamGP > 0 && oo.missing >= oo.teamGP;
     const ooRawA = onoffOf(keyA, pA, rawA), ooRawB = onoffOf(keyB, pB, rawB);
     const ooA = noGameOO(ooRawA) ? null : ooRawA, ooB = noGameOO(ooRawB) ? null : ooRawB;

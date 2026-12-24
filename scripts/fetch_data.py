@@ -57,6 +57,7 @@ from nba_common import (
 from build_bundles import upsert_game
 import build_insights
 import build_availability
+import build_matchup
 import build_preview
 from fetch_shotchart import capture_game_shots
 
@@ -430,7 +431,8 @@ def main():
     # 1. 抓取球隊資料
     # 類別在 nba_common.TEAM_SNAPSHOT_CATEGORIES（與歷史回補共用）；以 TeamID=0 一次拿全聯盟 30 隊（請求數不變），
     # 拆出灰狼那份與聯盟名次（split_league）
-    team_synergy = fetch_synergy_data(SEASON, season_type_api, "T")
+    league_synergy = {}   # 30 隊 Playtype（對戰頁 build_matchup 用，不寫進快照）
+    team_synergy = fetch_synergy_data(SEASON, season_type_api, "T", league_out=league_synergy)
     league = fetch_team_snapshot(SEASON, season_type_api, team_id=0)
     team_cats, team_ranks = {}, {}
     for cat, team_map in league.items():
@@ -564,6 +566,12 @@ def main():
             write_itg_doc(db, SEASON, season_type_api, season_type_label, itg, itg_tables, today)
         except Exception as e:
             print(f"⚠️ Inside the Game 文件更新失敗（不影響抓取）：{e}")
+
+        # 對戰頁：30 隊本季檔案＋全聯盟球員場均（用上面已抓的資料；賽程檔和下面的賽前預覽共用快取）；失敗不影響抓取結果
+        try:
+            build_matchup.build(db, SEASON, season_type_api, league, league_synergy, base_raw, player_team, today)
+        except Exception as e:
+            print(f"⚠️ 對戰頁文件更新失敗（不影響抓取）：{type(e).__name__}: {e}")
 
         # G2：每次都對賽程補抓缺漏單場（無缺漏時只花 1 個 request 讀賽程）
         # 強制模式為補期末整季快照，不擷取單場（該場已由 backfill_games 回補）

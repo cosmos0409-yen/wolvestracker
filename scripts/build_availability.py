@@ -10,7 +10,7 @@ Wolves Tracker - 出賽與缺陣名單（單場頁「缺陣」一列、總覽「
              on 有上場、out 缺陣、dnp 教練沒排上場（不算缺陣）；不在名單上（還沒加入、已離隊）三個都沒有
 
 放在 wolves_games_index（已有安全規則與索引豁免），前端一次讀一份；不放比賽索引本身，因為索引每天整份重寫。
-只讀單場文件的 box，0 個 NBA request；內容沒變就不寫。box 從 2025-26 起才有，更早的賽季沒有這份文件。
+只讀單場文件的 box，0 個 NBA request；內容沒變就不寫。box 從 2024-25 起才有，更早的賽季沒有這份文件。
 
 Usage:
     python build_availability.py --season 2026-27 --type regular [--dry-run]

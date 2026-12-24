@@ -5,7 +5,7 @@ Wolves Tracker - 單場題材（本場題材 Story Leads）
 每場挑出最多 5 個「值得寫的點」＋勝負關鍵，寫進 wolves_team_games/{date}.insights，前端單場頁「概要」直接讀：
     個人：本季新高、灰狼生涯（本站資料內）前 N 高
     全隊：本站資料內前 N 高／低、本季最佳／最低
-    勝負關鍵：Four Factors 加權貢獻最大的一項（需要 box，2025-26 起）
+    勝負關鍵：Four Factors 加權貢獻最大的一項（需要 box，2024-25 起）
     歷史定位標籤 marks：灰狼球員本場在「本場 vs 季平均」12 項中，排進他灰狼場次前 3 名的（現在排名，2026-11-04 起）
 
 只讀逐場 bundle（wolves_games_bundle／wolves_pgames_bundle）與單場 box，0 個 NBA request。

@@ -175,6 +175,25 @@ window.loadPreview = function (season) {
     return (mem[season] = p);
 };
 
+// 對戰頁用的兩份文件（build_matchup.py，每天覆寫當季）：讀取失敗或文件不存在都回 null，畫面少一塊、不擋整頁
+//   loadMatchupTeams(season)  {season}_teams：30 隊本季檔案（只有當季有）
+//   loadPlayerAvg(season)     {season}_pavg：全聯盟球員例行賽場均（2022-23 起）
+const readMatchupDoc = (ns, id, ttl) => {
+    if (!window.db || !window.firebaseModules) return Promise.resolve(null);
+    const mem = (window.__matchupDocMem = window.__matchupDocMem || {});
+    if (mem[id]) return mem[id];
+    const c = window.Cache.get(ns, id);
+    if (c) return (mem[id] = Promise.resolve(c));
+    const { doc, getDoc } = window.firebaseModules;
+    return (mem[id] = getDoc(doc(window.db, 'wolves_games_index', id)).then(snap => {
+        const v = snap.exists() ? snap.data() : null;
+        if (v) window.Cache.set(ns, id, v, ttl);
+        return v;
+    }).catch(e => { console.warn('matchup doc load fail', id, e); delete mem[id]; return null; }));
+};
+window.loadMatchupTeams = (season) => readMatchupDoc('mt', `${season}_teams`, PREVIEW_TTL_MS);
+window.loadPlayerAvg = (season) => readMatchupDoc('pa', `${season}_pavg`, season === window.CURRENT_SEASON ? PREVIEW_TTL_MS : 30 * window.Cache.DAY);
+
 // 組合數據 wolves_games_index/{season}_{type}_lineups（fetch_data.py 每日覆寫當季；歷史賽季由 backfill_history.py --only-lineups 寫入）：
 // { season, seasonType, asOf（當季＝快照日、歷史＝'final'）, gp, players: {PlayerID: 縮寫名}, groups: {'2'|'3'|'5': [{ids, gp, min, off, def, net, ts, poss}]}, trimmed }
 // 快取：同頁面共用一次讀取；已結束賽季另存 window.Cache 命名空間 lu（7 天），當季不存（每天會變）。
@@ -225,7 +244,7 @@ window.loadBlueprint = function (date) {
 };
 
 // 出賽與缺陣名單 wolves_games_index/{season}_{type}_avail（build_availability.py；Availability.js 用）。
-// 2025-26 起才有（要有 box score），沒有這份文件回 null。已結束的賽季存 window.Cache，當季每次讀最新
+// 2024-25 起才有（要有 box score），沒有這份文件回 null。已結束的賽季存 window.Cache，當季每次讀最新
 window.loadAvail = function (season, type) {
     if (!window.db || !window.firebaseModules) return Promise.resolve(null);
     const key = `${season}_${type}`;

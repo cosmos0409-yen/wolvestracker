@@ -9,7 +9,7 @@
 - 單場回補 `python scripts/backfill_games.py --season S --type regular|playoffs|playin`（`--dates`／`--box-only`／`--adv-only`／`--onoff-only`／`--matchup-only`／`--playtype-only`；外隊 `--clean-players`；參數見「指令完整參數」）→「單場數據」
 - 歷史回補 `python scripts/backfill_history.py --season S --type T`（只補單項 `--only-*`，清單見「指令完整參數」）→「歷史賽季快照」
 - Inside the Game 只抓這批 `fetch_data.py --itg-only [--dry-run]`；歷史 `backfill_history.py --only-itg`；賽後 Blueprint 回補 `backfill_games.py --type regular --blueprint-only [--dry-run]` →「Inside the Game」
-- 回補 games 後必跑 `python scripts/build_bundles.py --all`；單場題材 `build_insights.py`（改 `INSIGHT_*` 先 `--dry-run --date …`）；出賽名單 `build_availability.py --all`（先 `--dry-run`）；賽前預覽 `build_preview.py`；薪資同步 `sync_salary.py`
+- 回補 games 後必跑 `python scripts/build_bundles.py --all`；單場題材 `build_insights.py`（改 `INSIGHT_*` 先 `--dry-run --date …`）；出賽名單 `build_availability.py --all`（先 `--dry-run`）；賽前預覽 `build_preview.py`；對戰頁文件每日自動，換季後定稿舊季球員場均 `build_matchup.py --season S`；薪資同步 `sync_salary.py`
 - 前端：改 `components/*.js` 後必跑 `python scripts/bundle.py`（含字型裁切；勿手改 dist/；新電腦先 `npm ci`）；改 `icons/*.svg` 跑 `build_icons.py`；預覽 `python -m http.server 8000`
 - 測試 `python scripts/run_tests.py`（`--py`／`--js`；0 request）：改抓取、季平均、快取、薪資、成對規則後必跑；新的成對規則加進 `tests/py/test_contracts.py`；輸出走 `WOLVES_LOCAL_DIR`，不可寫 `_local/`
 
@@ -32,12 +32,13 @@
 ## Firestore 與快取
 - 新集合必做兩件事：`firestore.rules` 加 read 規則並發佈（漏了會 `Missing or insufficient permissions`）、Console 加 `*` 索引豁免（服務帳號改不了）→「Firebase 設定」
 - 只能 doc id 升冪範圍／`getDoc`／整集合讀（欄位查詢、`orderBy desc`、`limitToLast` 會被拒）；讀取層 `firestoreLite.js`（無 SDK）不可加請求標頭；錯誤要接住、讀取 effect 必等 `isCloud`
-- 前端資料快取一律 `window.Cache`（不自己 `localStorage.setItem`）：清理或新增前端要讀的單場欄位 → `CACHE_NS.gc.ver` +1；歷史快照回補 → `hist` +1；Blueprint `--force` 重抓 → `bp` +1 →「localStorage 快取」
+- 前端資料快取一律 `window.Cache`（不自己 `localStorage.setItem`）：清理或新增前端要讀的單場欄位 → `CACHE_NS.gc.ver` +1；重建舊賽季 bundle → `gb` +1；歷史快照回補 → `hist` +1；Blueprint `--force` 重抓 → `bp` +1 →「localStorage 快取」
 
 ## 前端
 - `components/*.js` 掛 `window.*`，`bundle.py` 依 ORDER 串接、esbuild 不改名識別字；Tailwind class 寫完整（不可字串拼接）；提交連整個 `dist/` 與 `index.html`；`dist/` 加新檔案類型要改 `sw.js`；程式與字型不連外部 CDN；圖表自繪 SVG 不引套件
 - `App.js` 只放主畫面狀態與組裝：純計算 `appLogic.js`（要測試）、資料載入 `appData.js`、整頁路由 `appRoute.js` →「App.js 的分工」
 - 資料層：季平均／Splits／趨勢／對戰與篩選期間的效率、防守、得分組成 → `GameAgg` 算逐場 bundle（新單場欄位放 `adv` 不放 `stats`）；Playtype／Clutch → 快照（全隊 Playtype 的期間值 → `loadPtBlocks`）；投籃 → 逐球；單場 → `loadGameDocs` →「前端架構、各頁網址與資料層」
+- 對戰：比較基準是**各季自己的平均**（`deviation().base`，不用範圍平均）；球員 +/−＝打對方的平均 − 自己整季平均，不是場上正負值；`_teams` 的 Playtype 名次用 NBA 百分位（⇔`ptRank`） →「對戰分析」
 - 逐場重算不可直接平均比率：新比率指標先決定走 `RATIO_DEFS`／`EFG_DEFS`／`TS_DEFS`／`WAVG_DEFS` 哪一種；次數類 defs 加 `neutral: true`
 - 效率：球員效率一律是**在場**效率（`ON_PTS`÷`ON_POSS` 加權）；不在場只用官方單場 On/Off（不可全隊減在場；區間要含該員沒上場的全隊場次）→「各章節」
 - 最近防守者：「vs 平常」期間值用 `NORMAL_DEFS` 依出手加權；場均分母用 `D_GP`；全隊版＝對手全部出手，不是球員加總

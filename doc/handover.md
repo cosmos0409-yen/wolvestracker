@@ -1,6 +1,6 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-12-23（總覽縮短：單場數據收合、長表格先列前 3、跳到區塊；同日稍早：首頁加球隊現況列、概要改成焦點 → 題材 → vs 季平均優先；同日稍早：比較頁空白等四項修正）
+> 最後更新：2026-12-24（對戰分析改版：本季雙方對照、雙方主力、交手一場一行；box 補到 2024-25、進階補到 2025-26）
 > 前一次：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
 
 ## 文件地圖與維護方式
@@ -125,7 +125,7 @@
 - 完整賽程 `SchedulePage`（`#schedule[&m=YYYY-MM][&f=home|away]`，獨立整頁，只有當季）：只讀預覽文件；桌面月曆格、手機清單；入口在小月曆底部、單場頁返回列右側、搜尋（App `canSchedule`＝有預覽文件才出現）；隊徽 `window.teamLogo`，不用 lazy
 - **日期規則**：資料、網址、月曆、月份分組一律**美東**（前端 `window.etParts()`＝Intl America/New_York 含夏令，與後端 `nc.now_east()` 同規則；`seasonForDate`／`capSeasonForDate`／`getSeasonPhase`／`etToday` 都走它）；開賽時間一律經 `window.kickoffTPE`（「台北隔日 09:30」，依 utc 實算、不寫死＋1 天），美東今天用 `window.etToday()`，不要自己加減時區
 - **Inside the Game 資料層**（2026-12-19 起）：ITG 文件 `wolves_games_index/{season}_{type}_itg` 經 `gamesData.loadItg`（舊賽季 `Cache` 的 `itg`）；球員引力／勝負影響值／出手難度與全隊擋拆／區域聯防的每日值在每日快照（名次走 `window.leagueRank`）；賽後 Blueprint 經 `gamesData.loadBlueprint(date)`（`Cache` 的 `bp`）。純計算全在 `itgData.js` 的 `window.ITG`（門檻常數 `RULES`、`ZONE_SMALL`；測試 `tests/js/itg.test.js`）。**全部是整季數字**（Blueprint 例外，是單場），在主畫面一律包 `UI.Locked on={periodOn}`；沒有這批數據的賽季（2024-25 只有擋拆）整塊不顯示
-- 對戰分析（`#vs` 首頁 `MatchupHome`／`#vs=三碼` 單隊頁 `MatchupPage`，獨立整頁）：計算全在 `matchupData.js` 的 `window.Matchup`（只讀既有逐場 bundle＋交手場次單場文件）；範圍預設近三季（當季例行賽未滿 41 場多含一季）、`r=`／`t=` 不影響主畫面賽季；排序上色看偏離程度 z（差距 ÷ 逐場標準差/√n）；門檻全在 `constants.js` 的 `MATCHUP_RULES`；每節分差／對手 box 只有 2025-26 起的場次
+- 對戰分析（`#vs` 首頁 `MatchupHome`／`#vs=三碼` 單隊頁 `MatchupPage`，獨立整頁）：計算全在 `matchupData.js` 的 `window.Matchup`（逐場 bundle＋交手場次單場文件＋`build_matchup.py` 每日寫的 `_teams`／`_pavg`）；範圍預設近三季（固定本季＋前兩季）、`r=`／`t=` 不影響主畫面賽季；排序上色看偏離程度 z（和**各季自己平均**的差 ÷ 逐場標準差/√n）；門檻全在 `constants.js` 的 `MATCHUP_RULES`；每節分差／對手 box／缺陣只有 2024-25 起的場次
 - 網址 hash 記住畫面（`urlState.js`；有 `v=` 時完全以網址為準，不退回 localStorage 偏好；球員 `p=ID-名字`（如 `1630162-anthony-edwards`，**只用 ID 對人**，`UrlState.playerToken`／`tokenPlayerId`、名字部分 `window.nameSlug`；舊連結的完整名字仍可讀）；賽季 `s=年份&t=賽別`（當季不寫 `s`；舊格式 `s=2025-26_playoffs` 仍可讀）；Splits 走勢 `m=指標&hl=日期`；全域期間 `pd=`（`W`、`last5`、`month:2026-11`、`opp:DEN`、`range:起:訖`）與條件 `c=`（如 `c=1630162:PTS:ge:30~T:TOV:le:12`，主畫面各章節都有效，`c=` 優先）；單場頁 `game=`（＋`tab=`）、薪資頁 `cap`、完整賽程 `schedule`、對戰 `vs`、組合 `lineups`、比較 `cmp` 都沒有 `v=`——**獨立整頁的參數不可叫 `v`**，否則會被當成主畫面連結）；快捷鍵 `/` 搜尋（`CommandPalette`）、數字鍵切目前畫面的分頁列（主畫面 `1–6` 章節、單場／薪資頁各自分頁）
 - **資料層分工**：季平均/Splits/趨勢/對戰、篩選期間時的總覽效率三塊與節奏、防守章節、得分組成（bundle 每場的 `stats`／`opp`／`adv`，見「各章節」）→ `GameAgg`(`gameAggregates.js`) 算 **bundle 逐場**（`gamesData.loadSeasonGames`，讀 `wolves_games_bundle`/`wolves_pgames_bundle` 單一 doc，避免 90+ 併發 getDoc 卡死）；Playtype/Clutch/Lineups 與沒篩選時的 On-Off／防守／得分組成 → 每日/歷史快照；投籃 → `wolves_shotcharts` 逐球；單場對手與 box score（含進階欄位與灰狼不在場 `OFF_*_RATING`）→ `wolves_team_games/{date}` 的 `opp`/`box`、`wolves_player_games/{date}` 的 `oppPlayers`（單場頁與對戰頁一律經 `gamesData.loadGameDocs` 讀）（2026-10 起的場次；box 另補了 2025-26）；跨季疊圖 → 各季 bundle（`GameAgg.metricOf`）＋多序列 `LineOverlay`
 - 季平均加權：百分比欄以 Σ分子/Σ分母 重算（`GameAgg.RATIO_DEFS`），非平均百分比；在場效率 `ON_OFF_RATING`／`ON_DEF_RATING` 以 bundle 的 `ON_PTS`÷`ON_POSS` 加權（`ON_NET_RATING` 為兩者相減）
@@ -218,6 +218,7 @@ wolvestracker/
 │   ├── sync_salary.py               ← 薪資同步：Google Sheet 發佈的 CSV → wolves_salary/main（每日排程順跑）
 │   ├── build_preview.py             ← 賽前預覽：賽程檔＋30 隊數據 → wolves_games_index/{season}_preview（每日由 fetch_data 呼叫；--dry-run）
 │   ├── build_availability.py        ← 出賽與缺陣名單：單場 box → wolves_games_index/{season}_{type}_avail（每日由 fetch_data 呼叫；--all／--dry-run）
+│   ├── build_matchup.py             ← 對戰頁文件：30 隊本季檔案、全聯盟球員場均 → wolves_games_index/{season}_teams／_pavg（每日由 fetch_data 呼叫；--season 補舊季球員場均）
 │   ├── build_insights.py            ← 單場題材：逐場 bundle＋box → wolves_team_games/{date}.insights（每日由 fetch_data 呼叫；--date／--season／--dry-run）
 │   ├── build_icons.py               ← 網站圖示：icons/*.svg → apple-touch-icon／manifest 用 PNG
 │   ├── run_tests.py                 ← 自動化測試入口（tests/py＋tests/js）
@@ -560,21 +561,21 @@ wolves_team_games/{YYYY-MM-DD}     stats:{...}（灰狼）、opp:{...}（對手�
 兩者共同：gameId、oppId、oppAbbr、matchup、wl、partial、final、captureTries
 ```
 含 Tracking(6) + 對位防守 + Hustle + 分區投籃 + 基本數據的單場值（`DateFrom=DateTo` 抓）。不含 Clutch（單日不穩）；Synergy 不支援日期，單場 Playtype 改由每日快照相減另寫 `playtype`（見下）。
-- **對手與 box score（2026-10 起擷取的場次才有）**：box score 已用 `backfill_games.py --season 2025-26 --type {regular,playoffs} --box-only` 補完 2025-26（當時每場 2 requests，`update` 合併寫入 `box`／`gameId`，不動 `stats`；2026-10-29 起 `--box-only` 每場 4 個，含進階＋單場 On/Off）；對手 Tracking／Hustle 舊場次**不補**（要補得整場重跑，每場約 20 requests，或另寫只抓球隊端的模式約 9 requests）
+- **對手與 box score**：box score（含進階＋單場 On/Off）**2024-25 起都有**（2026-12-24 補完 2024-25 全季 97 場與 2025-26 的進階，逐場加權效率和官方整季值一致；2022-23 只有附加賽 2 場、2023-24 沒有，使用者決定不補）；對手 Tracking／Hustle 2026-10 起才有。box score 先前已用 `backfill_games.py --season 2025-26 --type {regular,playoffs} --box-only` 補完 2025-26（當時每場 2 requests，`update` 合併寫入 `box`／`gameId`，不動 `stats`；2026-10-29 起 `--box-only` 每場 4 個，含進階＋單場 On/Off）；對手 Tracking／Hustle 舊場次**不補**（要補得整場重跑，每場約 20 requests，或另寫只抓球隊端的模式約 9 requests）
   - `fetch_boxscore` 的 `complete` 改為「兩隊都有每節比分」才算完整：summaryv3 偶爾回空殼（2025-11-19 實例，有回應但沒有 periods／背號／傷停／場館），原本只看 `bool(sm)` 會誤判完整
   - 對手球隊：球隊 request 改傳 `TeamID=0`，同一個 request 拿到當天所有球隊，取灰狼（key `MIN`）與對手（key 為 TEAM_ID 字串）——`_team_key()`。每日快照的球隊呼叫維持預設 `team_id=TEAM_ID`，行為不變。
   - 對手球員：球員 request 本來就是全聯盟，以 box score 的對手上場名單（PlayerID）篩出；對位防守另用對手 TeamID 抓（多 2 request）。
   - box score：`nba_common.fetch_boxscore(game_id)` 合併 `boxscoretraditionalv3`（兩隊球員/合計、先發＝有 position、DNP 原因在 comment）與 `boxscoresummaryv3`（每節比分 periods、傷停 inactives、背號、場館、觀眾、裁判）。欄位對照表 `BOX_STAT_FIELDS`（想多存欄位加一行即可）。`MIN` 是字串 `"38:01"`、DNP 球員的 stats 為空 `{}`。
-  - 進階 box（2026-10-29 起，2026-27 全季）：`add_box_advanced` 抓 `boxscoreadvancedv3`（每場 1 request）把 `BOX_ADV_FIELDS` 併進兩隊球員 `stats` 與球隊 `totals`：`OFF_RATING`／`DEF_RATING`／`NET_RATING`（球員＝**在場時**球隊每 100 回合得失分）、`POSS`、`PACE`、`USG_PCT`／`TS_PCT`／`AST_PCT`／`OREB_PCT`／`DREB_PCT`／`REB_PCT`／`PIE`（比例 ×100）。
+  - 進階 box（2024-25 起）：`add_box_advanced` 抓 `boxscoreadvancedv3`（每場 1 request）把 `BOX_ADV_FIELDS` 併進兩隊球員 `stats` 與球隊 `totals`：`OFF_RATING`／`DEF_RATING`／`NET_RATING`（球員＝**在場時**球隊每 100 回合得失分）、`POSS`、`PACE`、`USG_PCT`／`TS_PCT`／`AST_PCT`／`OREB_PCT`／`DREB_PCT`／`REB_PCT`／`PIE`（比例 ×100）。
   - 單場 On/Off（同日起）：`teamplayeronoffdetails` **吃 `DateFrom=DateTo`**（舊註解說沒有單場版本是錯的；實測 GP=1、在場與進階 box 完全一致）。`add_box_onoff` 每場 1 request，把灰狼球員的「不在場」`OFF_OFF_RATING`／`OFF_DEF_RATING`／`OFF_NET_RATING`／`OFF_MIN`／`OFF_PACE`（不在場節奏 2026-11-21 起存，同一個回應本來就有）併進 box 球員 `stats`（對手沒有）。只重抓這一項用 `backfill_games.py --onoff-only`。**不可用「全隊 − 在場」推不在場**：NBA 依每段上場分開算回合，在場＋不在場回合 ≠ 全隊回合（10/26 Kuminga 77＋36＝113，全隊 111），推算差 7～16 分。
   - 進階或 On/Off 沒抓到 → `complete=False`／`partial`，每日補抓會重抓。只缺這兩項的舊場次用 `backfill_games.py --adv-only --dates …`（每場 2 requests）。
   - 逐場 bundle（`build_bundles`）把 box 的在場效率還原成 `ON_PTS`＝`OFF_RATING×POSS/100`、`ON_OPP_PTS`、`ON_POSS` 併進球員逐場（`nba_common.box_oncourt_totals`，每日 `upsert_game` 帶 `box`）。前端 `GameAgg.RATIO_DEFS` 的 `ON_OFF_RATING`／`ON_DEF_RATING`＝Σ得失分 ÷ Σ回合、`DIFF_DEFS.ON_NET_RATING`＝兩者相減。2026-10-29 用本季前 4 場驗證：加權進攻效率與 On/Off 整季快照完全一致、防守效率差 ≤ 0.9（NBA 防守回合另計）。單場頁展開列的效率「季均」就是此場之前各場的加權值（原本想用 On/Off 快照，但快照會缺日子——10/26 沒有快照時退回 10/25，少算一場）。
-  - **bundle 每場的 `adv`**（2026-11-20 起，總覽區間效率用；只有有進階 box 的場次＝2026-27 起，舊場次沒有這個欄位）：球隊 `nc.box_team_adv` → `{ POSS, OPP_POSS, PACE, GMIN（比賽分鐘）, OREB_CH, DREB_CH（籃板機會，由本場官方 OREB_PCT／DREB_PCT 反推；比率 0 時退回己方＋對方籃板）}`；球員 `nc.box_player_adv` → `{ POSS, USG_PCT, AST_PCT, OREB_PCT, DREB_PCT, REB_PCT, PIE, PIE_W（全場兩隊 PIE 分母）, PACE（本場在場節奏）, OFF_OFF_RATING, OFF_DEF_RATING, OFF_PACE, OFF_MIN, OFF_W（估計的不在場回合：有 `OFF_PACE` 時＝`OFF_PACE × OFF_MIN ÷ 48`，2026-11-21 起；舊資料＝全隊回合 × 不在場分鐘 ÷ (比賽分鐘÷5)）}`。改用不在場節奏後，離場效率與快照的最大差從 1.4 降到 0.36。放 `adv` 不放 `stats`：`stats` 會被 `GameAgg.aggregate` 逐欄平均、被看門狗逐場對帳加總。欄位名前後端一起改（`nc.BUNDLE_TEAM_ADV_KEYS`／`BUNDLE_PLAYER_ADV_KEYS` ⇔ `GameAgg.ADV_KEYS_READ`，`tests/py/test_contracts.py` 檢查）；改了要 `build_bundles.py --all` 重建。每日 `upsert_game` 用傳入的 `box` 自動帶入
+  - **bundle 每場的 `adv`**（2026-11-20 起，總覽區間效率用；只有有進階 box 的場次＝2024-25 起，更早的場次沒有這個欄位）：球隊 `nc.box_team_adv` → `{ POSS, OPP_POSS, PACE, GMIN（比賽分鐘）, OREB_CH, DREB_CH（籃板機會，由本場官方 OREB_PCT／DREB_PCT 反推；比率 0 時退回己方＋對方籃板）}`；球員 `nc.box_player_adv` → `{ POSS, USG_PCT, AST_PCT, OREB_PCT, DREB_PCT, REB_PCT, PIE, PIE_W（全場兩隊 PIE 分母）, PACE（本場在場節奏）, OFF_OFF_RATING, OFF_DEF_RATING, OFF_PACE, OFF_MIN, OFF_W（估計的不在場回合：有 `OFF_PACE` 時＝`OFF_PACE × OFF_MIN ÷ 48`，2026-11-21 起；舊資料＝全隊回合 × 不在場分鐘 ÷ (比賽分鐘÷5)）}`。改用不在場節奏後，離場效率與快照的最大差從 1.4 降到 0.36。放 `adv` 不放 `stats`：`stats` 會被 `GameAgg.aggregate` 逐欄平均、被看門狗逐場對帳加總。欄位名前後端一起改（`nc.BUNDLE_TEAM_ADV_KEYS`／`BUNDLE_PLAYER_ADV_KEYS` ⇔ `GameAgg.ADV_KEYS_READ`，`tests/py/test_contracts.py` 檢查）；改了要 `build_bundles.py --all` 重建。每日 `upsert_game` 用傳入的 `box` 自動帶入
   - Game ID 來自 `teamgamelog`（`fetch_team_game_log` 回傳 5 元組，第 5 個是 game_id；`wolves_games_index` 每場也帶 `gameId`）。
   - 球隊 bundle 的每場多 `opp`/`oppAbbr`（舊場次維持原形狀）；box score 不放 bundle（整季約 0.9 MB，會逼近 1 MiB 上限），前端看單場時讀 `wolves_team_games/{date}` 一份即可。
   - 大小（2026-04-03 實測）：team_games 約 14 KB（box 11 KB）、player_games 約 30 KB（灰狼 15＋對手 15）。
 - **單場球員文件混入非當時隊員**：2022-23～2025-26 都已清理（有 box 的場次比 box 上場名單 PlayerID；沒有 box 的用 `backfill_games.py --clean-players` 多欄位對帳）。做法見 FAQ「發現單場球員文件混入不是當時隊員的球員」，清理經過與名單見 history.md「單場球員清理紀錄」
-- **清理資料或單場文件新增前端要讀的欄位 → `cache.js` 的 `CACHE_NS.gc.ver` +1**（舊鍵開站時自動清掉；2026-11-19 前各處自有快取鍵的換版歷程見 history.md 更新紀錄）。球隊／球員 bundle 只有記憶體快取，重新整理就是新資料
+- **清理資料或單場文件新增前端要讀的欄位 → `cache.js` 的 `CACHE_NS.gc.ver` +1**（舊鍵開站時自動清掉；2026-11-19 前各處自有快取鍵的換版歷程見 history.md 更新紀錄）。舊賽季的球隊／球員 bundle 有 30 天快取（命名空間 `gb`），重建舊賽季 bundle 後 `CACHE_NS.gb.ver` 也要 +1；當季只有記憶體快取
 - **灰狼單場球員以 box score 上場名單的 PlayerID 過濾，不用名字**：名冊 API 與數據 API 的名字寫法可能不同（2025-26 實例：`Terrence Shannon Jr.` vs `Terrence Shannon Jr`），用名字過濾會整個人漏掉。名字清單只在 box score 抓不到時當後備（`keep_is_fallback`）；`backfill_games.py --min-gp > 0` 時才另外套輪換門檻。
 - **`playtype`（單場 Playtype，全隊；2026-11-21 起）**：Synergy 不吃日期，只能由每日快照的整數總量相減（`stats[]` 每項的 `gp/possTotal/ptsTotal/fgmTotal/fgaTotal`，`fetch_synergy_data` 用 `PerMode=Totals`）。
 - **期間用的場次組 `wolves_games_index/{season}_{type}_pt`**（2026-12-23 起，`nba_common.playtype_blocks`，由 `write_game_playtypes` 一起寫，內容沒變不寫，0 request）：`blocks[{d:[日期…], off:{類型:[poss,pts,fgm,fga]}, def:{…}}]`，每組＝兩個已知累計點之間的比賽；一場的組和單場 `playtype` 相同，兩場以上的組是單場拆不開但合計知道的。手動重算 `backfill_games.py --playtype-only`（可先 `--dry-run`）
@@ -602,10 +603,16 @@ wolves_team_games/{YYYY-MM-DD}     stats:{...}（灰狼）、opp:{...}（對手�
 
 ### 出賽與缺陣名單（`build_availability.py` 寫入，2026-12-23 起）
 - 文件 `wolves_games_index/{season}_{type}_avail`：`players{pid:{n,gp,m,p,ref?}}`、`games[{date,on,out,dnp}]`。只讀單場 `box`，0 個 NBA request；內容沒變不寫。`fetch_data.py` 有新單場時自動重算；手動 `python scripts/build_availability.py --all [--dry-run]`（或 `--season S --type T`）
-- 2025-26 起才有（要有 box）；沒有這份文件：總覽「出賽狀況」不顯示、單場頁「缺陣」只列名字不分主力。已結束賽季改到內容要把 `CACHE_NS.av` +1
+- 2024-25 起才有（要有 box）；沒有這份文件：總覽「出賽狀況」不顯示、單場頁「缺陣」只列名字不分主力。已結束賽季改到內容要把 `CACHE_NS.av` +1
 - 規則：主力＝場均 12 分鐘以上；本季沒出賽的看 `ref`（例行賽看上季例行賽、季後賽看同季例行賽）；教練沒排上場（`dnp`）不算缺陣也不算「有他」。缺陣判斷前後端成對：`absence_kind`⇔`Avail.isDnp`（`tests/py/test_availability.py` 比對）
 - 畫面在 `components/Availability.js`：`GameAbsence`（單場頁分頁列上方）、`AvailabilitySection`（全隊總覽 Clutch 底下，跟著期間）。點「有他／沒他」套用期間條件；條件的「未出賽」另含教練沒排上場，場數可能多 1（如 Clark 11-3 與 11-4）
-- 沒有逐場進階數據的賽季（2025-26 以前）以場均分差代替淨效率
+- 沒有逐場進階數據的賽季（2024-25 以前）以場均分差代替淨效率
+
+### 對戰頁文件（`build_matchup.py` 寫入，2026-12-24 起）
+- `wolves_games_index/{season}_teams`（約 43 KB，只有當季、每天覆寫）：`{ statsAsOf, teamsN, teams: { 三碼: { v: {欄位: 值}, r: {欄位: 名次}, pt: { off|def: { playType: [每回合得分, 名次, 占比%] } } } } }`。欄位＝`TEAM_FIELDS`（戰績、攻守效率、籃板率、失誤率、抄截、五個投籃分區攻守）。名次方向同 `RANK_LOWER_BETTER`；Playtype 名次用 NBA 的百分位換算（同前端 `ptRank`），同分時才會和 Playtype 頁一致
+- `wolves_games_index/{season}_pavg`（約 48 KB）：全聯盟球員**例行賽**場均 `players{ PlayerID: { n, t（三碼）, gp, m, p, r, a } }`。當季每天覆寫，`t` 也用來判斷誰是對手現役；2022-23～2025-26 已補。換季後把剛結束的一季定稿：`python scripts/build_matchup.py --season S [--dry-run]`（1 request）
+- 由 `fetch_data.py` 每天呼叫 `build()`，用已抓好的 30 隊、全聯盟球員與 Synergy（`fetch_synergy_data(league_out=…)`）資料，**0 額外 request**；失敗只記 log（找「對戰頁文件」），不影響抓取。季後賽期間不更新，保留例行賽最後一版；隊數不到 30 或球員不到 100 也保留舊版
+- 前端 `loadMatchupTeams`／`loadPlayerAvg`（`gamesData.js`）：讀不到回 `null`，畫面少一塊、不擋整頁
 
 ### 歷史賽季快照（`backfill_history.py` 寫入）
 ```
@@ -689,7 +696,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - 其他（如 `'2024-25_playoffs'`）：history mode，`getDoc` 一次拿賽季終點快照，date 顯示賽季 label，日期切換隱藏
 
 ### localStorage 快取
-- 2026-11-19 起所有資料快取統一走 `window.Cache`（`components/cache.js`）：鍵 `wt_c_{命名空間}_{版本}_{key}`、值 `{ e: 到期, t: 寫入時間, v }`。命名空間與用途：`home` 上次開站的最新一場日期（30 天）、`gc` 單場兩份文件（本季 1 天、舊季 7 天；單場頁、對戰頁、總覽單場面板共用 `loadGameDocs`）、`idx` 舊賽季比賽索引（30 天）、`pv` 賽前預覽（3 小時）、`lu` 舊賽季組合（7 天）、`hist` 歷史快照（24 小時）、`itg` 舊賽季 Inside the Game 文件（7 天）、`bp` 賽後 Blueprint（30 天；報告寫入後不再變，`--force` 重抓後要 +1）。換版只改 `CACHE_NS` 的 `ver`；開站時 `Cache.purge()` 清掉過期、版本不對與舊格式（`wt_gc_`／`wt_game_`／`wt_history_` 等）的鍵；存滿時 `evict` 依寫入時間刪最舊的四分之一再重寫（最多 4 輪）。除錯：瀏覽器 console `Cache.stats()` 看各命名空間筆數與 KB
+- 2026-11-19 起所有資料快取統一走 `window.Cache`（`components/cache.js`）：鍵 `wt_c_{命名空間}_{版本}_{key}`、值 `{ e: 到期, t: 寫入時間, v }`。命名空間與用途：`home` 上次開站的最新一場日期（30 天）、`gc` 單場兩份文件（本季 1 天、舊季 7 天；單場頁、對戰頁、總覽單場面板共用 `loadGameDocs`）、`idx` 舊賽季比賽索引（30 天）、`pv` 賽前預覽（3 小時）、`lu` 舊賽季組合（7 天）、`hist` 歷史快照（24 小時）、`itg` 舊賽季 Inside the Game 文件（7 天）、`bp` 賽後 Blueprint（30 天；報告寫入後不再變，`--force` 重抓後要 +1）、`gb` 舊賽季逐場 bundle（30 天）、`av` 舊賽季出賽名單（30 天）、`mt` 30 隊本季檔案（3 小時）、`pa` 全聯盟球員場均（當季 3 小時、舊季 30 天）。換版只改 `CACHE_NS` 的 `ver`；開站時 `Cache.purge()` 清掉過期、版本不對與舊格式（`wt_gc_`／`wt_game_`／`wt_history_` 等）的鍵；存滿時 `evict` 依寫入時間刪最舊的四分之一再重寫（最多 4 輪）。除錯：瀏覽器 console `Cache.stats()` 看各命名空間筆數與 KB
 - 歷史快照（`hist`）存 `{ team, player }` 原始 doc 24 小時；切換到歷史賽季先查快取、沒有才讀 Firestore，跨季比較逐季共用同一份。**歷史快照有任何回補（加欄位或重跑 `backfill_history.py`）都要把 `CACHE_NS.hist.ver` +1**，否則讀者 24 小時內看不到
 - 其他換版時機：清理 Firestore 單場資料、或單場文件新增前端要讀的欄位 → `gc` +1；賽前預覽文件格式改了 → `pv` +1；舊賽季組合文件重寫 → `lu` +1
 - 不經 `Cache` 的（不是快取、不會被清）：偏好 `wt_pref_*`、雷達軸 `wt_radar_axes_*`、引用籃 `wt_quote_*`。2026-11-19 前各處自有快取鍵（`wt_gc_v7_`、`wt_game_v4_`、`wt_history_v*_`、`wt_pv_v1_`、`wt_games_index_v3_` 等）的換版歷程見 history.md 更新紀錄
@@ -758,15 +765,16 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 ### 對戰分析（`matchupData.js`／`MatchupHome.js`／`MatchupPage.js`，2026-10-23）
 - App 的 `vs` 有值時主區改渲染對戰頁（同 `capView` 的模式），隱藏 RosterRail／IdentityBar／ChapterNav；刊頭隱藏賽季／賽別／日期，期別行改「對戰分析 · Matchups」，「對戰」按鈕在「薪資」左邊。搜尋面板有「對戰分析」與 29 隊「對戰 DEN 金塊」
 - **計算全在 `window.Matchup`**（`matchupData.js`，頁面只負責呈現）：
-  - `seasonList()`＝`[CURRENT_SEASON, ...HISTORY_SEASONS]` 去重、新到舊；`windowSeasons(mode, currentRegGP)` 決定範圍與說明文字；`currentRegularGP()` 讀當季例行賽索引
+  - `seasonList()`＝`[CURRENT_SEASON, ...HISTORY_SEASONS]` 去重、新到舊；`windowSeasons(mode)` 決定範圍與說明文字（`label` 完整名稱、`span` 只有起訖賽季）；近三季固定＝本季＋前兩季
   - `loadWindowGames(seasons, typeFilter, playerId?)`：沿用 `loadSeasonGames`（球隊或球員 bundle），每場加 `season`／`type`／`oppAbbr`；球隊另推導 `OPP_PTS`（得分 − 正負值，所有賽季都有；球員不推導）。**bundle 新場次的 `g.opp` 是對手數據物件，對手三碼放 `oppAbbr`**
-  - `groupDefs(viewMode)`：基本（球隊多「失分」）／投籃分區／Tracking／防守，直接吃 `window.*Defs`（與 Splits 同源），球隊拿掉 `playerOnly`；`flatMetrics` 平鋪去重
-  - `gameValue`：單場值一律 `GameAgg.metricOf`；**比率分母為 0 視為無值**（沒罰球的 FT% 不可當 0，否則灌進標準差）。`baseline` 只用有值的場次（舊賽季缺欄位不當 0）
-  - `deviation(base, subset, def)` → `{value, diff, n, se, z, goodZ, tone}`；n = 1 只給差距、z 為 null；`tone` 依 `betterIsLarger`，`neutral` 指標不分好壞
+  - `groupDefs(viewMode)`：基本（球隊多「失分」）／投籃分區／Tracking／防守，直接吃 `window.*Defs`（與 Splits 同源），球隊拿掉 `playerOnly`；`flatMetrics` 平鋪去重，並把 `VOLUME_KEYS`（接球／急停出手、傳球次數）當成不分好壞（只限對戰頁）
+  - `gameValue`：單場值一律 `GameAgg.metricOf`；**比率分母為 0 視為無值**（沒罰球的 FT% 不可當 0，否則灌進標準差）。`baseline` 只用有值的場次（舊賽季缺欄位不當 0），並算出各季平均 `means` 與「該場 − 當季平均」的標準差；某季有值場次不到 `seasonBaseMin`（10）就改用整個範圍的平均
+  - `deviation(base, subset, def)` → `{value, base, diff, n, se, z, goodZ, tone}`，`base`＝各季平均依子集場數加權（畫面上的「平均」一律用它）；n = 1 只給差距、z 為 null；`tone` 依 `betterIsLarger`，`neutral` 指標不分好壞
   - `byOpponent`／`tagOpponents`（門檻 `MATCHUP_RULES`）／`keyFactors`（Cohen's d，排除 `PLUS_MINUS`／`PTS`／`OPP_PTS`）
-- **對戰首頁** `MatchupHome`：範圍列（`window.MatchupRangeBar`，單隊頁共用）→ 對手總表（`UI.DataTable`，可匯出）→ 指標 × 對手熱圖（底色＝z，|z| 3 封頂，單場不上色；第一欄固定、手機區塊內橫捲）→ 單一指標排行（HTML 百分比定位畫點與 ±1.96 標準誤橫線，不用 SVG 以免手機字縮小）→ 勝負關鍵因子（各對手 |z| ≥ 1 偏勝場／偏敗場）→ 灰狼球員 × 對手（讀該員範圍內 `wolves_pgames_bundle`，最多 8 份）。場數少時黃色提示附「改看近三季」。淡化套在格子內容上，不套在 sticky 欄（會透出橫捲的格子）
-- **單隊對戰頁** `MatchupPage`：頁首五格（戰績／場均比分／場均分差＋z／主場／客場）→ 最突出的 5 項 → 交手紀錄（逐季＋逐場，點日期開單場頁）→ 全部指標（`id="mu-m-KEY"`，`m=` 標亮並捲過去）→ 每節分差 → 對手打灰狼（兩隊 box 合計＋對手球員）→ 灰狼球員打這隊（點名字才讀他的範圍 bundle，`PlayerDetail` 比他自己的平均）→ 投籃分布（按了才讀，只讀有交手的 `TEAM_{season}_{type}`；`ShotChart` 自帶區塊標題，資料到了直接渲染它）
-- **交手場次的單場文件**：`loadGameDocs(date, false)`，同時最多 6 個（`mapLimit`）；**每節分差、對手 box、對手球員只算有 box 的場次（2025-26 起）**，畫面寫出涵蓋幾場
+  - `compareRows`／`compareKeys`（本季雙方對照：一方進攻 × 另一方防守的名次差，≥ `edgeRank` 才算占優，出手或回合太少的不算）、`gameRows`／`quarterDiffs`（交手紀錄、缺陣主力、各節分差；NBA 回空殼的 2025-11-19 缺陣視為沒有資料）、`peopleView`（雙方主力；+/−＝打對方的平均 − **他自己各季例行賽平均**，依各季交手場數加權，不是場上正負值）、`upcoming`（接下來的比賽）
+- **對戰首頁** `MatchupHome`：範圍列（`window.MatchupRangeBar`，單隊頁共用）→ 接下來的對手（賽前預覽的未開打比賽，4 場）→ 對手總表（`UI.DataTable`，可匯出）→ 指標 × 對手熱圖（底色＝z，|z| 3 封頂，單場不上色；第一欄固定、手機區塊內橫捲）→ 單一指標排行（點＝和各季平均的差、中線＝0、右側是實際值；HTML 百分比定位畫點與 ±1.96 標準誤橫線，不用 SVG 以免手機字縮小）→ 勝負關鍵因子（各對手 |z| ≥ 1 偏勝場／偏敗場）→ 灰狼球員 × 對手（讀該員範圍內 `wolves_pgames_bundle`，最多 8 份）。場數少時黃色提示附「改看近三季」。淡化套在格子內容上，不套在 sticky 欄（會透出橫捲的格子）
+- **單隊對戰頁** `MatchupPage`（2026-12-24 改版，手機約 3 個螢幕）：頁首（本季戰績、下次交手、三格）→ 本季雙方對照（先列名次差最多 5 項；完整對照手機預設收合）→ 雙方主力（各 5 人＋大頭照；點灰狼球員才讀他的範圍 bundle，`PlayerDetail` 比他自己各季的平均）→ 交手紀錄（一場一行，點開看各節比分、缺陣主力、單場頁連結）→ 打這隊時不一樣的地方（|z| ≥ 2；全部指標收合，`id="mu-m-KEY"`，`m=` 會自動展開、標亮並捲過去）→ 更多（對手打法、兩隊 box 合計、投籃分布；都是打開才掛上，投籃只讀有交手的 `TEAM_{season}_{type}`）。範圍選過去某一季時不顯示本季對照，主力改列那一季實際交手的人
+- **交手場次的單場文件**：`loadGameDocs(date, false)`，同時最多 6 個（`mapLimit`）；**每節分差、對手 box、對手球員、缺陣只算有 box 的場次（2024-25 起）**，沒有涵蓋全部時畫面寫出幾場
 - **讀取量**：首頁最多 8 份球隊 bundle（每份約 130 KB，記憶體快取）＋球員區塊最多 8 份；單隊頁另讀交手場次的單場文件 6～25 場 × 2 份；投籃每份約 0.5 MB，大檔會卡住同時進行的其他 Firestore 讀取，所以按了才讀
 - **Splits 對手篩選**（`SplitsTab.js`）：例行賽期間列「對手」下拉（三碼＋場數），沿用既有期間子集；選了會提示單季樣本少並連到該隊近三季對戰頁。季後賽用系列賽選單，不顯示
 
@@ -900,7 +908,7 @@ Firestore Rules 沒涵蓋 history collections。貼上本文件「Firestore 安�
 Sheet `settings` 分頁的 `show_value` 改成 FALSE，同步後整個區塊消失，不必改程式。
 
 ### Q: 對戰分析的標籤或近三季規則想調整
-只改 `components/constants.js` 的 `window.MATCHUP_RULES`（`halfSeasonGames` 近三季多含一季的門檻、`minGames` 標籤與淡化的最少場數、`rivalTopN` 勁敵幾隊、`topN`／`tagMinZ` 順手棘手幾隊與 z 門檻、`factorTopN` 關鍵因子幾項），再 `python scripts/bundle.py`。`glossary.js` 的 `MU_TAGS`／`MU_RANGE` 說明文字寫死了數字，改門檻時一起改。
+只改 `components/constants.js` 的 `window.MATCHUP_RULES`（`minGames` 標籤與淡化的最少場數、`rivalTopN` 勁敵幾隊、`topN`／`tagMinZ` 順手棘手幾隊與 z 門檻、`factorTopN` 關鍵因子幾項、`seasonBaseMin` 各季自成基準的最少場數、`standOutZ`「不一樣的地方」門檻、`edgeRank`／`edgeMinFga`／`edgeMinFreq` 雙方對照的占優門檻、`rosterMin` 主力名單、`absMe`／`absOp` 缺陣主力的上場時間門檻），再 `python scripts/bundle.py`。`glossary.js` 的 `MU_TAGS`／`MU_RANGE` 說明文字寫死了數字，改門檻時一起改。
 
 ### Q: 發現單場球員文件混入不是當時隊員的球員
 症狀：某場 `players` 得分加總 ≠ 全隊得分，或球員 Splits 出現他還沒加入時的比賽。跑 `python scripts/backfill_games.py --season X --type Y --clean-players --dry-run` 看名單，確認後拿掉 `--dry-run` 寫入，再 `python scripts/build_bundles.py --season X --type Y`，最後把 `cache.js` 的 `CACHE_NS.gc.ver` +1（舊版鍵開站時自動清掉）。`--clean-players` 只做多欄位對帳、不看 box；另一種更權威的做法是用 box 上場名單（tricode＝MIN 且有 stats）的 personId 比對，只適用於有 box 的場次（2025-26 起，2026-10-19 清理 2025-26 用的就是這個，見「單場數據」）。
@@ -978,7 +986,8 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 - **不在場效率的場次範圍要含該員沒上場的全隊場次**（2026-11-20）：只算他出賽期間（從首場起）會和 NBA 整季值差 3 分；沒上場的場次算整場全隊。也不可用「全隊 − 在場」推不在場效率（回合數對不上）
 - **全隊最近防守者不是球員加總**（2026-11-21）：全隊版被投數＝對手全部出手（含沒有灰狼防守者紀錄的出手），球員逐場加總少約 2%；全隊期間值要用對手逐場數據算
 - **新的單場欄位要進 bundle 時放每場的 `adv`，不放 `stats`**：`stats` 每個數字欄都會被 `GameAgg.aggregate` 平均、被看門狗逐場對帳加總，放錯會多出無意義的欄位或誤報
-- **「近 N 季」這類範圍不要嚴格照季數切**：開季時當季只有幾場，嚴格三季等於兩季的量；對戰分析用「當季未過半多含一季」解決
+- **跨季比較要用各季自己的平均當基準**：用整個範圍的平均，球季之間的打法變化會被算成對手造成的（2026-12-24 改版時 29 隊有 19 隊的突出項目因此不同）；開季場次太少的那一季才退回整個範圍的平均
+- **Firestore 不要邊 `stream()` 邊做長工作**：查詢開太久會逾時中斷（2026-12-24 `build_bundles.py --all` 跑到最後一季中斷），先把 ID 全部讀完再處理
 - **對戰分析的標籤要有場數門檻**：「前 3 名」在只看本季、只有 1 個對手時也會選到它（曾把只打 1 場的 MIA 標成勁敵）
 
 ### D. 效能與擴充強化點
@@ -999,7 +1008,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 
 - 技術債（2026-11-19 盤點）：A～F 批都已完成（F 批 2026-11-19：`App.js` 拆出 `appLogic.js`／`appData.js`／`appRoute.js`，畫面組裝仍在 App.js）；`firestore.rules` 已於 2026-12-07 進版控（改公開唯讀並移除前端匿名登入）
 - 未來構想｜【灰狼首頁（Hub）】（2026-12-07 評估，暫緩未排程）：整合戰情看板（沿用現有 `preview`／`games_index`／`team_stats`）＋ 灰狼新聞（公開 RSS／Atom 彙整）＋ YouTube 頻道 Atom RSS（免 API Key，前端 Facade 延遲嵌入）＋ 選配 Bluesky 隨隊記者流或 Google Sheet 精選社群／自家 FB 粉專（外部 IG／FB 粉專反爬與 API 門檻過高，不硬爬，改外連或 Sheet 策展）。**執行方式依使用者偏好走本機排程每日更新一次**（不走 GitHub Actions），獨立腳本寫入單一 Firestore 文件 `wolves_feed/main`（前端 1 次 `getDoc`＋快取），並與站內球員頁／`GamePage` 雙向串連（新聞標題比對名冊掛數據傳送門、單場頁自動配賽後影片）
-- 對戰分析後續（原 B2；2026-12-15 使用者決定**要做**，待排計畫，緣由見 history.md「對戰分析後續構想」）：對手 Tracking／Hustle 逐場資料從 2026-10 起才有，累積幾季後可加「對手端進階數據」；2022-23～2024-25 補 box score（`--box-only`，約 290 場 × 4 requests）就能讓每節分差、對手 box 涵蓋整個近三季；「急停出手數」等出手次數類指標是否改 `neutral: true`
+- 對戰分析後續：2026-12-24 改版已完成（見 history.md）。剩下「對手端 Tracking／Hustle」：2026-10 起才有逐場，等累積幾季再評估，舊場次不補
 - 薪資：Sheet 的 2025-26、2026-27 奢侈稅率（1.0／1.25／3.5／4.75，累犯 3.0～6.75）與 2024-25（1.5／1.75／2.5／3.25）不同——2026-12-15 使用者已核對；其他待確認數字見 history.md「2026-10-20 薪資頁（Cap Sheet）」的後續清單
 - **切入次數已知落差（2026-12-22 查證，不要重抓）**：看門狗記的「切入次數逐場比整季多約 7%」全部來自開季前 4 場（10/21～10/26：我們存 62／78／75／73，NBA 現值 54／39／23／51；其他 25 場完全一致，觸球數幾乎沒變）。NBA 11 月曾往上補正、之後又改低，現值明顯偏離平常（平均約 62），重抓會蓋掉較合理的數字。整季快照的切入次數與名次因此偏低，引用時留意
 - Inside the Game 後續（2026-12-19）：引力／擋拆單場化（快照相減，見 FAQ「Inside the Game」；每日快照從 12-19 起已存，晚做不會少資料）。2025-26 的 Blueprint 2026-12-22 抽查 3 場（開季、季中、季末）網頁還在但已沒有報告，回補抓不到，建議取消

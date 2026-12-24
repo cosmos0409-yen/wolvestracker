@@ -499,14 +499,19 @@ window.ptRank = (pr) => typeof pr === 'number'
 // 平鋪清單用的指標名稱：有 longLabel 用 longLabel（見 trackingDefs 註解）
 window.metricLabel = (m) => (m && (m.longLabel || m.label)) || '';
 
-// 對戰分析門檻（matchupData.js 讀）：調整標籤或近三季規則只改這裡
-//   halfSeasonGames  當季例行賽未滿這個場數 → 「近三季」再多含一季（開季樣本不足）
+// 對戰分析門檻（matchupData.js 讀）：調整標籤或對照規則只改這裡
 //   minGames         三種標籤、排行榜的最少交手場數；未達的對手淡化顯示
 //   rivalTopN        勁敵：「交手總場數＋季後賽場數」分數最高的前幾隊（季後賽交手等於算兩次）
 //   topN / tagMinZ   順手／棘手各取場均分差 z 最高／最低的 topN 隊，且 |z| ≥ tagMinZ（勁敵不重複標）
 //   factorTopN       勝負關鍵因子取前幾名
+//   seasonBaseMin    某季有值場次不到這個數，該季不自成比較基準、改用整個範圍的平均
+//   standOutZ        單隊頁「不一樣的地方」只列 |z| ≥ 這個值的指標
+//   edgeRank         本季雙方對照：進攻與防守的聯盟名次差 ≥ 這麼多才標占優；edgeMinFga／edgeMinFreq＝分區場均出手、Playtype 占比太少的不標
+//   rosterMin        雙方主力：本季場均上場 ≥ 這麼多分鐘才列
+//   absMe / absOp    交手紀錄的缺陣主力：灰狼／對手球員該季場均上場 ≥ 這麼多分鐘才算
 window.MATCHUP_RULES = {
-    halfSeasonGames: 41, minGames: 4, rivalTopN: 3, topN: 3, tagMinZ: 1, factorTopN: 8,
+    minGames: 4, rivalTopN: 3, topN: 3, tagMinZ: 1, factorTopN: 8,
+    seasonBaseMin: 10, standOutZ: 2, edgeRank: 12, edgeMinFga: 5, edgeMinFreq: 5, rosterMin: 10, absMe: 12, absOp: 20,
 };
 // 標籤用中性字眼（描述灰狼打起來的感受，不評價對手）
 window.MATCHUP_TAGS = { rival: '勁敵', favorable: '順手', tough: '棘手' };
@@ -528,7 +533,7 @@ window.HISTORY_RULES = { since: '2022-23', reportPct: 20, minN: 20, minAtt: 5, s
 //   minAtt      球員命中率類條件：該場出手少於這個數不算符合（0 投 1 中的 0% 不該算「命中率 ≤ 30%」）
 window.CONDITION_RULES = { maxConds: 2, deadlineMD: '02-15', minAtt: 3 };
 
-// NBA 30 隊三碼 → 中文隊名（台灣譯名）。對戰分析顯示用；box score 只有 2025-26 起才有隊名
+// NBA 30 隊三碼 → 中文隊名（台灣譯名）。對戰分析顯示用；box score 只有 2024-25 起才有隊名
 window.NBA_TEAM_NAMES = {
     ATL: '老鷹', BOS: '塞爾提克', BKN: '籃網', CHA: '黃蜂', CHI: '公牛', CLE: '騎士', DAL: '獨行俠', DEN: '金塊',
     DET: '活塞', GSW: '勇士', HOU: '火箭', IND: '溜馬', LAC: '快艇', LAL: '湖人', MEM: '灰熊', MIA: '熱火',
