@@ -518,7 +518,7 @@ PREVIEW_FORM_N = 5   # 近況：最近幾場
 # 瀏覽器指紋（curl_cffi impersonate）：stats.nba.com 前面的 Akamai 會擋特定 TLS 指紋，被擋時不回 403、
 # 直接讓請求逾時（2026-10-29 chrome110 全部逾時、safari15_5 正常）。這次執行第一項就失敗時依序換下一個各試 1 次，
 # 成功的記在 FINGERPRINT_PATH（本機產物、不進版控），下次從它開始；刪掉該檔就從清單第一個重來。
-# 可用名稱依 curl_cffi 版本而定（0.6.2：curl_cffi.requests.BrowserType）；挑跨瀏覽器家族，避免一次全被擋
+# 可用名稱依 curl_cffi 版本而定（0.6.2 與 0.17.1 都有這五個，2026-12-28 各實抓成功；升級後要重試一次）；挑跨瀏覽器家族，避免一次全被擋
 FINGERPRINTS = ["safari15_5", "safari17_0", "chrome120", "edge101", "chrome110"]
 FINGERPRINT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nba_fingerprint.json")
 

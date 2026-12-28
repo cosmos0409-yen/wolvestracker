@@ -8,7 +8,7 @@ Wolves Tracker 自動化測試（零新依賴：Python 標準庫 unittest＋Node
 
 全部 0 個 NBA／Firestore request：抓取流程用假資料（tests/py/fake_nba.py）、前端在 Node 沙盒裡載入打包檔。
 前端測試測的是 dist/ 的打包檔：改了 components/*.js 要先 python scripts/bundle.py（bundle.py 打包完也會自動跑前端測試）。
-排程用的 Python312 才有 curl_cffi／firebase_admin／tzdata：請用它跑（裸 python 可能缺套件）。
+專用環境 .venv312 才有 curl_cffi／firebase_admin／tzdata：請用它跑（裸 python 可能缺套件）。
 """
 import argparse
 import os

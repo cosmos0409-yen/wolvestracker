@@ -2,7 +2,7 @@
 
 > 本檔只放常用指令與「漏了就出錯」的規則，一條一行。箭頭後是 `doc/handover.md` 的章節名（完整條文在「規則與指令細節」）；決定與過程在 `doc/history.md`。
 
-## 常用指令（Python 一律用 Python312；有 `--dry-run` 的先跑它）
+## 常用指令（Python 一律用專用環境 `.venv312\Scripts\python.exe`，以下 `python` 都指它；有 `--dry-run` 的先跑它）
 - 每日抓取 `python scripts/fetch_data.py`：賽別依全聯盟賽程；附加賽日只抓單場＋預覽；被擋結束碼 2；補期末快照 `--force-type playoffs --date D`、只抓單場 `--games-only` →「自動化排程」
 - 看門狗 `python scripts/watchdog.py`（排程台北 15:00＋早上 `--morning`；手動參數見該章）→「自動化排程」
 - 投籃熱圖每週 `python scripts/fetch_shotchart.py`（每日抓取已順帶增量；跨季 `--season 2024-25 --type regular`）；排程接著跑 `refresh_hustle.py`（NBA 賽後會改拚搶數據，重查最近 14 天；`--dates`／`--all`／`--dry-run`）→「單場數據」

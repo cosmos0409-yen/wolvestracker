@@ -77,7 +77,7 @@
 - 前端打包：改 `components/*.js` 後必跑 `python scripts/bundle.py`（esbuild 編 JSX＋Tailwind 產 CSS＋裁切字型＋複製 React＋index.html 蓋版本號；勿手改 dist/；新電腦先 `npm ci`）
 - 網站圖示：改 `icons/icon.svg`／`icon-maskable.svg`／`og-image.svg`（分享預覽圖）後跑 `python scripts/build_icons.py`（resvg 產 apple-touch-icon、manifest PNG 與 `og-image.png`，一起提交）；刊頭站徽同一張，favicon 仍是 index.html 內嵌的 W
 - 本地預覽：`python -m http.server 8000`（Firestore lite 走 REST，localhost 可讀）
-- **自動化測試**：`python scripts/run_tests.py`（`--py`／`--js` 只跑一邊；用 Python312 跑；0 個 NBA／Firestore request）。後端 `tests/py`（unittest：賽別、時區、名次、逐場對帳、抓取流程假資料 `fake_nba.py`、前後端契約）、前端 `tests/js`（node:test，載入 `dist/components-bundle.js` 測上線程式：GameAgg、Cache、格式化、日期、引用籃、CapCalc）；`bundle.py` 打包完自動跑前端測試（失敗只警告，`--no-test` 略過）。改抓取流程、季平均規則、快取、薪資計算、前後端成對規則後必跑；新增「兩邊一起改」的規則要在 `tests/py/test_contracts.py` 加一條；測試的本地輸出一律導到暫存（`WOLVES_LOCAL_DIR`），不可寫進 `_local/`
+- **自動化測試**：`python scripts/run_tests.py`（`--py`／`--js` 只跑一邊；用 `.venv312` 跑；0 個 NBA／Firestore request）。後端 `tests/py`（unittest：賽別、時區、名次、逐場對帳、抓取流程假資料 `fake_nba.py`、前後端契約）、前端 `tests/js`（node:test，載入 `dist/components-bundle.js` 測上線程式：GameAgg、Cache、格式化、日期、引用籃、CapCalc）；`bundle.py` 打包完自動跑前端測試（失敗只警告，`--no-test` 略過）。改抓取流程、季平均規則、快取、薪資計算、前後端成對規則後必跑；新增「兩邊一起改」的規則要在 `tests/py/test_contracts.py` 加一條；測試的本地輸出一律導到暫存（`WOLVES_LOCAL_DIR`），不可寫進 `_local/`
 
 ### 色票與介面規則
 
@@ -99,7 +99,7 @@
 - **聯盟名次**：全隊類別抓取一律 `team_id=0` 拿 30 隊再經 `split_league()` 拆灰狼＋名次（請求數不變）；新增全隊欄位要判斷方向，越低越好加進 `nba_common.RANK_LOWER_BETTER`、不該排名加進 `RANK_SKIP`。球隊 Playtype 名次由百分位換算（`window.ptRank`），球員百分位不可換算。**球員名次**由 `nba_common.player_league_ranks()` 在每日抓取時用全聯盟原始資料算（0 額外 request，最近防守者與防守 box 因此抓全聯盟）；門檻在 `PLAYER_RANK_RULES`（出賽 ≥ 70%、每場 ≥ 15 分鐘；投籃／真實／有效 ≥ 5、三分 ≥ 3、罰球 ≥ 2 次出手），新增命中率類欄位要在 `PLAYER_RANK_ATT_PAIRS` 加出手欄
 - **新 Firestore 集合必加安全規則 get 白名單**（Firebase Console，見 doc/handover.md）——已踩過多次，症狀是前端 `Missing or insufficient permissions`
 - **新 Firestore 集合必加 `*` 索引豁免**（Console → 索引 → 自動 → 豁免項目）；所有集合都已豁免，**只能用文件 ID 範圍／getDoc／整集合讀取**，依欄位查詢會回 `requires an index`。專案是 Blaze 方案（超過免費額度會計費，不會停擺）
-- .bat 檔必須 CRLF（`.gitattributes` 固定，三支 `run_*.bat` 已進版控）、`chcp 65001`、無中文註解；排程用 Python 絕對路徑（`Python312`，裸 `python` 會解析到沒套件的版本）；`run_fetch.bat` 會把超過 2 MB 的 `fetch_log.txt` 封存到 `_local/logs/`；本機雜物（回補驗證檔、舊 log、除錯腳本）一律放 `_local/`，不堆在根目錄；`dist/*.map` 不進版控
+- .bat 檔必須 CRLF（`.gitattributes` 固定，三支 `run_*.bat` 已進版控）、`chcp 65001`、無中文註解；排程用 Python 絕對路徑（專用環境 `.venv312`，裸 `python` 會解析到沒套件的版本）；`run_fetch.bat` 會把超過 2 MB 的 `fetch_log.txt` 封存到 `_local/logs/`；本機雜物（回補驗證檔、舊 log、除錯腳本）一律放 `_local/`，不堆在根目錄；`dist/*.map` 不進版控
 - 不用 GitHub Actions（機房 IP 被 NBA 擋）；正式排程為 Windows Task Scheduler
 - 逐球員 endpoint（shotchartdetail）整季逐球員只能低頻執行（每週）；每日只准用「單場全隊」查詢（`GameID`＋`PlayerID=0`，每場 1 request）；games 回補分批、每場約 20 requests，避免被 NBA 封鎖（症狀是 403/429；零星 500/503 是伺服器抖動非封鎖；**全部逾時多半是瀏覽器指紋被 Akamai 擋**，`nba_common.FINGERPRINTS` 會自動換、記在 `nba_fingerprint.json`，log 看 `🔁`，見 doc/handover.md FAQ「NBA API 跑失敗」）
 - Pages 部署偶發 `Deployment failed, try again later`（GitHub 暫時性）→ `gh run rerun <id>` 重跑即可
@@ -244,8 +244,16 @@ wolvestracker/
 
 ## 開發工作流程
 
+### Python 專用環境 `.venv312`（2026-12-28 建立）
+- **為什麼**：Python312 是和其他專案共用的（LINE、OpenAI、Google Sheets 等套件都在裡面），直接升級會動到它們；專用環境只裝灰狼用的 35 個套件，升壞了把路徑改回去就好。啟動也快很多（後端測試 65 秒 → 約 10 秒）
+- **內容**：`requirements.txt` 是完整鎖定清單（直接用到的 4 個＋它們帶進來的）。2026-12-28 升級 `curl_cffi` 0.6.2→0.17.1、`requests`、`cryptography`、`certifi`、`urllib3`、`idna`、`PyJWT`、`httplib2`、`msgpack`、`pyasn1`，OSV 查詢已知漏洞 0。`firebase-admin` 維持 6.4.0（沒有漏洞，7.x 是大改版）
+- **重建**：`C:\Users\user\AppData\Local\Programs\Python\Python312\python.exe -m venv .venv312`，再 `.venv312\Scripts\python.exe -m pip install -r requirements.txt`
+- **排程 2026-12-28 起用它**：三支 `run_*.bat` 的路徑是 `C:\wolvestracker\.venv312\Scripts\python.exe`；這個資料夾不進版控，刪掉排程就會停擺。**退回方法**：把 .bat 的路徑改回 `C:\Users\user\AppData\Local\Programs\Python\Python312\python.exe`，舊版套件都還在原處
+- 升級 `curl_cffi` 的驗收：`FINGERPRINTS` 每個指紋都要實抓一次成功（名稱依版本而定），再跑 `fetch_data.py --itg-only --dry-run`
+- 資料夾 `.venv`（Python 3.14，2026-02 建立）沒有任何程式在用，也沒有 `curl_cffi`，不要拿來跑
+
 ### 自動化測試（2026-11-19 起）
-- 執行：`python scripts/run_tests.py`（用排程的 Python312；`--py` 只跑後端與契約、`--js` 只跑前端）。全部 0 個 NBA／Firestore request，約 25 秒
+- 執行：`python scripts/run_tests.py`（用專用環境 `.venv312`；`--py` 只跑後端與契約、`--js` 只跑前端）。全部 0 個 NBA／Firestore request，約 25 秒
 - 零新依賴：後端 Python 標準庫 `unittest`、前端 Node 內建 `node:test`
 - **前端測的是打包檔**：`tests/js/load_bundle.js` 在 Node 沙盒載入 `dist/components-bundle.js`（React／ReactDOM／document 換空殼、localStorage 換假的，可設 `quotaChars` 模擬存滿），所有 `window.*` 純邏輯都能直接呼叫。改了 `components/*.js` 要先 `bundle.py`；`bundle.py` 打包完自動跑前端測試（失敗只印警告、不擋打包，`--no-test` 略過）
 - 後端 `tests/py/`：
@@ -501,7 +509,7 @@ $m = Get-ScheduledTask -TaskName WolvesTracker
 $m.Settings.DisallowStartIfOnBatteries = $false; $m.Settings.StopIfGoingOnBatteries = $false
 Set-ScheduledTask -InputObject $m
 ```
-`run_watchdog.bat` 內容（2026-11-19 起三支 `run_*.bat` 都進版控，`.gitattributes` 固定 CRLF；無中文註解）：`chcp 65001`、`PYTHONIOENCODING=utf-8`、`PYTHONWARNINGS=ignore::DeprecationWarning`、`cd /d C:\wolvestracker`，再以 Python312 絕對路徑跑 `scripts\watchdog.py %* >nul 2>> C:\wolvestracker\watchdog_err.log`，最後 `exit /b %ERRORLEVEL%`。**stderr 不可導到 `watchdog_log.txt`**：bat 開著它時 Python 再寫會 `PermissionError`（Windows 檔案鎖，2026-10-26 踩過）。
+`run_watchdog.bat` 內容（2026-11-19 起三支 `run_*.bat` 都進版控，`.gitattributes` 固定 CRLF；無中文註解）：`chcp 65001`、`PYTHONIOENCODING=utf-8`、`PYTHONWARNINGS=ignore::DeprecationWarning`、`cd /d C:\wolvestracker`，再以專用環境 `.venv312` 的絕對路徑跑 `scripts\watchdog.py %* >nul 2>> C:\wolvestracker\watchdog_err.log`，最後 `exit /b %ERRORLEVEL%`。**stderr 不可導到 `watchdog_log.txt`**：bat 開著它時 Python 再寫會 `PermissionError`（Windows 檔案鎖，2026-10-26 踩過）。
 
 **失敗排查**：log 內搜尋 `[FAILED]`——重試 3 次耗盡的項目會印此標記並帶著部分資料繼續，缺哪一項一目了然。
 
@@ -517,7 +525,7 @@ Set-ScheduledTask -InputObject $m
 
 ### Firestore 安全規則
 
-規則檔就是 repo 的 `firestore.rules`（2026-12-07 進版控，所有集合公開唯讀、不可寫；前端已不做匿名登入）。2026-12-28 起只有 `wolves_team_stats`、`wolves_player_stats` 是 `allow read`（可以範圍查詢），其餘 10 個只有 `allow get`（要指名文件，不能把整個集合列出來），避免有人一次請求就讀走上千份、花掉讀取額度；`tests/js/static.test.js` 檢查規則與前端用法一致。**這一版待使用者同意後才發佈，發佈前線上仍是 12-19 那版（全部 `allow read`）。** 12 個集合：`wolves_team_stats`、`wolves_player_stats`、`wolves_team_history`、`wolves_player_history`、`wolves_shotcharts`、`wolves_player_games`、`wolves_team_games`、`wolves_games_index`、`wolves_games_bundle`、`wolves_pgames_bundle`、`wolves_salary`、`wolves_blueprints`（2026-12-19 加）。
+規則檔就是 repo 的 `firestore.rules`（2026-12-07 進版控，所有集合公開唯讀、不可寫；前端已不做匿名登入）。2026-12-28 起只有 `wolves_team_stats`、`wolves_player_stats` 是 `allow read`（可以範圍查詢），其餘 10 個只有 `allow get`（要指名文件，不能把整個集合列出來），避免有人一次請求就讀走上千份、花掉讀取額度；`tests/js/static.test.js` 檢查規則與前端用法一致。**2026-12-28 已發佈**並用匿名身分驗證（10 個集合列出回 403、指名讀 200）；要退回就把 release `cloud.firestore` 指回舊 ruleset `cb023419-3dd6-41d2-8b40-815699be7ddc`。 12 個集合：`wolves_team_stats`、`wolves_player_stats`、`wolves_team_history`、`wolves_player_history`、`wolves_shotcharts`、`wolves_player_games`、`wolves_team_games`、`wolves_games_index`、`wolves_games_bundle`、`wolves_pgames_bundle`、`wolves_salary`、`wolves_blueprints`（2026-12-19 加）。
 
 > ⚠️ 新增集合：在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加一行 `match /新集合/{docId} { allow get: if true; allow write: if false; }`（前端要對它用 `getDocs` 才寫 `allow read`），再發佈。發佈方式二選一：Firebase Console → Firestore → 規則貼上整份；或用服務帳號呼叫 Firebase Rules API（建 ruleset → 更新 release `cloud.firestore`，2026-12-19 `wolves_blueprints` 就是這樣發佈的；服務帳號**沒有** `:test` 權限，直接建 ruleset 時會順便編譯檢查）。發佈前先讀線上規則跟 repo 比對，確定一致才換。漏了前端會報 `Missing or insufficient permissions`。
 

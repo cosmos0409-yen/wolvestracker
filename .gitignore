@@ -34,6 +34,7 @@ shotchart_log.txt
 local_test_data.json
 *.log
 .venv/
+.venv312/
 AGENTS.md
 
 ### Frontend build ###

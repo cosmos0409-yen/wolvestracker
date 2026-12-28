@@ -4,9 +4,9 @@ set PYTHONIOENCODING=utf-8
 cd /d C:\wolvestracker
 rem Rotate fetch_log.txt when it exceeds 2 MB: move it to _local\logs\fetch_log_YYYYMMDD.txt
 if exist C:\wolvestracker\fetch_log.txt for %%F in (C:\wolvestracker\fetch_log.txt) do if %%~zF GTR 2097152 call :rotate
-"C:\Users\user\AppData\Local\Programs\Python\Python312\python.exe" scripts\fetch_data.py >> C:\wolvestracker\fetch_log.txt 2>&1
+"C:\wolvestracker\.venv312\Scripts\python.exe" scripts\fetch_data.py >> C:\wolvestracker\fetch_log.txt 2>&1
 set FETCH_RC=%ERRORLEVEL%
-"C:\Users\user\AppData\Local\Programs\Python\Python312\python.exe" scripts\sync_salary.py >> C:\wolvestracker\fetch_log.txt 2>&1
+"C:\wolvestracker\.venv312\Scripts\python.exe" scripts\sync_salary.py >> C:\wolvestracker\fetch_log.txt 2>&1
 set SALARY_RC=%ERRORLEVEL%
 rem Report fetch failure to Task Scheduler (LastTaskResult); salary sync still runs
 if not "%FETCH_RC%"=="0" (

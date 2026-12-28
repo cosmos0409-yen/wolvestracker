@@ -11,7 +11,7 @@ U = lambda *a: datetime(*a, tzinfo=timezone.utc)  # noqa: E731
 
 class NowEast(unittest.TestCase):
     def test_zoneinfo_available(self):
-        self.assertIsNotNone(nc._ET_ZONE, "tzdata 沒裝：requirements.txt 有列，排程用的 Python312 要裝")
+        self.assertIsNotNone(nc._ET_ZONE, "tzdata 沒裝：requirements.txt 有列，專用環境 .venv312 要裝")
 
     def test_fallback_matches_zoneinfo_2024_2030(self):
         t, bad = U(2024, 1, 1), []
