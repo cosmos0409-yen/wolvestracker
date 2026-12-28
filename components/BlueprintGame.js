@@ -118,12 +118,12 @@
         const pick = (s) => { setSide(s); setPid('ALL'); };
         return (
             <UI.Section className="mt-8" title="出手品質" en="Shot Quality · NBA Inside the Game" accent="blue"
-                sub="預期命中率（xFG%）＝聯盟一般球員投「同樣的球」（同樣距離、姿勢、防守者位置）會進幾成 · 賽後隔天更新">
+                sub={<>xFG%＝一般球員投同樣的球會進幾成<UI.Info k="NOTE_XFG" /></>}>
                 <div className="grid gap-3 md:grid-cols-2">
                     <TeamCard doc={doc} tm="MIN" fga={fga.MIN} />
                     <TeamCard doc={doc} tm={opp} fga={fga[opp]} />
                 </div>
-                <p className="mt-2 text-[12px] text-slate-500">白圈＝預期命中率、實心＝實際命中率；右邊數字＝實際 − 預期（個百分點）。「涵蓋」＝NBA 有評分的出手 ÷ 全場出手，沒評分的多半是補籃這類球，所以命中率和 Box Score 會差一點。</p>
+                <p className="mt-2 text-[12px] text-slate-500">白圈＝預期、實心＝實際。「涵蓋」＝NBA 有評分的出手比例，補籃多半沒有評分，所以命中率和 Box Score 略有出入。</p>
                 <div className="mt-3.5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                     <Blk title="每一球的難度" en={`${shown.length} 球`}>
                         <div className="inline-flex rounded-full border border-white/15 p-0.5">
@@ -196,7 +196,6 @@
                                         </div>
                                     </div>
                                 ))}
-                                <p className="mt-1.5 text-[12px] text-slate-500">預期 {P(hard[0].xfg)}%＝聯盟一般球員投同樣的球，100 次大約進 {Math.round(hard[0].xfg * 100)} 次。</p>
                             </Blk>
                         )}
                     </div>
@@ -259,7 +258,7 @@
         const sv = (pid, k) => { const x = vals && vals[String(pid)]; return x && isNum(x[k]) ? x[k] : null; };
         const sep = (i) => (i > 0 ? 'mt-2.5 border-t border-white/[0.08] pt-0.5' : '');
         return (
-            <UI.Section title="NBA 單場聚焦" en="Blueprint Spotlight · NBA Inside the Game" accent="silver" sub="NBA 賽後報告每隊各挑一人 · 賽後隔天更新">
+            <UI.Section title="NBA 單場聚焦" en="Blueprint Spotlight · NBA Inside the Game" accent="silver" sub="NBA 每隊各挑一人">
                 <div className="grid gap-3 lg:grid-cols-3">
                     {Object.keys(g).length > 0 && (
                         <Blk title="引力" en="Gravity · 本場">
@@ -299,7 +298,7 @@
                                         <Who doc={doc} id={x.def} tag={`${tag(s)} 防守`} />
                                         <p className="text-[13px] leading-relaxed text-slate-200">
                                             守 <b className="font-medium">{I().bpName(doc, x.off)}</b> 共 <b className="font-mono font-medium">{x.time}</b>：讓他投 <b className="font-mono font-medium">{x.fgm}／{x.fga}</b>（三分 <b className="font-mono font-medium">{x.fg3m}／{x.fg3a}</b>）、助攻 <b className="font-mono font-medium">{x.ast}</b>
-                                            <span className="block text-[12px] text-slate-400">他整場防守時間 {x.total} · 對位期間他那隊投籃得 {x.teamPts} 分</span>
+                                            <span className="block text-[12px] text-slate-400">整場防守 {x.total} · 對位期間對手全隊投籃得 {x.teamPts} 分</span>
                                         </p>
                                     </div>
                                 );
@@ -307,7 +306,7 @@
                         </Blk>
                     )}
                 </div>
-                <p className="mt-2 text-[12px] text-slate-500">人選是 NBA 賽後報告挑的，不是本站挑的。勝負影響值 1.0 ≈ 勝率 +10%。資料：NBA Inside the Game 賽後報告。</p>
+                <p className="mt-2 text-[12px] text-slate-500">勝負影響值 1.0 ≈ 勝率 +10%。資料：NBA Inside the Game</p>
             </UI.Section>
         );
     };

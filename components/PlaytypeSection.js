@@ -35,9 +35,9 @@ const PlaytypeSection = ({ title, stats, prevStats, side, onOpen, teamRank = fal
                     cite={() => UI.citeLine({ label: `${r.playType} Playtype（${isDef ? '防守' : '進攻'}）`, gkey: 'PPP',
                         value: `PPP ${typeof r.ppp === 'number' ? r.ppp.toFixed(2) : '—'}、聯盟百分位 ${typeof r.percentile === 'number' ? r.percentile.toFixed(1) : '—'}${r._rank ? `（聯盟第${r._rank.rank}）` : ''}、使用率 ${r._freq != null ? r._freq.toFixed(1) + '%' : '未提供'}、每場回合數 ${typeof r.poss === 'number' ? r.poss.toFixed(1) : '—'}` })} />
             </>) },
-        { key: '_freq', label: '使用率', en: 'Freq%', gkey: 'FREQ', render: (r) => r._freq == null ? <span className="text-slate-600" title={freqMissing ? 'NBA 未提供此快照的使用率' : undefined}>—</span> : r._freq.toFixed(1) + '%' },
+        { key: '_freq', label: '使用率', en: 'Freq%', gkey: 'FREQ', render: (r) => r._freq == null ? <span className="text-slate-600" title={freqMissing ? 'NBA 沒有提供使用率' : undefined}>—</span> : r._freq.toFixed(1) + '%' },
         { key: 'poss', label: '每場回合數', en: 'Poss/G', gkey: 'POSS', render: (r) => typeof r.poss === 'number' ? r.poss.toFixed(1) : '—' },
-        { key: 'ppp', label: 'PPP', en: isDef ? '被得分效率' : '每回合得分', gkey: 'PPP',
+        { key: 'ppp', label: isDef ? '每回合失分' : '每回合得分', en: 'PPP', gkey: 'PPP',
             render: (r) => (
                 <span className="inline-flex items-baseline gap-2">
                     <UI.Delta value={r.ppp} prevValue={r._prev?.ppp} betterIsLarger={!isDef} digits={2} />
@@ -57,11 +57,11 @@ const PlaytypeSection = ({ title, stats, prevStats, side, onOpen, teamRank = fal
 
     return (
         <UI.Section title={title} en="Synergy Playtype" accent={isDef ? 'red' : 'green'}
-            sub={`${isDef ? '防守面：PPP 為對手每回合得分，越低越好' : '進攻面：PPP 為每回合得分'} · 聯盟百分位越高越好 · 變化箭頭為 vs 前一份快照`}
+            sub={`${isDef ? '每回合失分越低越好' : '每回合得分與聯盟百分位'} · 箭頭＝和上次更新比`}
             right={<UI.Seg ariaLabel="檢視方式" size="sm" value={view} onChange={changeView}
                 options={[{ value: 'table', label: '表格' }, { value: 'cards', label: '卡片' }]} />}>
-            {rows.length > 0 && window.smallSampleNote(Math.max(...rows.map(r => r.gp || 0)), 'Synergy 快照') && (
-                <div className="mb-3"><UI.Note tone="warn">{window.smallSampleNote(Math.max(...rows.map(r => r.gp || 0)), 'Synergy 快照')}</UI.Note></div>
+            {rows.length > 0 && window.smallSampleNote(Math.max(...rows.map(r => r.gp || 0)), 'Synergy 數據') && (
+                <div className="mb-3"><UI.Note tone="warn">{window.smallSampleNote(Math.max(...rows.map(r => r.gp || 0)), 'Synergy 數據')}</UI.Note></div>
             )}
             {rows.length === 0 ? (
                 <UI.Note>此對象沒有{isDef ? '防守' : '進攻'}面的 Playtype 資料</UI.Note>

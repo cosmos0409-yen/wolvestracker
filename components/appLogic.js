@@ -144,19 +144,19 @@
     // 不可籠統說「此賽季無防守數據」。回傳 { msg, jumpDate }：jumpDate＝離目前日期最近、有防守數據的快照日
     const defenseMissing = ({ hasData, isHistory, viewMode, seq, idx, player, typeLabel, date, season }) => {
         if (hasData) return null;
-        if (isHistory) return { msg: '此賽季的期末快照沒有防守數據' };
+        if (isHistory) return { msg: '這個賽季沒有防守數據' };
         const has = window.hasRealData;
         const cur = (seq || [])[idx];
         const defOf = d => viewMode === 'TEAM' ? d.defense : (d.defense || {})[player];
         if (viewMode === 'PLAYER' && cur && has(cur.defense) && !has(defOf(cur))) {
-            return { msg: `${player} 在 ${cur.date} 的快照沒有防守數據` };
+            return { msg: `${player} 在 ${cur.date} 沒有防守數據` };
         }
         const withDef = (seq || []).filter(d => has(defOf(d))).map(d => d.date);
-        const fallback = `可從賽季選單選「${season} ${typeLabel}」查看期末完整快照。`;
-        if (!withDef.length) return { msg: `當季${typeLabel}的每日快照都沒有防守數據（防守類別較晚才加入抓取）。${fallback}` };
+        const fallback = `可從賽季選單改看「${season} ${typeLabel}」。`;
+        if (!withDef.length) return { msg: `當季${typeLabel}沒有防守數據。${fallback}` };
         const t = new Date(date).getTime();
         const jumpDate = withDef.slice().sort((a, b) => Math.abs(new Date(a) - t) - Math.abs(new Date(b) - t))[0];
-        return { msg: `${cur ? cur.date : date} 的快照沒有防守數據（防守類別較晚才加入抓取，只有部分日期有）。`, jumpDate };
+        return { msg: `${cur ? cur.date : date} 沒有防守數據，只有部分日期有。`, jumpDate };
     };
 
     // 球員身分列的薪資膠囊：該季 cap hit（用 playerId 對 contracts，不比名字）；沒合約回 null
@@ -171,7 +171,7 @@
             season,
             text: twoWay ? '雙向合約' : C.fmtM(row.salary),
             title: twoWay ? '雙向合約，不計入球隊薪資｜點擊開啟薪資頁'
-                : `${C.fmtFull(row.salary)}｜佔全隊奢侈稅薪資 ${(row.salary / team * 100).toFixed(1)}%｜點擊開啟薪資頁`,
+                : `${C.fmtFull(row.salary)}｜占全隊奢侈稅薪資 ${(row.salary / team * 100).toFixed(1)}%｜點擊開啟薪資頁`,
             badge: row.option === 'PO' ? '球員選項' : row.option === 'TO' ? '球隊選項'
                 : row.option === 'ETO' ? '提前終止選項' : (!twoWay && row.guarantee !== 'full') ? '非全額保障' : '',
         };

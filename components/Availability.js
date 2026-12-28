@@ -182,7 +182,7 @@
         return (
             <UI.Section jump="出賽" title="出賽狀況" en="Availability" accent="green"
                 sub={[periodLabel, `${N} 場`, `主力＝場均 ${MAIN_MIN} 分鐘以上`, !narrow && cols < N ? `格子只畫最近 ${cols} 場，戰績是全部 ${N} 場` : null,
-                    narrow ? null : '點格子看那場、點戰績只看那些場次'].filter(Boolean).join(' · ')}>
+                    narrow ? null : '點格子或戰績看比賽'].filter(Boolean).join(' · ')}>
                 <div ref={ref}>
                     <div className="mb-4 grid border-l border-t border-white/[0.08]" style={{ gridTemplateColumns: `repeat(${a.pool.length}, minmax(0, 1fr))` }}>
                         {a.pool.map(b => (
@@ -229,7 +229,7 @@
                     {grid && <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-400">
                         {[['P', '出賽'], ['X', '缺陣'], ['C', '教練沒排上場']].map(([s, l]) => <span key={s} className="inline-flex items-center gap-1.5"><span className="inline-block w-3">{mark(s)}</span>{l}</span>)}
                     </div>}
-                    {sum && <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">有他／沒他＝球隊在那些場次的戰績與{unit}。對手強弱、同時缺誰都會影響，不等於個人貢獻；不到 {FEW} 場變淡。</p>}
+                    {sum && <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">有他／沒他＝球隊的戰績與{unit}，不等於個人貢獻。不到 {FEW} 場變淡。</p>}
                 </div>
             </UI.Section>
         );

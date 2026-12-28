@@ -83,8 +83,8 @@ test('loadedSeasonKey：日期字串＝當季、賽季標籤對回 key', () => {
 test('defenseMissing：有資料回 null；歷史、單一球員缺、整季都沒有、跳到最近有資料的日期', () => {
     const base = { hasData: false, isHistory: false, viewMode: 'TEAM', idx: 0, player: '', typeLabel: '例行賽', season: '2026-27' };
     assert.equal(L.defenseMissing({ ...base, hasData: true }), null);
-    assert.match(L.defenseMissing({ ...base, isHistory: true }).msg, /期末快照沒有防守數據/);
-    assert.match(L.defenseMissing({ ...base, seq: [{ date: '2026-11-18' }], date: '2026-11-18' }).msg, /都沒有防守數據/);
+    assert.match(L.defenseMissing({ ...base, isHistory: true }).msg, /這個賽季沒有防守數據/);
+    assert.match(L.defenseMissing({ ...base, seq: [{ date: '2026-11-18' }], date: '2026-11-18' }).msg, /當季.*沒有防守數據/);
     const seq = [{ date: '2026-11-18' }, { date: '2026-11-12', defense: { D_FG_PCT: 44 } }, { date: '2026-11-01', defense: { D_FG_PCT: 40 } }];
     const r = L.defenseMissing({ ...base, seq, date: '2026-11-18' });
     assert.equal(r.jumpDate, '2026-11-12');
@@ -101,7 +101,7 @@ test('salaryBadge：用 playerId 對合約；雙向合約、選項與非全額�
     ], dead: [] };
     const b = L.salaryBadge(doc, '2026-27', '1');
     assert.equal(b.text, w.CapCalc.fmtM(50000000));
-    assert.match(b.title, /佔全隊奢侈稅薪資 49\.0%/);   // 50M ÷ 102M
+    assert.match(b.title, /占全隊奢侈稅薪資 49\.0%/);   // 50M ÷ 102M
     assert.equal(L.salaryBadge(doc, '2026-27', 2).badge, '球員選項');
     assert.deepEqual([L.salaryBadge(doc, '2026-27', 3).text, L.salaryBadge(doc, '2026-27', 3).badge], ['雙向合約', '']);
     assert.equal(L.salaryBadge(doc, '2026-27', 4).badge, '非全額保障');

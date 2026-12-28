@@ -82,7 +82,7 @@ const MultiLineChart = ({ data, metrics, xLabels = null }) => {
                     </div>
                 ))}
             </div>
-            <p className="text-[10px] text-slate-500 mt-1 px-2">* 各指標獨立歸一 0–100 呈現相對走勢；括號為實際區間</p>
+            <p className="text-[10px] text-slate-500 mt-1 px-2">各指標刻度不同，只看走勢；括號為實際範圍</p>
         </div>
     );
 };

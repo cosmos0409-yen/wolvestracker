@@ -88,6 +88,7 @@
 - 介面規則：複製引用收進「?」小卡（`UI.Info` 帶 `cite` 函式），不另放複製圖示；加入引用籃也在同一張小卡（`UI.Info` 帶 `quote`，`StatCell` 自動組，資料與排版在 `quoteFormat.js` 的 `window.Quote`，格式規則見 doc/handover.md；段標頭預設不加「●」——使用者文章的「●」是小節標題；抽屜預覽依 `Quote.renderBlocks` 分段、每段可單獨複製，手機也有）；`StatCell` 數值經 `UI.cellNum` 補齊小數位（-14.0%、54.0%），自組引用數值也要套用，不可直接塞四捨五入後的數字；名次以外的補充（歷史定位等）放項目的 `note`、不可黏進數值字串（否則「不帶名次」拿不掉）；手機版不放逐列「?」等次要按鈕，改給整組操作；聯盟名次只給全隊與球員的當季快照格（`StatCell rank={window.leagueRank(類別, 欄位)} rankWhy={window.rankWhy(類別, 欄位)}`，`window.RankCtx` 由 App 設定，`kind` 分 team／player；球員前 30 名綠字），逐球自算或期間平均的格子不掛；攻守切換只在 `TABS` 標 `sided` 的章節出現；平鋪指標清單用 `window.metricLabel(m)`（有 `longLabel` 優先）；Playtype 類型名用 `window.ptName(type)`（中文＋小字原文）；一位小數用 `window.fix1`（不出現 `-0.0`）、帶正負號用 `window.fixSigned`（四捨五入後是 0 就不帶號，不出現 `+0.0`）；`isNum`／`round1`／樣本標準差用 `window.Num`，不在各檔另寫；有逐場資料的防守群組列在 `window.GAME_DEFENSE_IDS`；預設一律看進行中賽季，不自動切到舊賽季（`selectedSeasonKey` 不存 localStorage，舊賽季只靠網址 `s=`）
 - 全域期間（`periodFilter.js` 的 `window.Period`、介面 `PeriodControl.js`，狀態在 App、網址 `pd=`／`c=`、不存 localStorage、換賽季或賽別回全季）：新區塊資料來自逐場 bundle／逐球就吃 `periodCtx`／`periodDates`，來自整季快照就包 `UI.Locked on={periodOn}`（變淡、標「整季數據 · 篩選時停用」、`inert` 不能點）——**不可默默顯示沒篩選的數字**；新章節跟得上期間要在 `TABS` 標 `period: true`；期間數字的引用由 `CiteCtx.period` 自動附上
 - 球員頭像（2026-12-19 起）：一律 `UI.Face({ id, name, size: 'xs'|'sm'|'md'|'lg'|'xl' })`（20～48px；44px 以下圓形，比較頁大卡用 `shape='rect'`；捲到才載入、載入失敗改顯示姓名縮寫圓圈），重疊小頭像用 `UI.FaceStack`、五人組合頭像在上名字在下用 `UI.FaceTiles`；**名字一定保留**，頭像只是輔助；手機表格同時有頭像和名字時改「每組一張卡片、數字旁標名稱」（`UI.DataTable` 的 `mobileCard`）
+- 畫面文字（2026-12-28 全站精簡，過程見 history.md）：副標只留「少了會看錯或做錯」的一句，用「·」分隔、句尾不加句號；算法、權重、門檻這類定義放「?」小卡（`glossary.js` 的 `NOTE_*`，寫法 `sub={<>文字<UI.Info k="NOTE_XFG" /></>}`）。不寫：重說標題或按鈕的句子、實作細節（集合名稱、安全規則、endpoint、「快照」）、「Σ命中 ÷ Σ出手」這類算式。畫面用詞：「占」不寫「佔」、「區域聯防」不寫「zone」、「整季數據／上次更新」不寫「快照」、標籤「每回合得分（失分）」（英文小字才寫 PPP）。複製引用與匯出文字裡的「整季快照」「期末快照」維持不變
 - 統一規則：分頁列一律用 `UI.TabBar`（章節列／薪資頁／單場頁共用）；數字鍵切「目前畫面的分頁列」（主畫面章節由 App 處理、獨立整頁用 `UI.useTabKeys`，沒有分頁列的對戰頁不作用）；同一個控制只放一處（跨季疊圖賽別跟刊頭；全域期間篩選例外：**桌機膠囊在章節列右側、手機在身分列**，每種裝置仍只有一處）；攻守切換標「進攻端／防守端」，不和「防守」章節同字；`UI.Section` 右側操作手機上會自行換行，不可再加會撐寬頁面的固定寬度
 
 ### 硬性約束（完整說明）
@@ -250,7 +251,6 @@ wolvestracker/
 - **重建**：`C:\Users\user\AppData\Local\Programs\Python\Python312\python.exe -m venv .venv312`，再 `.venv312\Scripts\python.exe -m pip install -r requirements.txt`
 - **排程 2026-12-28 起用它**：三支 `run_*.bat` 的路徑是 `C:\wolvestracker\.venv312\Scripts\python.exe`；這個資料夾不進版控，刪掉排程就會停擺。**退回方法**：把 .bat 的路徑改回 `C:\Users\user\AppData\Local\Programs\Python\Python312\python.exe`，舊版套件都還在原處
 - 升級 `curl_cffi` 的驗收：`FINGERPRINTS` 每個指紋都要實抓一次成功（名稱依版本而定），再跑 `fetch_data.py --itg-only --dry-run`
-- 資料夾 `.venv`（Python 3.14，2026-02 建立）沒有任何程式在用，也沒有 `curl_cffi`，不要拿來跑
 
 ### 自動化測試（2026-11-19 起）
 - 執行：`python scripts/run_tests.py`（用專用環境 `.venv312`；`--py` 只跑後端與契約、`--js` 只跑前端）。全部 0 個 NBA／Firestore request，通常 10 秒上下（電腦忙的時候會到 30～50 秒）
@@ -344,7 +344,7 @@ wolvestracker/
 - **複製引用**：`UI.citeLine` 組字串；入口是「?」小卡底部的「複製引用」（`UI.Info` 帶 `cite`，2026-10-23 起每格只留一個圖示），沒有 glossary 定義或沒有「?」的地方才用獨立 `UI.CopyBtn`。`cite`／`text` 一律傳**函式**（點擊當下才組字串，句尾網址才是當下畫面），格式「主體｜賽季｜（期間（N 場））｜（補充，如逐場加權近似）｜截至日期（期間是有結束日的日期區間時省略）｜指標（原文） 數值｜資料：來源｜當下畫面網址」（期間寫法見 FAQ「期間篩選」）（網址含 hash，可從引用回到原畫面查證；總覽「近 N 場」切換不在網址裡，但期間已寫在引用文字中）。情境由 App 每次 render 寫入 `window.CiteCtx`：**快照數字引用快照日（asOfSnap）、GameAgg 逐場重算的平均引用截至日（asOfAgg）**，兩者可能不同；Splits/單場/Clutch 以 `citeNote` 附期間或場次。`StatCell` 的 `citeAsOf`／`citeNote` 由 `TrackingCardRow` 傳入
 - **引用籃**（2026-10-28）：跨頁收集數值、排成貼文用純文字（不附來源網址為預設），見history.md「2026-10-28 聯盟名次與引用籃」
   - **併成一行與合成比較**（2026-11-21）：項目列同一顆按鈕依下一項判斷。`Quote.canMerge`＝同主體、同情境、**不同指標** → 「併下一項」寫成「A／B」（`PAIRS` 的成對指標自動排成「出手數／命中率」；同一指標不能併）；`Quote.canCompare`＝同主體、**同指標**、情境或統計日不同 → 「合成比較」：共同情境＝`ctxBase`（`make` 記的賽季情境），比較對象＝各自的 `ctxPeriod`（沒期間寫「全季」、只差統計日寫「截至 M/D」）；有全季寫「全季 → 期間」、賽季或統計日不同用「→」舊的在前、其他（條件）用「vs.」；不帶名次，可「拆開」還原。合併後的比較在 📈📉 格式下各自標符號。另有兩種延伸（同日稍晚）：①比較項＋比較項（同情境、同基準＝第一個對象的標籤與數值相同，例：兩個 Splits「全季 → 期間」）或比較項＋同指標單值 → 多值比較，三個以上值排成「主體｜情境｜指標」＋每個對象一行（`extendShape`），可一直接下去；②兩組已併成一行的成對指標（指標依序相同、只差情境）→「※出手數／命中率：5.6／68.0% → 5.9／70.1%」（`canComparePairs`）。已合併／已合成的項目在能合成時多一顆「合成比較」。Splits 與防守章節加入的比較項，期間寫法同引用（`cite`＋「（N 場）」），合成時才不會混用「~」與沒有場數的寫法
-- **指標定義**：`components/glossary.js`（`window.GLOSSARY`，key → def/calc/src/verify），`UI.Info` 顯示「?」小卡；名稱仍以 constants.js 為單一來源，glossary 只寫意思。`verify: true` 的條目畫面會標「待確認」
+- **指標定義**：`components/glossary.js`（`window.GLOSSARY`，key → def/calc/src/verify），`UI.Info` 顯示「?」小卡；`NOTE_*` 是區塊說明（副標旁的「?」），不是指標；名稱仍以 constants.js 為單一來源，glossary 只寫意思。`verify: true` 的條目畫面會標「待確認」
 - **近期異動**：`components/Highlights.js`，近 N 場 vs 全季（截至 untilDate；N 由 `OverviewTab` 依「平均期間」傳入，近 5／近 10，全季時用 5，本區不另放切換），排序＝|Δ| ÷ (逐場標準差 ÷ √N)，|分數| < 1 不列；命中率需近 N 場出手達門檻（FG 25、3P 10、FT 8）
 - （2026-11-19 起沒有「複製連結」按鈕：網址列本來就是含 hash 的目前網址，引用籃的引用也會附網址）
 - **匯出**（`UI.ExportMenu`／`exportCSV`／`exportPNG`）：表格（Playtype、陣容、跨季比較、Splits、投籃分區）可匯出 CSV（第一列為出處、UTF-8 BOM 供 Excel）；投籃分布、雷達、趨勢圖與表格可匯出 PNG 配圖（16:9＝1600×900、1:1＝1080×1080，含字標／標題／主體·賽季·日期／來源）

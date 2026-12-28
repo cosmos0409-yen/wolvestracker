@@ -186,7 +186,7 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
 
     return (
         <UI.Section title="賽季軌跡疊圖" en="Season Pace" accent="green"
-            sub={`各季以「${isTeam ? '球隊第 N 場' : '出賽第 N 場'}」對齊，看今年打到這裡和往年同期比 · 百分比以 Σ命中 ÷ Σ出手 重算 · 只列有逐場資料的賽季`}
+            sub={'今年打到這裡，和往年同期比'}
             right={<UI.ExportMenu title={`賽季軌跡：${subject} ${ml}（${typeLabel}・${modeLabel}）`} getNode={() => chartRef.current} csv={csv} text={fbText} />}>
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <label className="sr-only" htmlFor="pace-metric">指標</label>
@@ -206,7 +206,7 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
                     const has = (data[s] || []).length > 0, on = has && !off.includes(s);
                     return (
                         <button key={s} type="button" disabled={!has} aria-pressed={on}
-                            title={has ? `${data[s].length} 場` : loadErr ? '讀取失敗' : '這一季沒有逐場資料（尚未回補）'}
+                            title={has ? `${data[s].length} 場` : loadErr ? '讀取失敗' : '這一季沒有逐場資料'}
                             onClick={() => setOff(o => o.includes(s) ? o.filter(x => x !== s) : (shown.length > 1 ? [...o, s] : o))}
                             className={`inline-flex min-h-[24px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${!has ? 'border-white/10 text-slate-600 cursor-not-allowed' : on ? 'bg-white/[0.04] text-slate-100' : 'border-white/15 text-slate-500'}`}
                             style={on ? { borderColor: colorOf(s) } : undefined}>
@@ -252,8 +252,8 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
                             </table>
                         </div>
                         <p className="mt-2 text-[11px] text-slate-500">
-                            滑鼠移到圖上看各季同一場次的數值 · 「差」以最新一季為基準，綠＝最新一季較好（依指標方向；次數類不標色）
-                            {!isTeam && ' · 球員以「出賽第 N 場」對齊，缺席的比賽不算'}
+                            「差」和最新一季比，綠＝最新一季較好
+                            {!isTeam && ' · 只算有出賽的場次'}
                         </p>
                     </div>
                 )}

@@ -32,7 +32,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
 
-    // history＝手上已有整季（歷史期末快照、當季已讀整季）；null＝自己讀這個人的走勢類別（loadTrendDocs，同頁面共用）
+    // history＝手上已有整季（季末數據、當季已讀整季）；null＝自己讀這個人的走勢類別（loadTrendDocs，同頁面共用）
     const [trend, setTrend] = useState({ docs: null, err: '' });
     const [attempt, setAttempt] = useState(0);
     const needLoad = !history;
@@ -84,7 +84,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
     let title = "", cols = [];
     if (cardInfo.type === 'playtype') {
         title = `${window.ptName(cardInfo.id)}（${viewSide === 'offensive' ? '進攻' : '防守'}） (${cardInfo.id} · Synergy Playtype)`;
-        cols = [{ k: 'ppp', l: viewSide === 'defensive' ? '被得分效率' : '每回合得分', e: 'PPP' }, { k: 'fgPct', l: '命中率', e: 'FG%' }, { k: 'percentile', l: '聯盟百分位', e: 'Percentile' }, { k: 'poss', l: '每場回合數', e: 'Poss/G' }];
+        cols = [{ k: 'ppp', l: viewSide === 'defensive' ? '每回合失分' : '每回合得分', e: 'PPP' }, { k: 'fgPct', l: '命中率', e: 'FG%' }, { k: 'percentile', l: '聯盟百分位', e: 'Percentile' }, { k: 'poss', l: '每場回合數', e: 'Poss/G' }];
     } else {
         const def = [...trackingDefs, ...shootingDefs, ...clutchDefs, ...defenseDefs, ...oppZonesDefs].find(t => t.id === cardInfo.id);
         title = def?.title || cardInfo.id;
@@ -101,7 +101,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                 className="flex max-h-[95vh] w-full max-w-full flex-col overflow-hidden border border-white/15 bg-[#0C1A2E] shadow-2xl sm:max-h-[90vh] sm:max-w-3xl">
                 <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
                     <div className="min-w-0">
-                        <p className="font-mono text-[11px] text-slate-500">{subject} · {isHistoryMode ? '歷史期末快照' : '當季走勢'}</p>
+                        <p className="font-mono text-[11px] text-slate-500">{subject} · {isHistoryMode ? '季末數據' : '當季走勢'}</p>
                         <h3 id="history-modal-title" className="mt-0.5 flex items-baseline gap-2 text-[18px] font-bold text-slate-50">
                             {zh}{en && <span className="font-mono text-[11px] font-normal text-slate-500">{en}</span>}
                         </h3>
@@ -127,8 +127,8 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                 <div className="shrink-0 border-b border-white/10 px-5 py-3">
                     <p className="mb-2 text-[12px] text-slate-400">
                         {isHistoryMode
-                            ? '歷史賽季僅存期末單一快照，無逐日走勢；看多季變化請用「跨季」章節'
-                            : '點下方表格欄位標題切換折線圖（可多選疊加）· 每筆為一份快照（截至該日的累計數據）'}
+                            ? '歷史賽季沒有逐日走勢，多季變化請看「跨季」'
+                            : '點欄位標題看折線圖，可多選 · 數字為截至當日的累計'}
                     </p>
                     {!isHistoryMode && chartMetrics.length === 1 && (<SimpleLineChart data={chartData} dataKey={chartMetrics[0]} color="#12A150" />)}
                     {!isHistoryMode && chartMetrics.length >= 2 && (<MultiLineChart data={chartData} metrics={cols.filter(c => chartMetrics.includes(c.k)).map(c => ({ key: c.k, label: c.l }))} />)}
@@ -136,7 +136,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
 
                 <div className="overflow-auto">
                     <table className="w-full border-collapse text-sm">
-                        <caption className="sr-only">{zh} 各快照數值</caption>
+                        <caption className="sr-only">{zh} 各日期數值</caption>
                         <thead className="sticky top-0 bg-[#0C1A2E]">
                             <tr className="border-b border-white/15">
                                 <th scope="col" className="px-5 py-2 text-left text-[11px] font-normal text-slate-400">日期</th>
@@ -157,7 +157,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                         <tbody>
                             {displayedStats.length === 0 && (
                                 <tr><td colSpan={cols.length + 1} className="px-5 py-8 text-center text-sm text-slate-500">
-                                    {!needLoad || trend.docs ? '此篩選條件下沒有快照' : !trend.err ? '讀取本季走勢中…' : (
+                                    {!needLoad || trend.docs ? '這個條件沒有資料' : !trend.err ? '讀取本季走勢中…' : (
                                         <span className="inline-flex flex-wrap items-center justify-center gap-3">
                                             走勢讀取失敗（{trend.err}）
                                             <button type="button" onClick={() => setAttempt(n => n + 1)}
@@ -177,7 +177,7 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                         </tbody>
                     </table>
                 </div>
-                <div className="shrink-0 border-t border-white/10 px-5 py-2 text-[11px] text-slate-500">跨賽季比較請用「跨季」章節 · Esc 關閉</div>
+                <div className="shrink-0 border-t border-white/10 px-5 py-2 text-[11px] text-slate-500">Esc 關閉</div>
             </div>
         </div>
     );

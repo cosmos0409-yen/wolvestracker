@@ -44,7 +44,7 @@ const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, ba
                             {seasonLabel && <span className="inline-flex items-center whitespace-nowrap rounded-[4px] border border-white/15 bg-[#C4CED2]/[0.08] px-2 py-px font-mono text-[11px] text-slate-200">{seasonLabel}</span>}
                             {record && <p className="text-[12px] text-slate-400 truncate">{record}</p>}
                             {playin && (
-                                <button type="button" onClick={playin.onOpen} title="附加賽不算進例行賽與季後賽的數據；點一下看最近一場附加賽"
+                                <button type="button" onClick={playin.onOpen} title="附加賽不計入例行賽與季後賽，點擊看最近一場"
                                     className="inline-flex min-h-[24px] items-center whitespace-nowrap rounded-full border border-sky-300/45 px-2.5 text-[12px] text-sky-300 hover:border-sky-300/80">
                                     附加賽 {playin.w} 勝 {playin.l} 敗<span aria-hidden="true" className="ml-1">↗</span>
                                 </button>
@@ -54,7 +54,7 @@ const IdentityBar = ({ viewMode, playerName, playerId, tag, games, untilDate, ba
                                 {/* 只有一天快照時（min＝max）停用，避免看起來能選卻只有一個選項 */}
                                 <input id="asof-date" type="date" value={asOf.value || ''} min={asOf.min} max={asOf.max}
                                     onChange={e => asOf.onChange(e.target.value)} disabled={!!asOf.min && asOf.min === asOf.max}
-                                    title={asOf.min && asOf.min === asOf.max ? '本季目前只有一天的快照' : '選一天：季平均、Splits、防守、Playtype 等都只算到那天'}
+                                    title={asOf.min && asOf.min === asOf.max ? '本季目前只有一天的資料' : '選一天：季平均、Splits、防守、Playtype 等都只算到那天'}
                                     className="min-h-[24px] rounded-full border border-white/15 bg-[#0A1626] px-2.5 py-0.5 font-mono text-[11px] text-slate-200 focus:outline-none focus:border-[#12A150] disabled:cursor-not-allowed disabled:border-white/10 disabled:text-slate-500" />
                                 {asOf.value && asOf.max && asOf.value !== asOf.max && (
                                     <button type="button" onClick={() => asOf.onChange('')}

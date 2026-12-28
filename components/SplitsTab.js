@@ -66,7 +66,7 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
     });
 
     if (!games) return <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入單場資料中…</div>;
-    if (!games.length) return <window.UI.Note>此賽季尚無單場資料（Splits 需要逐場資料）</window.UI.Note>;
+    if (!games.length) return <window.UI.Note>這個賽季沒有單場資料</window.UI.Note>;
 
     // 期間子集（全域期間）。條件：資料還沒到齊時 cond＝null（顯示載入中），條件沒填完時 cond.ready＝false
     const condOn = pst.kind === 'cond' && !!SC;
@@ -125,7 +125,7 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
         '資料：NBA.com Stats', `${location.origin}${location.pathname}${location.hash}`].join('｜');
     const shortMu = (m) => String(m || '').replace(/^MIN\s*/, '').replace(/^vs\.\s*/, 'vs ').replace(/^@\s*/, '@');
     const condResult = condOn && (
-        !cond ? <div className="py-6 text-center text-sm text-slate-500 animate-pulse">讀取條件需要的逐場資料…</div>
+        !cond ? <div className="py-6 text-center text-sm text-slate-500 animate-pulse">載入中…</div>
         : !cond.ready ? <UI.Note>填入數值後顯示符合條件的場次與戰績</UI.Note>
         : (<div className="mb-6">
             <div className="grid grid-cols-[1.25fr_1fr_1fr] border-l border-t border-white/[0.08]">
@@ -159,13 +159,13 @@ const SplitsTab = ({ games, base = null, seasonLabel, isPlayoffs, focusMetric, h
             {/* 期間選單在章節列的期間面板（全域）；這裡只留「對手」期間的樣本提醒 */}
             {pst.kind === 'opp' && (
                 <p className="text-[12px] text-slate-400">
-                    單季交手只有 2–4 場，數字容易被單場手感左右。
+                    單季交手只有 2–4 場，數字僅供參考。
                     <a href={window.UrlState.vsHref(oppKey)} className="ml-1 text-slate-200 underline underline-offset-2 hover:text-[#12A150]">看 {oppKey} 近三季對戰分析 →</a>
                 </p>
             )}
 
             <UI.Section title={condOn ? <span className="block truncate max-sm:text-[18px]">{periodLabel}</span> : periodLabel} en={condOn ? undefined : 'Splits'} accent="green"
-                sub={isTable ? `${periodAgg.GP} 場，依主客、勝敗、${isPlayoffs ? '系列賽' : '月份'}分組${pst.kind === 'all' && onPeriodChange ? ' · 點表頭改成只看那一組' : ''}` : `${periodAgg.GP} 場，vs 全季 ${seasonAgg.GP} 場 · 箭頭＝此期間 vs 全季平均 · 百分比以 Σ命中 ÷ Σ出手 重算 · 點群組看趨勢`}
+                sub={isTable ? `${periodAgg.GP} 場${pst.kind === 'all' && onPeriodChange ? ' · 點表頭只看那一組' : ''}` : `${periodAgg.GP} 場 vs 全季 ${seasonAgg.GP} 場 · 點群組看趨勢`}
                 right={<>
                     <UI.ExportMenu title={isTable ? `Splits 分組對照：${periodLabel}（${periodAgg.GP} 場）` : `Splits：${periodLabel}（${periodAgg.GP} 場）vs 全季`} getNode={() => ledgerRef.current}
                         csv={() => isTable && csvRef.current ? csvRef.current() : ({ header: ['群組', '指標', '原文', periodLabel, '全季', '差'], rows: defs.flatMap(d => d.metrics.map(m => {

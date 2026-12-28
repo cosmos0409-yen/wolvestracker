@@ -66,7 +66,7 @@
         if (!pt || !pt.ok) {
             return (
                 <UI.Section title="本場 Playtype" en="Play Types" accent="green">
-                    <UI.Note>因資料來源欠缺而無資料</UI.Note>
+                    <UI.Note>這場沒有 Playtype 資料</UI.Note>
                 </UI.Section>
             );
         }
@@ -89,7 +89,7 @@
         const td = 'px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap';
         return (
             <UI.Section title="本場 Playtype" en="Play Types" accent="green"
-                sub={`Synergy 戰術分類（全隊）；由賽前、賽後兩份每日快照相減還原，比較基準＝賽前季均${d.preGP ? `（第 1～${d.preGP} 場）` : '（本季第一場，沒有季均）'}`}
+                sub={d.preGP ? `和賽前季均比較（第 1～${d.preGP} 場）` : '本季第一場，沒有季均可以比較'}
                 right={<UI.Seg ariaLabel="Playtype 攻守" size="sm" value={side} onChange={setSide} options={UI.SIDE_OPTIONS} />}>
                 <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-4">
                     {cells.map(([l, v, n]) => (
@@ -113,7 +113,7 @@
                         <th scope="col" className={`${th} hidden text-right sm:table-cell`}>頻率（刻度＝季均）</th>
                         <th scope="col" className={`${th} hidden text-right sm:table-cell`}>{def ? '失分' : '得分'}</th>
                         <th scope="col" className={`${th} hidden text-right sm:table-cell`}>FGM-FGA</th>
-                        <th scope="col" className={`${th} text-right`}>PPP</th>
+                        <th scope="col" className={`${th} text-right`}>{def ? '每回合失分' : '每回合得分'}</th>
                         <th scope="col" className={`${th} hidden text-right sm:table-cell`}>賽前季均</th>
                         <th scope="col" className={`${th} text-right`}><span className="sm:hidden">vs 季均</span><span className="hidden sm:inline">差</span></th>
                     </tr></thead>
@@ -148,10 +148,10 @@
                     ))}</tbody>
                 </table>
                 <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                    {def ? `防守端沒有空切、其他兩類（NBA 不提供），失分合計 ${S.pts}${typeof real === 'number' ? ` 會比實際失分 ${real} 少` : ''}。`
-                        : gap == null ? '' : gap === 0 ? `得分合計 ${S.pts}，與實際得分一致。`
-                        : `得分合計 ${S.pts}，與實際得分 ${real} 差 ${gap > 0 ? '+' : '−'}${Math.abs(gap)}（Synergy 標記與官方比分偶有幾分落差）。`}
-                    綠／紅＝每回合{def ? '失分' : '得分'}優於／差於賽前季均；回合數少於 {MIN_POSS} 的列不上色。百分位、聯盟名次只有整季才有意義，單場不顯示。NBA 偶爾會事後修正前幾場的標記，單場數字可能差 1～2 個回合。
+                    {def ? 'NBA 不提供防守端的空切和其他，所以合計比實際失分少。'
+                        : !gap ? ''
+                        : `Synergy 的得分合計和實際得分差 ${gap > 0 ? '+' : '−'}${Math.abs(gap)} 分。`}
+                    綠／紅＝比賽前季均好／差，少於 {MIN_POSS} 回合不上色。NBA 事後可能修正 1～2 個回合。
                 </p>
             </UI.Section>
         );

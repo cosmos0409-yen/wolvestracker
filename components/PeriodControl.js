@@ -158,7 +158,7 @@ const PeriodPanel = ({ st, onChange, onClose, games, isPlayoffs, players = [], i
                 <div className="mt-2.5 space-y-2 border-t border-white/[0.08] pt-2.5">
                     {conds.map(condRow)}
                     {conds.some(c => c.who !== 'T' && c.kind === 'absent') && (
-                        <p className="text-[11px] text-slate-500">未出賽只算在隊期間：從他第一次出賽起，當季仍在名冊上的算到最新一場（傷停也算）；歷史賽季以最後一次出賽在 {CR.deadlineMD.replace('-', '/')} 後的才算到季末</p>
+                        <p className="text-[11px] text-slate-500">「未出賽」只算他在隊期間，缺陣也算</p>
                     )}
                     {conds.length < CR.maxConds && (
                         <button type="button" onClick={() => setConds([...conds, { who: 'T', kind: 'stat', key: 'TOV', op: 'le', value: NaN }])}

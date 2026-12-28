@@ -274,15 +274,15 @@ const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason
 
     const UI = window.UI;
     const catSub = {
-        base: '傳統數據，各季終點快照',
-        playtype: ptDef ? 'Synergy 防守面 PPP（對手每回合得分，越低越好），各季終點快照' : 'Synergy 進攻面 PPP（每回合得分），各季終點快照',
-        tracking: 'NBA Tracking，各季終點快照',
-        shooting: '分區命中率，各季終點快照',
-        defense: '最近防守者／Hustle／防守 box，各季終點快照',
+        base: '傳統數據',
+        playtype: ptDef ? 'Synergy 防守端每回合失分，越低越好' : 'Synergy 進攻端每回合得分',
+        tracking: 'NBA Tracking',
+        shooting: '分區命中率',
+        defense: '最近防守者／Hustle／防守 Box',
         onoff: '球隊在該球員上場／下場時的每 100 回合效率',
-        advanced: viewMode === 'TEAM' ? '全隊進階效率，各季終點快照' : '個人效率（使用率、助攻率、籃板率、PIE 等），各季終點快照',
-        scoring: '得分組成（各區得分占比、情境得分），各季終點快照',
-    }[activeCat] || '各季終點快照';
+        advanced: viewMode === 'TEAM' ? '全隊進階效率' : '個人效率（使用率、助攻率、籃板率、PIE 等）',
+        scoring: '得分組成（各區得分占比、情境得分）',
+    }[activeCat] || '各季數據';
 
     return (
         <div className="space-y-8">
@@ -299,7 +299,7 @@ const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason
             </div>
 
             <UI.Section title={viewMode === 'PLAYER' ? selectedPlayer : '全隊'} en="Season by Season" accent="blue"
-                sub={`${catSub}${cols.some(c => c.isCurrent) ? '（當季取最新一份快照）' : ''} · 點指標列看逐季折線（可多選，同一指標可疊加其他球員）· 「—」表示該季無此類別資料`}
+                sub={`${catSub} · 點指標看逐季折線，可多選`}
                 right={/* 類別 8 顆（2026-11-12 加效率、得分組成）手機放不下：可橫捲＋右緣捲動陰影，不換行 */
                     <div className="max-w-full overflow-x-auto" style={UI.scrollHint}>
                         <UI.Seg ariaLabel="比較類別" size="sm" value={activeCat} onChange={(c) => { setCat(c); setOpenKeys([]); }}
@@ -370,8 +370,8 @@ const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason
                                 )}
                                 <p className="mt-2 text-[11px] text-slate-500">
                                     {openMetrics.length > 1 && multiMode === 'index'
-                                        ? '每項以第一個有值的賽季＝100：看各面向成長幅度，不比絕對高低'
-                                        : openMetrics.length > 1 ? '各小圖 Y 軸獨立：看形狀，不比高度' : '空心點＋虛線＝該季效力他隊（@隊名）'}
+                                        ? '首季＝100，看成長幅度'
+                                        : openMetrics.length > 1 ? '各圖刻度不同，不能比高低' : '空心點＋虛線＝該季效力他隊（@隊名）'}
                                     {extras.includes(TEAM) && ' · 銀色虛線＝全隊'}
                                 </p>
                             </div>
@@ -440,8 +440,7 @@ const ComparisonTab = ({ viewMode, selectedPlayer, playerId, seasons, loadSeason
                             </table>
                         </div>
                         <p className="text-[11px] leading-relaxed text-slate-500">
-                            欄頭有 <span className="font-mono text-amber-400/80">@隊名</span> 者為該季在別隊，
-                            其最近防守者（Defense Dashboard）與 On/Off 為跨隊不適用（滑過「—」可看說明）。
+                            <span className="font-mono text-amber-400/80">@隊名</span>＝該季在別隊，沒有最近防守者與在場／不在場數據。
                         </p>
                     </div>
                 )}

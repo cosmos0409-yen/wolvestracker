@@ -93,7 +93,7 @@ const PreviewPanel = ({ date, preview, game }) => {
             </div>
             {phase === 'over' && (
                 <div className="mx-auto mt-3 max-w-xl text-left">
-                    <UI.Note>單場數據（Box Score、題材、投籃）會在下次抓取後補上：台北 15:00 看門狗或隔天 03:00 每日抓取。</UI.Note>
+                    <UI.Note>單場數據最晚隔天早上更新</UI.Note>
                 </div>
             )}
         </div>
@@ -113,7 +113,7 @@ const PreviewPanel = ({ date, preview, game }) => {
     };
     const tape = fields.length > 0 && (
         <UI.Section title="雙方對照" en="Tale of the Tape" accent="green" className="mt-8"
-            sub={`本季每場平均與聯盟 ${preview.teamsN || 30} 隊名次${preview.statsAsOf ? `（截至 ${md(preview.statsAsOf)}）` : ''} · 綠＝較好的一方 · 節奏不分好壞`}>
+            sub={`本季場均與聯盟名次${preview.statsAsOf ? `（截至 ${md(preview.statsAsOf)}）` : ''} · 綠＝較好的一方`}>
             <div className="mx-auto max-w-[720px]">
                 <div className="grid grid-cols-[1fr_auto_1fr] pb-1.5 font-mono text-[10px] text-slate-500">
                     <span>MIN</span><span className="min-w-[76px] text-center">本季 · 聯盟名次</span><span className="text-right">{opp}</span>

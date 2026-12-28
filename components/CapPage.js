@@ -111,7 +111,7 @@ const CapPage = ({ season, onSeason, capTab, onTab, playerNameOf }) => {
         <UI.Note tone="warn">
             薪資資料讀取失敗：<code className="text-amber-100">{err}</code><br />
             {err === 'permission-denied'
-                ? '原因是 wolves_salary 集合缺少 Firestore 安全規則的 read 白名單（見 doc/handover.md）。'
+                ? '請稍後再試。'
                 : '連線暫時中斷，請稍後重試。'}
             {err !== 'permission-denied' && (
                 <button type="button" onClick={() => setAttempt(a => a + 1)}
@@ -119,7 +119,7 @@ const CapPage = ({ season, onSeason, capTab, onTab, playerNameOf }) => {
             )}
         </UI.Note>
     );
-    if (!doc || !s) return <UI.Note>還沒有薪資資料。請先執行 <code>python scripts/sync_salary.py</code> 從 Google Sheet 同步。</UI.Note>;
+    if (!doc || !s) return <UI.Note>還沒有薪資資料。</UI.Note>;
 
     const t = doc.thresholds[s];
     const p = C.payroll(doc, s);
@@ -159,7 +159,7 @@ const CapPage = ({ season, onSeason, capTab, onTab, playerNameOf }) => {
                     薪資與奢侈稅<span className="font-mono text-[12px] font-normal text-slate-500">Cap Sheet</span>
                 </h1>
                 {/* updatedAt 只在 Sheet 內容有變時才寫（sync_salary.py 內容雜湊相同就略過），所以是「最後異動」不是「最後同步」；每日排程照常比對 */}
-                <p className="mt-1 text-[12px] text-slate-400">資料最後異動 {syncDate || '—'}（每日自動比對 Google Sheet）・人工整理自 Spotrac、Hoops Rumors 等公開資料</p>
+                <p className="mt-1 text-[12px] text-slate-400">資料最後異動 {syncDate || '—'} · 整理自 Spotrac、Hoops Rumors 等公開資料</p>
             </header>
 
             {/* 分頁列（捲動時固定在頂端）：分頁＋唯一的賽季選單。刊頭的賽季／賽別／日期在薪資頁隱藏，避免兩組賽季控制項 */}
@@ -204,7 +204,7 @@ const CapPage = ({ season, onSeason, capTab, onTab, playerNameOf }) => {
                             </div>
                         </dl>
                         {!isCurrent && t.apron_final && t.apron_final !== tier && (
-                            <p className="-mt-3 mb-4 text-[12px] text-amber-300">Sheet 記錄的季末層級為「{CAP_TIER_LABEL[t.apron_final]}」，與本頁加總不同。</p>
+                            <p className="-mt-3 mb-4 text-[12px] text-amber-300">季末紀錄為「{CAP_TIER_LABEL[t.apron_final]}」，和本頁加總不同。</p>
                         )}
 
                         <UI.Ledger cols="grid-cols-2 sm:grid-cols-4">
@@ -225,13 +225,13 @@ const CapPage = ({ season, onSeason, capTab, onTab, playerNameOf }) => {
                                 {p.std.filter(c => c.unlikely > 0).sort((a, b) => b.unlikely - a.unlikely).map((c, i) => (
                                     <React.Fragment key={c.playerId}>{i > 0 && '、'}{c.player} <CapAmt v={c.unlikely} /></React.Fragment>
                                 ))}
-                                ）。unlikely incentives 是合約裡「預計達不到」的獎金，不計入薪資帽與奢侈稅，但判定第一／第二 apron 時要算進去。
+                                ）。unlikely incentives＝預計達不到的獎金，只在判定 apron 時計入。
                             </p>
                         )}
 
                         {recon.length > 0 && (
                             <div className="mt-3"><UI.Note tone="warn">
-                                資料對帳：{recon.join('；')}。通常是 Sheet 還缺部分明細（例如 unlikely incentives），相關空間數字可能略有偏差。
+                                資料對帳：{recon.join('；')}。部分明細還沒補齊，數字可能略有偏差。
                             </UI.Note></div>
                         )}
 
@@ -286,9 +286,8 @@ const CapPage = ({ season, onSeason, capTab, onTab, playerNameOf }) => {
                             </div>
                         )}
                         <p className="mt-2 text-[12px] leading-relaxed text-slate-400">
-                            計算方式：奢侈稅是累進制，超出奢侈稅線的金額每 <CapAmt v={t.tax_bracket} digits={3} /> 一級，各級金額乘以該級稅率後加總；Sheet 列出的級距之後，每多一級稅率加 0.50。
-                            累犯稅率是另一套更高的累進稅率，前 4 季有 3 季繳稅的球隊適用；本頁依繳稅紀錄自動判定，可勾選右上角「使用累犯稅率」試算。
-                            這是估算：實際以例行賽最後一天的薪資計算，季中交易按比例分攤、獎金是否達成、cap hold 都沒有計入。
+                            超出奢侈稅線的部分每 <CapAmt v={t.tax_bracket} digits={3} /> 一級，越高級稅率越高。
+                            這是估算，實際以例行賽最後一天的薪資計算。
                         </p>
                     </UI.Section>
                 </div>
@@ -337,7 +336,7 @@ const CapRepeater = ({ rep, s, isCurrent, overTax }) => {
     const dot = (w) => w.paid === true ? 'bg-amber-400' : w.paid === false ? 'border border-slate-500' : 'border border-dashed border-slate-600';
     const verdict = rep.status === 'repeater' ? `前 4 季有 ${rep.yes} 季繳稅，${s} 適用累犯稅率`
         : rep.status === 'normal' ? `前 4 季只有 ${rep.yes} 季繳稅（未達 3 季），${s} 適用一般稅率`
-        : `前 4 季有 ${rep.yes} 季繳稅、${rep.unk} 季沒有紀錄，無法判定（請在 Sheet 的 tax_history 補上）`;
+        : `前 4 季有 ${rep.yes} 季繳稅、${rep.unk} 季沒有紀錄，無法判定`;
     let outlook = null;
     if (isCurrent) {
         const next = `${+s.slice(0, 4) + 1}-${String((+s.slice(0, 4) + 2) % 100).padStart(2, '0')}`;
@@ -469,7 +468,7 @@ const CapYearly = ({ doc, s, onPlayer }) => {
     );
     return (
         <UI.Section title="逐年薪資總表" en="Yearly Cap Sheet"
-            sub={`${s} 名單往後 5 季的 cap hit。點球員名字開該球員頁。空白（—）代表那一季沒有合約（自由球員或已離隊）；選項年度照合約金額列入。`}
+            sub={"往後 5 季的 cap hit，含選項年度 · 「—」＝沒有合約"}
             right={<UI.ExportMenu title={`逐年薪資總表 ${s}`} getNode={() => ref.current} csv={csv} source={CAP_SOURCE} />}>
             <div ref={ref} className="overflow-x-auto border-t border-white/[0.08]">
                 <table className="w-full text-sm border-collapse">
@@ -519,7 +518,7 @@ const CapYearly = ({ doc, s, onPlayer }) => {
     );
 };
 
-// 薪資結構：左＝本季每人佔奢侈稅薪資的比例；右＝往後各季已承諾總額對照薪資帽與奢侈稅線
+// 薪資結構：左＝本季每人占奢侈稅薪資的比例；右＝往後各季已承諾總額對照薪資帽與奢侈稅線
 const CapStructure = ({ doc, s }) => {
     const UI = window.UI, C = window.CapCalc;
     const p = C.payroll(doc, s);
@@ -535,11 +534,10 @@ const CapStructure = ({ doc, s }) => {
     const hi = Math.max(...rows.map(r => r.tax), ...rows.filter(r => r.t).map(r => r.t.apron2)) * 1.04 || 1;
     const pct = (v) => Math.max(0, Math.min(100, v / hi * 100));
     return (
-        <UI.Section title="薪資結構" en="Payroll Structure"
-            sub="錢花在誰身上，以及往後幾季已經承諾了多少。">
+        <UI.Section title="薪資結構" en="Payroll Structure">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
                 <figure>
-                    <figcaption className="mb-3 text-[12px] text-slate-400">{s} 每人佔奢侈稅薪資（<CapAmt v={p.tax} />）的比例</figcaption>
+                    <figcaption className="mb-3 text-[12px] text-slate-400">{s} 每人占奢侈稅薪資（<CapAmt v={p.tax} />）的比例</figcaption>
                     <ul className="space-y-1.5">
                         {items.map(it => (
                             <li key={it.name} className="grid grid-cols-[minmax(0,8.5rem)_1fr_7.5rem] items-center gap-2 text-[12px]">
@@ -574,7 +572,7 @@ const CapStructure = ({ doc, s }) => {
                     <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
                         <span className="mr-1 inline-block h-2.5 w-px bg-slate-200 align-middle"></span>白線＝薪資帽
                         <span className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-amber-400 align-middle"></span>黃線＝奢侈稅線。
-                        聯盟尚未公布門檻的賽季不畫線；未來幾季還沒補滿名單，金額會隨簽約增加。
+                        聯盟還沒公布門檻的賽季不畫線。
                     </p>
                 </figure>
             </div>
@@ -626,7 +624,7 @@ const CapPicks = ({ doc }) => {
     };
     return (
         <UI.Section title="選秀權" en="Draft Picks"
-            sub={`灰狼未來選秀權的目前狀態（資料日期 ${asOf || '—'}，與上方賽季選擇無關）。條件很複雜，摘要只是重點，細節請展開看原文。`}>
+            sub={`資料日期 ${asOf || '—'}，不隨賽季切換 · 展開看完整條件`}>
             <div className="overflow-x-auto border-t border-white/[0.08]">
                 <table className="w-full min-w-[36rem] text-sm border-collapse">
                     <caption className="sr-only">灰狼未來選秀權</caption>
@@ -736,7 +734,7 @@ const CapValue = ({ doc, s }) => {
 
     return (
         <UI.Section title="薪資 × 表現" en="Pay vs. Contribution"
-            sub="錢的分配和場上貢獻的分配對不對得上。這是隊內相對比較，請一併看下方的公式與限制。"
+            sub="薪資占比和場上貢獻占比的對照"
             right={<>
                 <UI.Seg ariaLabel="貢獻指標" size="sm" value={metric} onChange={setMetric}
                     options={CAP_METRICS.map(x => ({ value: x.key, label: x.label }))} />
@@ -748,7 +746,7 @@ const CapValue = ({ doc, s }) => {
             ) : err ? (
                 <UI.LoadFail what="表現數據" err={err} onRetry={() => setAttempt(n => n + 1)} />
             ) : !rows.length ? (
-                <UI.Note>{s === window.CURRENT_SEASON ? '本季還沒有例行賽數據，開季後隔天的每日抓取完成就會出現。' : `${s} 沒有可用的例行賽季末數據。`}</UI.Note>
+                <UI.Note>{s === window.CURRENT_SEASON ? '本季還沒有例行賽數據。' : `${s} 沒有可用的例行賽季末數據。`}</UI.Note>
             ) : (
                 <div ref={ref}>
                     <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
@@ -807,7 +805,7 @@ const CapValue = ({ doc, s }) => {
                 <ul className="list-disc pl-4 text-slate-400">
                     <li>只是隊內相對比較，不代表合約在市場上值不值得。</li>
                     <li>防守、掩護、拉開空間等沒有計數的貢獻不在內，防守型球員的貢獻占比會被低估。</li>
-                    <li>傷停或季中才加入的球員，出賽場次少，貢獻占比會偏低。</li>
+                    <li>缺陣多或季中才加入的球員，貢獻占比會偏低。</li>
                 </ul>
             </div>
         </UI.Section>
@@ -838,7 +836,7 @@ const CapRules = ({ doc, t, p, tier }) => {
     const locked = t.hard_cap === 'apron1' || t.hard_cap === 'apron2' ? t.hard_cap : null;
     return (
         <UI.Section title="門檻限制" en="Cap Rules"
-            sub="球隊薪資超過各條線之後，在簽約與交易上會受到的限制。超過的層級會累加（超過第二 apron 也同時受前面各層限制）。">
+            sub="限制會累加：超過第二 apron，也同時受前面各層限制">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {CAP_TIERS.map(x => {
                     const line = t[x.line], pay = p[x.payroll], over = pay > line, cur = x.key === tier;
@@ -864,7 +862,7 @@ const CapRules = ({ doc, t, p, tier }) => {
                         {locked ? <>本季鎖死在{locked === 'apron1' ? '第一' : '第二'} apron，距上限 <CapAmt v={t[locked] - p.apron} /></> : '本季沒有鎖死記錄'}
                     </span>
                 </div>
-                <p className="mt-1 text-[12px] text-slate-400">和上面的「超過」不同：鎖死是做了特定操作之後，本季任何時間都不能超過那條線。</p>
+                <p className="mt-1 text-[12px] text-slate-400">鎖死：做了特定操作後，本季任何時間都不能超過那條線。</p>
                 <RuleList k="hardcap" />
             </div>
             <p className="mt-3 text-[12px] text-slate-500">條文整理自公開資料，細節以 NBA 勞資協議（CBA）原文為準。</p>

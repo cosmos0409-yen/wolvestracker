@@ -46,7 +46,7 @@
     };
 
     const missNote = (s) => {
-        const why = [s.split ? `${s.split} 場拆不出單場數字（每日快照沒有逐場分開）` : '', s.pending ? `${s.pending} 場的 Synergy 還沒更新` : ''].filter(Boolean);
+        const why = [s.split ? `${s.split} 場沒有單場數字` : '', s.pending ? `${s.pending} 場的 Synergy 還沒更新` : ''].filter(Boolean);
         return why.length ? `${s.n} 場中有 ${why.join('、')}，${s.got ? `以下是其餘 ${s.got} 場` : '沒有可以加總的場次'}。` : null;
     };
 
@@ -76,7 +76,7 @@
         const bar = (v) => `${Math.min(100, Math.max(0, v || 0) / 40 * 100)}%`;
         return (
             <UI.Section title="全隊" en="Synergy Playtype" accent={def ? 'red' : 'green'}
-                sub={`${label}（${s.n} 場${rec && rec.w && rec.l ? ` · ${rec.w} 勝 ${rec.l} 敗` : ''}）· 差＝期間減全季${def ? '，每回合失分越低越好' : ''} · 不到 ${MIN_POSS} 回合的變淡、不判好壞`}>
+                sub={`${label}（${s.n} 場${rec && rec.w && rec.l ? ` · ${rec.w} 勝 ${rec.l} 敗` : ''}）· 差＝期間 − 全季 · 不到 ${MIN_POSS} 回合變淡`}>
                 {note && <div className="mb-3"><UI.Note tone="warn">{note}</UI.Note></div>}
                 {rows.length > 0 && (<>
                     <table className="w-full border-collapse text-[13px]">
@@ -121,7 +121,7 @@
                         ))}</tbody>
                     </table>
                     <p className="mt-2 text-[12px] leading-relaxed text-slate-400">
-                        「全季」欄是每回合{def ? '失' : '得'}分與聯盟名次，名次只有整季的。{def && '使用率以這幾類合計為分母（防守端沒有空切、其他的資料），和整季表格的官方使用率不同。'}
+                        「全季」欄附聯盟名次。{def && '使用率不含空切和其他，和整季表格不同。'}
                     </p>
                 </>)}
             </UI.Section>

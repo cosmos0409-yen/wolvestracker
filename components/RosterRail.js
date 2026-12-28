@@ -34,7 +34,7 @@ const RosterRail = ({ viewMode, selectedPlayer, players, playerIdOf, tagOf, onTe
                     })}
                     {missing.length > 0 && (<>
                         <span className="mx-1 h-5 w-px shrink-0 bg-white/10" aria-hidden="true"></span>
-                        <span className="shrink-0 px-1 text-[11px] text-slate-500" title="在 2026-27 名冊上，但所選賽季沒有數據；點擊查最近一季">本季無數據</span>
+                        <span className="shrink-0 px-1 text-[11px] text-slate-500" title="這個賽季沒有數據，點擊看最近一季">本季無數據</span>
                         {missing.map(name => (
                             <button key={name} type="button" disabled={!!probing} onClick={() => onProbe(name)}
                                 className={`${chip} pl-3 border-dashed border-white/10 text-slate-500 hover:text-slate-300 disabled:opacity-40`}>

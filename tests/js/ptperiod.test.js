@@ -42,7 +42,7 @@ test('列：每場以有加總的場數計、差＝顯示值相減、防守反�
 
 test('缺場次的說明', () => {
     assert.equal(P.missNote(P.sum(blocks, S('2026-10-25'))), null);
-    assert.match(P.missNote(P.sum(blocks, S('2026-10-23', '2026-10-25'))), /^2 場中有 1 場拆不出單場數字.*以下是其餘 1 場。$/);
+    assert.match(P.missNote(P.sum(blocks, S('2026-10-23', '2026-10-25'))), /^2 場中有 1 場沒有單場數字.*以下是其餘 1 場。$/);
     assert.match(P.missNote(P.sum(blocks, S('2026-10-30'))), /還沒更新，沒有可以加總的場次。$/);
 });
 
@@ -54,5 +54,5 @@ test('引用：成對指標「全季 → 期間」；畫面含名次與說明', 
     assert.deepEqual(plain(q.parts.map(p => p.values.map(v => v.value))), [['25.0', '25.0'], ['1.15', '1.20']]);
     const html = renderToStaticMarkup(React.createElement(w.PlaytypePeriodSection, { blocks, dates: S('2026-10-23', '2026-10-25'), stats,
         side: 'defensive', label: '近 2 場', rec: { w: 1, l: 1 }, onOpen() {} }));
-    assert.match(html, /近 2 場（2 場 · 1 勝 1 敗）/); assert.match(html, /每回合失分/); assert.match(html, /1 場拆不出/); assert.match(html, /第18/);
+    assert.match(html, /近 2 場（2 場 · 1 勝 1 敗）/); assert.match(html, /每回合失分/); assert.match(html, /1 場沒有單場數字/); assert.match(html, /第18/);
 });

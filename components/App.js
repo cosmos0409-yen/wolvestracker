@@ -208,7 +208,7 @@ const App = () => {
                     return;
                 }
             }
-            setProbeMsg(`${name}：無 NBA 生涯資料（近兩季未於 NBA 出賽，可能為新秀）`);
+            setProbeMsg(`${name}：近兩季沒有 NBA 出賽紀錄`);
         } catch (e) {
             // 必須與「查無資料」分開：fetchHistoryPair 會往上拋，斷網時不可謊報成無資料
             console.error('probe history failed', name, e);
@@ -845,24 +845,20 @@ const App = () => {
                     {noCurrentSnapshots ? (
                         <div className="min-w-0 border border-amber-500/30 bg-amber-500/[0.06] p-6">
                             {snapError ? (<>
-                                <p className="text-amber-300 font-bold mb-2">{isHistoryMode ? '歷史賽季快照讀取失敗' : '當季快照讀取失敗'}</p>
+                                <p className="text-amber-300 font-bold mb-2">{isHistoryMode ? '歷史賽季資料讀取失敗' : '當季資料讀取失敗'}</p>
                                 <p className="text-slate-400 text-sm leading-relaxed">
                                     <code className="text-slate-300">{snapError}</code><br />
-                                    常見原因是該 collection 缺少 Firestore 安全規則的 read 白名單。<br />
-                                    也可以先從上方賽季選單改看歷史賽季。
+                                    請稍後再試，也可以先從上方賽季選單改看歷史賽季。
                                 </p>
                             </>) : curNoDocsThisType ? (<>
-                                <p className="text-amber-300 font-bold mb-2">當季（{window.CURRENT_SEASON}）沒有{stTypeLabel}的快照</p>
+                                <p className="text-amber-300 font-bold mb-2">當季（{window.CURRENT_SEASON}）沒有{stTypeLabel}的資料</p>
                                 <p className="text-slate-400 text-sm leading-relaxed">
-                                    這個賽季有每日快照，但沒有任何一份是{stTypeLabel}。<br />
-                                    請用右上角的賽別切換改看{stTypeLabel === '例行賽' ? '季後賽' : '例行賽'}，
-                                    或從上方賽季選單改看歷史賽季。
+                                    請改看{stTypeLabel === '例行賽' ? '季後賽' : '例行賽'}，或從賽季選單選歷史賽季。
                                 </p>
                             </>) : (<>
-                                <p className="text-amber-300 font-bold mb-2">當季（{window.CURRENT_SEASON}）尚無快照資料</p>
+                                <p className="text-amber-300 font-bold mb-2">當季（{window.CURRENT_SEASON}）還沒有資料</p>
                                 <p className="text-slate-400 text-sm leading-relaxed">
-                                    查詢範圍為 {window.SNAPSHOT_SINCE} ~ {window.SNAPSHOT_UNTIL}，此區間內沒有任何每日快照。<br />
-                                    當季會在美東 10/20 自動切換到新賽季；新賽季第一場比賽打完後，隔天的每日抓取才會寫入第一份快照。<br />
+                                    新賽季第一場比賽打完後，隔天就會有資料。<br />
                                     也可以先從上方賽季選單改看歷史賽季。
                                 </p>
                             </>)}
@@ -876,7 +872,7 @@ const App = () => {
                         )}
                         {/* 篩選中、但這個章節跟不上期間：說清楚是整季數據（篩選保留，回到其他章節繼續生效） */}
                         {periodOn && !noCurrentSnapshots && !(TABS.find(t => t.key === activeTab) || {}).period && (
-                            <window.UI.Note>本章節為整季數據，期間篩選（{periodLabel}）不適用；篩選條件保留，回到其他章節繼續生效。</window.UI.Note>
+                            <window.UI.Note>這一章是整季數據，不套用「{periodLabel}」。</window.UI.Note>
                         )}
 
                         {/* 總覽 */}
@@ -941,12 +937,12 @@ const App = () => {
                         {activeTab === 'defense' && (
                             <div className="space-y-10">
                                 {periodWaiting ? (
-                                    <div className="py-10 text-center text-sm text-slate-500 animate-pulse">等待期間條件（讀取逐場資料或條件還沒填完）…</div>
+                                    <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入中，或期間條件還沒填完…</div>
                                 ) : hasDefenseData ? (
                                     <window.UI.Section title="防守數據" en="Defense" accent="red"
                                         sub={defPeriod
-                                            ? `${viewMode === 'PLAYER' ? selectedPlayer + selTag : '全隊'} · ${periodLabel}（${defPeriod.cur.GP} 場）· 箭頭＝vs 全季 · 篩選時不排名 · 沒有逐場資料的格子顯示「—」；整組都沒有的為整季快照（停用）`
-                                            : `${viewMode === 'PLAYER' ? selectedPlayer + selTag : '全隊'} · 對手命中率、防守效率越低越好；vs 平常負數＝守得好 · 箭頭為 vs 前一份快照 · 點群組看走勢`}>
+                                            ? `${viewMode === 'PLAYER' ? selectedPlayer + selTag : '全隊'} · ${periodLabel}（${defPeriod.cur.GP} 場）· 箭頭＝vs 全季 · 「—」＝沒有逐場資料`
+                                            : `${viewMode === 'PLAYER' ? selectedPlayer + selTag : '全隊'} · vs 平常為負＝守得好 · 箭頭＝和上次更新比 · 點群組看走勢`}>
                                         {/* 球隊：防守 Box → 最近防守者（全隊版 2026-11 起有）→ 護框 → 對手分區 → 拼勁 → 掩護與卡位（重要性順序；球員沿用 defenseDefs 順序） */}
                                         {(viewMode === 'PLAYER' ? defenseDefs : [...defenseDefs.filter(d => d.id === 'DefenseBox'), ...defenseDefs.filter(d => d.id === 'MatchupDefense' || d.id === 'RimProtection'), ...oppZonesDefs, ...defenseDefs.filter(d => !['MatchupDefense', 'RimProtection', 'DefenseBox'].includes(d.id))]
                                             .map(d => ({ ...d, metrics: d.metrics.filter(m => !m.playerOnly) }))).map(def => {
@@ -1000,7 +996,7 @@ const App = () => {
                         {activeTab === 'playtype' && ptPeriodOn && (
                             ptErr && ptBlocks === undefined ? <window.UI.LoadFail what="這段期間的 Playtype" err={ptErr} onRetry />
                                 : periodWaiting || ptBlocks === undefined
-                                ? <window.UI.Note>{periodWaiting ? '期間條件還沒選完，或資料載入中' : '載入這段期間的 Playtype…'}</window.UI.Note>
+                                ? <window.UI.Note>{periodWaiting ? '載入中，或期間條件還沒填完' : '載入這段期間的 Playtype…'}</window.UI.Note>
                                 : <window.PlaytypePeriodSection blocks={ptBlocks} dates={periodDates} stats={currentStats} side={viewSide} onOpen={setSelectedCard}
                                     label={periodLabel} cite={periodRes.cite} rec={periodRec} />
                         )}
@@ -1054,13 +1050,13 @@ const App = () => {
                             <p className="flex items-center gap-2">
                                 <span className={cloudConnecting ? 'text-slate-400' : isCloud ? 'text-[#12A150]' : 'text-[#EF4444]'}>●</span>
                                 <span className="font-medium text-slate-100">
-                                    {cloudConnecting ? '正在初始化 Firestore 連線…' : isCloud ? '連線正常（Firestore 公開唯讀模式）' : '連線失敗'}
+                                    {cloudConnecting ? '連線中…' : isCloud ? '連線正常' : '連線失敗'}
                                 </span>
                             </p>
                             {isCloud ? (
                                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-white/10 pt-3 font-mono text-[12px]">
                                     <dt className="text-slate-500">目前賽季</dt><dd className="text-slate-200">{seasonDisplay || window.CURRENT_SEASON}</dd>
-                                    {latestDate && <><dt className="text-slate-500">最新快照</dt><dd className="text-slate-200">{latestDate}</dd></>}
+                                    {latestDate && <><dt className="text-slate-500">最新資料</dt><dd className="text-slate-200">{latestDate}</dd></>}
                                     <dt className="text-slate-500">讀取模式</dt><dd className="text-slate-200">Firestore REST（純讀取）</dd>
                                 </dl>
                             ) : (

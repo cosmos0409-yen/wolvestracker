@@ -71,13 +71,13 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
                 {docState.err ? (
                     <UI.Note tone="warn">
                         <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                            <span>{docState.err.code === 'permission-denied' ? '讀取被拒（安全規則）' : '讀取組合數據失敗，可能是連線中斷'}</span>
+                            <span>{docState.err.code === 'permission-denied' ? '讀取失敗，請稍後再試' : '讀取組合數據失敗，可能是連線中斷'}</span>
                             <button type="button" onClick={() => setRetry(x => x + 1)}
                                 className="rounded-full border border-amber-400/50 px-3 py-1 text-xs text-amber-200 hover:bg-amber-400/10">重試</button>
                         </span>
                     </UI.Note>
                 ) : (
-                    <UI.Note>{season} {type === 'playoffs' ? '季後賽' : '例行賽'}沒有組合數據{type === 'playoffs' ? '（沒有打進季後賽，或還沒開打）' : '（2022-23 以前的賽季沒有回補）'}。</UI.Note>
+                    <UI.Note>{season} {type === 'playoffs' ? '季後賽' : '例行賽'}沒有組合數據{type === 'playoffs' ? '（沒有打進季後賽，或還沒開打）' : '（2022-23 以前的賽季沒有資料）'}。</UI.Note>
                 )}
             </div>
         </div>
@@ -307,16 +307,16 @@ const LineupsPage = ({ season, type, n = 2, picks = [], min = null, view = '', o
             {summary}
 
             <UI.Section className="mt-8" title={`${LINEUP_LABEL[n]}組合`} en={LINEUP_EN[n]} accent="blue"
-                sub={isMx ? '兩人同時在場上時球隊的淨效率；滑鼠移到格子看分鐘' : `點欄位標題排序（手機用「排序」）· 點上方球員只看含他的組合（最多選 ${n} 人）`}>
+                sub={isMx ? '兩人同場時的淨效率' : `點球員只看含他的組合（最多 ${n} 人）`}>
                 {isMx ? matrix() : (ok.length ? table : <UI.Note>沒有符合條件的組合，試著把最少分鐘調低{pickNow.length ? '或少選幾位球員' : ''}。</UI.Note>)}
                 {!isMx && low > 0 && (
                     <p className="mt-3 border-l-2 border-amber-400 pl-2 text-[12px] leading-relaxed text-amber-200">
-                        另有 {low} 組未達 {minNow} 分鐘，沒有列出。上場時間短的組合效率值波動很大，引用前請看分鐘數。
+                        另有 {low} 組未達 {minNow} 分鐘，沒有列出。分鐘越少，數字越不穩定。
                     </p>
                 )}
-                {d.trimmed && <p className="mt-2 text-[12px] text-slate-500">組合太多、超過單一文件上限，已略去上場最少的部分組合。</p>}
+                {d.trimmed && <p className="mt-2 text-[12px] text-slate-500">組合太多，沒有列出上場最少的部分。</p>}
             </UI.Section>
-            <p className="mt-6 text-[12px] leading-relaxed text-slate-500">資料來源：NBA.com Lineups（Advanced）。當季每日更新、只保留最新一份；歷史賽季為季末值。</p>
+            <p className="mt-6 text-[12px] leading-relaxed text-slate-500">資料：NBA.com</p>
         </div>
     );
 };

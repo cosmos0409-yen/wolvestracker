@@ -52,7 +52,7 @@ const DefenseHeatmap = ({ defense, periodNote = null, leagueAvg = null }) => {
 
     return (
         <window.UI.Section title="防守熱圖" en="Opponent FG% by Zone" accent="red"
-            sub={`${periodNote ? `${periodNote} · ` : ''}數字為對手在各區的命中率；顏色為與${real ? '本季聯盟平均' : '參考基準'}的差（綠＝守得較好、紅＝較差、銀＝±1 以內）`}>
+            sub={<>{`${periodNote ? `${periodNote} · ` : ''}對手各區命中率 vs ${real ? '聯盟平均' : '參考基準'} · 綠＝守得較好，銀＝差 1 以內`}{real && <window.UI.Info k="NOTE_LGAVG" />}</>}>
             <div className="flex flex-wrap items-center justify-center gap-x-12 gap-y-4">
                 <svg viewBox="-285 -470 570 522" className="w-full max-w-[560px]" role="img" aria-label="防守熱圖：對手分區命中率">
                     {/* 分區色塊（由外而內疊，內層蓋外層） */}
@@ -101,7 +101,7 @@ const DefenseHeatmap = ({ defense, periodNote = null, leagueAvg = null }) => {
                         })}</tbody>
                     </table>
                     <p className="mt-2 text-[12px] leading-relaxed text-slate-400">
-                        {real ? `聯盟平均＝${leagueAvg._n || window.LEAGUE_TEAMS} 隊依出手數加權${periodNote ? '（整季）' : ''}。` : '這份資料沒有存聯盟平均，基準是固定的參考值，不是該季實際平均。'}
+                        {!real && '這季沒有聯盟平均，改和固定的參考值比較。'}
                         {showRank && '名次 1＝守得最好。'}
                     </p>
                 </div>

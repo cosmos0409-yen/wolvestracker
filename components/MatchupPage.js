@@ -72,7 +72,7 @@
         const grid = 'grid grid-cols-[1fr_112px_1fr] max-sm:grid-cols-[1fr_96px_1fr]';
         return (
             <UI.Section jump="對照" title="本季雙方對照" accent="green"
-                sub={keys.length ? `聯盟名次差最多的 ${keys.length} 項，截至 ${md(doc.statsAsOf)}。` : `雙方本季沒有名次差很多的項目，截至 ${md(doc.statsAsOf)}。`}>
+                sub={keys.length ? `聯盟名次差最多的 ${keys.length} 項，截至 ${md(doc.statsAsOf)}` : `雙方本季沒有名次差很多的項目，截至 ${md(doc.statsAsOf)}`}>
                 {keys.length > 0 && (
                     <ul className="border-t border-white/[0.08]" aria-label="名次差最多的項目">
                         {keys.map(r => (
@@ -111,7 +111,7 @@
                                 </div>
                             ))}
                         </div>
-                        <p className="mt-3 text-[12px] text-slate-400">底色＝雙方名次差 {window.MATCHUP_RULES.edgeRank} 名以上，靠哪一邊就是哪一邊占優。Playtype 為每回合得分／失分。</p>
+                        <p className="mt-3 text-[12px] text-slate-400">底色＝名次差 {window.MATCHUP_RULES.edgeRank} 名以上，靠近占優的一方。</p>
                     </div>
                 )}
                 <UI.MoreBtn open={full} onClick={() => setFull(!full)}>看完整對照（效率、投籃分區、Playtype）</UI.MoreBtn>
@@ -204,7 +204,7 @@
             );
         };
         return (
-            <UI.Section jump="主力" title="雙方主力" accent="green" sub="打對方的平均，下方 +/− 是比他自己的整季平均多或少。點灰狼球員看更多。">
+            <UI.Section jump="主力" title="雙方主力" accent="green" sub="小字＝和自己整季平均的差 · 點灰狼球員看更多">
                 <div className="mb-2 sm:hidden">
                     <UI.Seg ariaLabel="球隊" size="sm" value={side} onChange={setSide} options={[{ value: team, label: `${team} 主力` }, { value: 'MIN', label: '灰狼主力' }]} />
                 </div>
@@ -223,7 +223,7 @@
         const names = l => (l === null ? '沒有資料' : l.length ? l.map(p => abbr(p.n)).join('、') : '無');
         return (
             <UI.Section jump="交手" title="交手紀錄" accent="green"
-                sub={<>點一場看各節比分與缺陣主力。{bySeason.length > 1 && <span className="whitespace-nowrap">{bySeason.map(s => `${s.season} ${s.W}-${s.L}`).join(' · ')}</span>}</>}>
+                sub={<>點一場看各節比分與缺陣主力{bySeason.length > 1 && <span className="whitespace-nowrap"> · {bySeason.map(s => `${s.season} ${s.W}-${s.L}`).join(' · ')}</span>}</>}>
                 {q && (
                     <div className="mb-2 grid grid-cols-[auto_repeat(4,1fr)] items-center gap-3 whitespace-nowrap border border-white/[0.08] px-3 py-2 text-[12px] text-slate-400 max-sm:grid-cols-4 max-sm:gap-x-1.5 max-sm:gap-y-0.5 max-sm:px-2">
                         <span className="max-sm:col-span-4">各節平均分差{q.n < rows.length ? `（${q.n} 場有資料）` : ''}</span>
@@ -268,7 +268,7 @@
         const top = Object.values(devs).filter(x => !RESULT_KEYS.includes(x.m.key) && !x.m.neutral && x.dev.n >= R.minGames && x.dev.z !== null && Math.abs(x.dev.z) >= R.standOutZ)
             .sort((a, b) => Math.abs(b.dev.z) - Math.abs(a.dev.z)).slice(0, 5);
         return (
-            <UI.Section jump="指標" title={`打 ${team} 時不一樣的地方`} accent="green" sub={<>過去交手和當季平均差最多的項目，不代表下一場也會這樣。<UI.Info k="MU_Z" /></>}>
+            <UI.Section jump="指標" title={`打 ${team} 時不一樣的地方`} accent="green" sub={<>過去交手和當季平均差最多的項目<UI.Info k="MU_Z" /></>}>
                 {!top.length ? <p className="text-[13px] text-slate-400">沒有明顯突出的項目，和平常打法差不多。</p> : (
                     <div className="grid grid-cols-3 border-l border-t border-white/[0.08] sm:grid-cols-5">
                         {top.map(({ m, dev }, i) => (
@@ -468,7 +468,7 @@
             <div className="space-y-6 sm:space-y-8">
                 {head}
                 {row.n < R.minGames && (
-                    <UI.Note tone="warn">這個範圍只和 {team} 交手 {row.n} 場，數字容易被單場手感左右{range !== 'recent' ? <>，建議改看<button type="button" onClick={() => onRange('recent')} className="mx-1 underline underline-offset-2 hover:text-slate-50">近三季</button></> : ''}。</UI.Note>
+                    <UI.Note tone="warn">這個範圍只交手 {row.n} 場，數字僅供參考{range !== 'recent' ? <>，建議改看<button type="button" onClick={() => onRange('recent')} className="mx-1 underline underline-offset-2 hover:text-slate-50">近三季</button></> : ''}。</UI.Note>
                 )}
                 <div className="grid grid-cols-3 border-l border-t border-white/[0.08]">
                     <Tile label="戰績" value={`${row.W}-${row.L}`} sub={`主 ${side(row.home)} · 客 ${side(row.away)}`} />

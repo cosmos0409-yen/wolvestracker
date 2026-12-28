@@ -144,7 +144,7 @@ const RadarBody = ({ series, viewSide, sideSeg }) => {
             </div>
 
             <p className="w-full px-2 pb-1 text-[10px] leading-relaxed text-slate-500">
-                PR＝Synergy 聯盟百分位（0–100）；%＝原始百分比；未標示者為原始數值（如每百次切入得分）。不同尺度共用 0–100 軸，形狀只代表各軸相對位置，不同尺度的軸不能直接互比。
+                PR＝聯盟百分位，%＝原始百分比，其餘為原始數值。單位不同的軸不能互比。
             </p>
 
             {series.length > 1 && (

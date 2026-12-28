@@ -73,7 +73,7 @@ const Highlights = ({ games, untilDate, season: official = null, n = 5, subset =
 
     return (
         <UI.Section jump="異動" title="近期異動" en="Recent Trends" accent="silver"
-            sub={`${what}${subset ? `（${n} 場）` : ''} vs 全季${untilDate ? `（皆截至 ${untilDate}）` : ''}（跟著「期間」篩選）· 依「變化量相對於逐場波動」排序，描述性比較、非統計檢定 · 命中率需達最低出手數`}>
+            sub={<>{`${what}${subset ? `（${n} 場）` : ''} vs 全季${untilDate ? `（截至 ${untilDate}）` : ''}`}<UI.Info k="NOTE_HIGHLIGHT" /></>}>
             {top.length === 0 ? (
                 <UI.Note>{what}沒有明顯偏離全季水準的指標</UI.Note>
             ) : (

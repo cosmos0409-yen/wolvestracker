@@ -61,7 +61,7 @@
         }, [tick]);
         if (!games.length) return null;
         return (
-            <UI.Section title="接下來的對手" accent="green" sub="點隊名看本季對照與交手紀錄。">
+            <UI.Section title="接下來的對手" accent="green">
                 <div className="flex flex-wrap gap-2">
                     {games.map(g => (
                         <button key={g.date} type="button" onClick={() => onOpen(g.opp)} className="min-h-[32px] whitespace-nowrap rounded border border-white/15 px-2.5 text-[12.5px] text-slate-400 hover:border-[#12A150] hover:text-slate-50">
@@ -97,7 +97,7 @@
         ];
         return (
             <UI.Section title="對手總表" en="Opponents" accent="green"
-                sub={<>點隊名看單隊對戰。淡色＝交手少於 {minGames} 場，數字參考價值低。<span className="whitespace-nowrap">標籤 <UI.Info k="MU_TAGS" /></span></>}>
+                sub={<>淡色＝交手少於 {minGames} 場 · <span className="whitespace-nowrap">標籤 <UI.Info k="MU_TAGS" /></span></>}>
                 <UI.DataTable columns={columns} rows={rows} rowKey={r => r.abbr} initialSort={{ key: 'margin', dir: 'desc' }}
                     caption="灰狼對各隊戰績" exportTitle={`對戰總表 ${label}`} />
             </UI.Section>
@@ -113,7 +113,7 @@
         const metrics = window.Matchup.flatMetrics([group]).filter(m => bases[m.key]);
         return (
             <UI.Section title="指標 × 對手" en="Heatmap" accent="blue"
-                sub={<>每格是灰狼打這隊時的數值。綠＝比當季平均好、紅＝比平常差、灰＝次數類不分好壞，顏色越深越偏離（看 z，不看差距）。只交手 1 場不上色。點格子看該隊細節。<UI.Info k="MU_Z" /></>}
+                sub={<>綠／紅＝比當季平均好／差，越深越明顯 · 灰＝不分好壞<UI.Info k="MU_Z" /></>}
                 right={<UI.Seg ariaLabel="指標組" size="sm" value={group.key} onChange={setGk} options={groups.map(g => ({ value: g.key, label: g.label }))} />}>
                 {!metrics.length ? <UI.Note>這個範圍沒有「{group.label}」的逐場資料。</UI.Note> : (
                     <div className="overflow-x-auto border-t border-white/[0.08]">
@@ -184,7 +184,7 @@
         const groupsWithData = groups.map(g => ({ ...g, ms: all.filter(x => x.group === g.key) })).filter(g => g.ms.length);
         return (
             <UI.Section title="單一指標排行" en="Rank" accent="silver"
-                sub={`點＝灰狼打這隊時的${window.metricLabel(m)}比當季平均多或少，橫線＝約 95% 的波動範圍（只打 1 場沒有橫線）。橫線沒碰到中間直線（和平常一樣）才比較可能不是手感起伏。右側是實際數值，範圍平均 ${fmt(base.value)}。`}
+                sub={<>和當季平均的差距，橫線碰到中線代表差異不明顯<UI.Info k="NOTE_CI" /> · 右側是實際數值，平均 {fmt(base.value)}</>}
                 right={<>
                     <label className="sr-only" htmlFor="mu-rank-metric">指標</label>
                     <select id="mu-rank-metric" value={m.key} onChange={e => setKey(e.target.value)} className={UI.selectClass(true)}>
@@ -233,7 +233,7 @@
         const maxD = Math.max(...factors.map(f => Math.abs(f.d)));
         return (
             <UI.Section title="勝負關鍵因子" en="Win Factors" accent="amber"
-                sub={<>範圍內所有比賽，贏球和輸球時差最多的指標（不分對手）。右側列出灰狼打哪些隊時，這項通常落在「勝場那一邊」或「敗場那一邊」（場數 ≥ {minGames}、|z| ≥ 1）。<UI.Info k="MU_FACTOR" /></>}>
+                sub={<>贏球和輸球時差最多的指標，右側是打哪些隊時偏向贏球或輸球的數字<UI.Info k="MU_FACTOR" /></>}>
                 <div className="divide-y divide-white/[0.06] border-t border-white/[0.08]">
                     {factors.map(f => {
                         const devs = rows.filter(r => r.n >= minGames)
@@ -324,7 +324,7 @@
         );
         return (
             <UI.Section title="灰狼球員 × 對手" en="Player vs Teams" accent="green"
-                sub={`選一位球員和指標，列出他打哪些隊表現最好、最差（交手 ≥ ${minGames} 場，依偏離程度排序；範圍內只算他在灰狼的比賽）。`}
+                sub={`他打哪些隊表現最好、最差（交手 ${minGames} 場以上）`}
                 right={<>
                     <label className="sr-only" htmlFor="mu-player">球員</label>
                     <select id="mu-player" value={pid || ''} onChange={e => setPid(e.target.value)} className={UI.selectClass(true)}>
@@ -430,7 +430,7 @@
                     : (<>
                         {fewGames && (
                             <UI.Note tone="warn">
-                                這個範圍交手場數少（共 {data.games.length} 場，多數對手不到 {R.minGames} 場），數字容易被單場手感左右。
+                                這個範圍只有 {data.games.length} 場，數字僅供參考。
                                 {range !== 'recent' && <> 建議改看<button type="button" onClick={() => onRange('recent')} className="mx-1 underline underline-offset-2 hover:text-slate-50">近三季</button>。</>}
                             </UI.Note>
                         )}

@@ -31,8 +31,8 @@ test('畫面：有平均寫「聯盟平均」與名次；期間篩選不列名�
     const html = (p) => renderToStaticMarkup(React.createElement(w.DefenseHeatmap, { defense: mine, ...p }));
     const full = html({ leagueAvg: avg }), period = html({ leagueAvg: avg, periodNote: '近 5 場（5 場）' });
     assert.match(full, /聯盟平均/); assert.match(full, /第2/); assert.match(full, /65\.5%/);
-    assert.doesNotMatch(period, /名次|第2/); assert.match(period, /（整季）/);
+    assert.doesNotMatch(period, /名次|第2/); assert.match(period, /vs 聯盟平均/);
     w.RankCtx = null;
     const old = html({});
-    assert.match(old, /不是該季實際平均/); assert.doesNotMatch(old, /聯盟平均＝|名次/);
+    assert.match(old, /改和固定的參考值比較/); assert.doesNotMatch(old, /vs 聯盟平均|名次/);
 });

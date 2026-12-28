@@ -7,7 +7,7 @@ window.ptName = (t) => PT_ZH[t] || t;
 // 小樣本提示：場數少於門檻（開季、季中轉入）時在 Playtype／季平均旁提醒數值波動大；沒有場數或夠多回 null
 window.SMALL_SAMPLE_GAMES = 10;
 window.smallSampleNote = (n, what = '數據') => (typeof n === 'number' && n > 0 && n < window.SMALL_SAMPLE_GAMES)
-    ? `${what}只有 ${n} 場，樣本小、數值波動大（尤其百分位與命中率），看趨勢請等累積到 ${window.SMALL_SAMPLE_GAMES} 場以上` : null;
+    ? `${what}只有 ${n} 場，樣本小，數字僅供參考` : null;
 // 一位小數，-0.04 這類捨入後為 0 的負數不顯示成「-0.0」
 window.fix1 = (v) => { const s = Number(v).toFixed(1); return s === '-0.0' ? '0.0' : s; };
 // 帶正負號：四捨五入後是 0 就不帶符號（不出現「+0.0」「-0.0」）；dp＝小數位。正負值、淨效率、期間差距等一律用它
@@ -131,7 +131,7 @@ window.CURRENT_ROSTER_NAMES = [
 window.TEAM_ABBR = 'MIN';
 window.teamTag = (abbr) => (!abbr || abbr === window.TEAM_ABBR) ? '' : `@${abbr}`;
 window.NA_REASON = {
-    CROSS_TEAM: '跨隊資料不適用：NBA API 的最近防守者（Defense Dashboard）/ On-Off 需綁定 TeamID，該季此球員不在灰狼，無法取得',
+    CROSS_TEAM: '該季不在灰狼，沒有這項數據',
 };
 window.NA_BADGE = '跨隊不適用';
 
@@ -252,9 +252,9 @@ window.shootingDefs = [
         id: 'ShotProfile', title: '投籃拆分 (Shot Profile)', metrics: [
             { key: 'FGA', label: '出手次數', englishLabel: 'FGA' },
             { key: 'EFG_PCT', label: '有效命中率', englishLabel: 'eFG%', unit: '%' },
-            { key: 'FG2A_FREQ', label: '兩分出手佔比', englishLabel: '2PA Freq', unit: '%' },
+            { key: 'FG2A_FREQ', label: '兩分出手占比', englishLabel: '2PA Freq', unit: '%' },
             { key: 'FG2_PCT', label: '兩分命中率', englishLabel: '2P%', unit: '%' },
-            { key: 'FG3A_FREQ', label: '三分出手佔比', englishLabel: '3PA Freq', unit: '%' },
+            { key: 'FG3A_FREQ', label: '三分出手占比', englishLabel: '3PA Freq', unit: '%' },
             { key: 'FG3_PCT', label: '三分命中率', englishLabel: '3P%', unit: '%' },
         ]
     },
@@ -489,7 +489,7 @@ window.rankWhy = (cats, key) => {
             + (typeof ref === 'number' ? `；若列入約第 ${ref}（僅供參考）` : '');
     }
     const r = rankAttRule(key, rules), v = r ? (ctx.vals || {})[r.att] : null;
-    return r ? `${RANK_ATT_LABELS[r.att] || r.att}場均 ${typeof v === 'number' ? +v.toFixed(2) : '—'} 次，未達 ${+r.thr.toFixed(2)} 次門檻${r.fixed ? '' : '（合格名單 P25）'}，這項不列入排名` : null;
+    return r ? `${RANK_ATT_LABELS[r.att] || r.att}場均 ${typeof v === 'number' ? +v.toFixed(2) : '—'} 次，未達 ${+r.thr.toFixed(2)} 次門檻，不列入排名` : null;
 };
 // 球隊 Synergy 百分位 → 30 隊名次（NBA 以名次換算百分位：PR = (30 − 名次) / 29，2025-26 實測驗證）
 // 只適用球隊；球員百分位是跟達門檻的球員比，人數不固定，不可換算

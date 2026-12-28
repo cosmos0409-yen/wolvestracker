@@ -211,11 +211,11 @@ window.UI = (function () {
                         )}
                         {rank && rank.kind === 'player' ? (
                             <span className="mt-1.5 block text-[11px] text-slate-400">
-                                聯盟第 {rank.rank}（{rank.n} 人）：出賽 ≥ 70% 球隊場數、每場 ≥ 15 分鐘{rank.gate ? `、${rank.gate}` : ''}的球員中排名；依 NBA 官方整季數值{rank.date ? `，快照 ${rank.date}` : ''}，同值同名次
+                                聯盟第 {rank.rank}（{rank.n} 人）：出賽 ≥ 70% 球隊場數、每場 ≥ 15 分鐘{rank.gate ? `、${rank.gate}` : ''}的球員中排名；依 NBA 官方整季數值{rank.date ? `，截至 ${rank.date}` : ''}，同值同名次
                             </span>
                         ) : rank ? (
                             <span className="mt-1.5 block text-[11px] text-slate-400">
-                                聯盟第 {rank.rank}（{rank.n} 隊）：依 NBA 官方全季數值排序{rank.date ? `，快照 ${rank.date}` : ''}；與逐場重算的數字可能差一點小數，同值同名次
+                                聯盟第 {rank.rank}（{rank.n} 隊）：依 NBA 官方全季數值排序{rank.date ? `，截至 ${rank.date}` : ''}，同值同名次
                             </span>
                         ) : null}
                         {!rank && rankWhy && <span className="mt-1.5 block text-[11px] text-slate-400">{rankWhy}</span>}
@@ -810,7 +810,7 @@ window.UI = (function () {
         return (
             <Note tone="warn">
                 <span role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <span>{code === 'permission-denied' ? `${what}讀取被拒（安全規則）` : `${what}讀取失敗，可能是連線中斷`}{children}</span>
+                    <span>{code === 'permission-denied' ? `${what}讀取失敗，請稍後再試` : `${what}讀取失敗，可能是連線中斷`}{children}</span>
                     {onRetry && <button type="button" onClick={() => { if (onRetry !== true) onRetry(); window.dispatchEvent(new Event('wt-retry')); }} className="min-h-[24px] rounded-full border border-amber-400/50 px-3 py-1 text-xs text-amber-200 hover:bg-amber-400/10">重試</button>}
                 </span>
             </Note>
@@ -863,7 +863,7 @@ window.UI = (function () {
             if (!err) return this.props.children;
             return (
                 <div role="alert" className="my-6 border border-[#EF4444]/40 bg-[#EF4444]/[0.06] p-5 text-sm">
-                    <p className="font-bold text-[#EF4444]">這個區塊發生預期外的顯示錯誤</p>
+                    <p className="font-bold text-[#EF4444]">這個區塊顯示失敗</p>
                     <p className="mt-1.5 font-mono text-[12px] text-slate-300 break-words">{String(err && err.message ? err.message : err)}</p>
                     <div className="mt-4 flex flex-wrap gap-2">
                         <button type="button" onClick={() => this.setState({ err: null })}

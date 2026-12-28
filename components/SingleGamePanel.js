@@ -70,7 +70,7 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
     const line = viewMode !== 'PLAYER' || !doc ? null : typeof entity.PTS === 'number'
         ? <>{playerName} {num(entity.PTS)} 分 {num(entity.REB)} 籃板 {num(entity.AST)} 助攻</> : <>{playerName} 這場沒有出賽</>;
     if (!open) return (
-        <window.UI.Section jump="單場" title="單場數據" en="Single Game" accent="blue" sub="單場的 Tracking、投籃、最近防守者與 Hustle">
+        <window.UI.Section jump="單場" title="單場數據" en="Single Game" accent="blue">
             <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[13.5px] text-slate-200">
                 <span className="whitespace-nowrap">{selectedDate === lastDate ? '最近一場 ' : ''}{num(selectedDate.slice(5))} {String(meta.matchup || '').replace(/^MIN\s*/, '')}
                     {meta.wl && <span className={`mx-1.5 ${meta.wl === 'W' ? 'text-[#12A150]' : 'text-[#EF4444]'}`}>{meta.wl === 'W' ? '勝' : '敗'}</span>}{num(score)}</span>
@@ -78,13 +78,13 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
                 {gameLink}
             </div>
             {loadErr && <div className="mt-2"><window.UI.LoadFail what="單場資料" err={loadErr} onRetry={() => setAttempt(n => n + 1)} /></div>}
-            <window.UI.MoreBtn open={false} onClick={toggle}>展開單場數據（選場次、看 Tracking 與投籃）</window.UI.MoreBtn>
+            <window.UI.MoreBtn open={false} onClick={toggle}>展開單場數據</window.UI.MoreBtn>
         </window.UI.Section>
     );
 
     return (
         <window.UI.Section jump="單場" title="單場數據" en="Single Game" accent="blue"
-            sub="單場的 Tracking、投籃、最近防守者與 Hustle · 本場 Playtype（全隊）在「看單場頁」"
+            sub="全隊 Playtype 在單場頁"
             right={<>
                 <window.UI.Seg ariaLabel="單場攻守" size="sm" value={panelSide} onChange={setPanelSide} options={window.UI.SIDE_OPTIONS} />
                 {meta.wl && <span className={`px-2 py-0.5 font-mono text-[11px] ${meta.wl === 'W' ? 'bg-[#12A150]/[0.08] text-[#12A150]' : 'bg-[#EF4444]/[0.08] text-[#EF4444]'}`}>{meta.matchup} {meta.wl}</span>}

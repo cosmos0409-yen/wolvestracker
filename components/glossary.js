@@ -14,8 +14,9 @@ window.GLOSSARY = (function () {
     const SYN = 'Synergy Playtype（NBA.com synergyplaytypes）';
     const SCOR = 'NBA.com 得分組成（leaguedash*stats，Scoring）';
     const MISC = 'NBA.com 情境得分（leaguedash*stats，Misc）';
-    const CAP = 'Spotrac、Hoops Rumors 等公開資料，人工整理於本站薪資 Google Sheet';
-    const GAMES = '本站以逐場數據計算（NBA.com Stats 單場，wolves_games_bundle）';
+    const ITG = 'NBA Inside the Game';
+    const CAP = 'Spotrac、Hoops Rumors 等公開資料';
+    const GAMES = '本站以 NBA.com 單場數據計算';
 
     const G = {
         // ── 傳統數據 ──
@@ -27,7 +28,7 @@ window.GLOSSARY = (function () {
         STL: { def: '場均抄截。', src: BASE },
         BLK: { def: '場均阻攻。', src: BASE },
         TOV: { def: '場均失誤，越少越好。', src: BASE },
-        FG_PCT: { def: '投籃命中率。', calc: '本站跨場重算：Σ命中 ÷ Σ出手（不是把每場命中率平均）', src: BASE },
+        FG_PCT: { def: '投籃命中率。', calc: 'Σ命中 ÷ Σ出手', src: BASE },
         FG3_PCT: { def: '三分球命中率。', calc: 'Σ三分命中 ÷ Σ三分出手', src: BASE },
         FT_PCT: { def: '罰球命中率。', calc: 'Σ罰球命中 ÷ Σ罰球出手', src: BASE },
         PLUS_MINUS: { def: '在場時球隊得分減失分（場均）。受隊友與對手影響很大，單看不代表個人貢獻。', src: BASE },
@@ -40,7 +41,7 @@ window.GLOSSARY = (function () {
         C3_FG_PCT: { def: '左右兩側底角三分的命中率（底角三分距離較短，約 22 呎）。', src: LOC },
         AB3_FG_PCT: { def: '底角以外所有三分（弧頂與兩翼）的命中率。', src: LOC },
         EFG_PCT: { def: '有效命中率：把三分球多出的 1 分算進命中率。', calc: '(命中 + 0.5 × 三分命中) ÷ 出手', src: PTSHOT },
-        FG2A_FREQ: { def: '兩分出手佔全部出手的比例。', calc: '兩分出手 ÷ 總出手', src: PTSHOT },
+        FG2A_FREQ: { def: '兩分出手占全部出手的比例。', calc: '兩分出手 ÷ 總出手', src: PTSHOT },
         FG2_PCT: { def: '兩分球命中率。', src: PTSHOT },
         FG3A_FREQ: { def: '三分出手占全部出手的比例（由逐場傳統數據重算，可跟著期間）。', calc: '三分出手 ÷ 總出手', src: BASE },
         CATCH_SHOOT_PTS: { def: '接球跳投得分（場均）：接球後沒有運球就出手的跳投所得的分數。', src: TRK },
@@ -56,7 +57,7 @@ window.GLOSSARY = (function () {
         DRIVE_FGM: { def: '切入後自己出手並命中的次數（場均）。', src: TRK },
         DRIVE_FG_PCT: { def: '切入後自己出手的命中率。', src: TRK },
         DRIVE_TOV_PCT: { def: '切入過程中發生失誤的比例，越低越好。', calc: '切入失誤 ÷ 切入次數', src: TRK },
-        DRIVE_PTS_PCT: { def: '每 100 次切入的得分（含切入被犯規的罰球得分）。例如 78.8 ＝ 平均每次切入得 0.79 分。不是「切入得分佔總得分的比例」。', calc: '切入得分 ÷ 切入次數 × 100（已用資料驗證）', src: TRK },
+        DRIVE_PTS_PCT: { def: '每 100 次切入的得分（含切入被犯規的罰球得分）。例如 78.8 ＝ 平均每次切入得 0.79 分。不是「切入得分占總得分的比例」。', calc: '切入得分 ÷ 切入次數 × 100', src: TRK },
         CATCH_SHOOT_FGA: { def: '接球跳投出手數：距籃 10 呎以外、接球後沒有運球、持球 2 秒內出手的跳投（場均）。', src: TRK },
         CATCH_SHOOT_FG3_PCT: { def: '接球跳投中三分球的命中率。', src: TRK },
         CATCH_SHOOT_EFG_PCT: { def: '接球跳投的有效命中率。', calc: '(命中 + 0.5 × 三分命中) ÷ 出手', src: TRK },
@@ -74,22 +75,22 @@ window.GLOSSARY = (function () {
         REB_CHANCES: { def: '籃板機會：球落下時球員位於籃板落點 3.5 呎內的次數（場均）。', src: TRK },
         REB_COL_PCT: { def: '籃板機會轉換率：有籃板機會時實際搶下的比例。', calc: '籃板 ÷ 籃板機會（API 欄位 REB_CHANCE_PCT）', src: TRK },
         REB_CONTEST: { def: '競爭籃板：搶下時對手也在 3.5 呎內的籃板（場均）。', src: TRK },
-        REB_CONTEST_PCT: { def: '競爭籃板佔總籃板的比例。', calc: '競爭籃板 ÷ 籃板', src: TRK },
+        REB_CONTEST_PCT: { def: '競爭籃板占總籃板的比例。', calc: '競爭籃板 ÷ 籃板', src: TRK },
         AVG_REB_DIST: { def: '搶下籃板的位置與籃框的平均距離（呎）。', src: TRK },
 
         // ── 防守 ──
         D_FGA: { def: '該球員是「最近防守者」時，對手的出手數（場均）。是最近防守者，不等於一對一主防。', src: DD },
         D_FG_PCT: { def: '該球員是最近防守者時，對手的命中率，越低越好。', src: DD },
-        PCT_PLUSMINUS: { def: '對手面對他時的命中率，與這些射手平常命中率的差距；負值＝讓對手投得比平常差，越負越好。期間值依出手數加權（逐場的「平常」是 NBA 在擷取當下給的射手本季命中率，開季初的場次偏差較大，期間值僅供參考）。', calc: '對手命中率（DFG%）− 射手平常命中率', src: DD },
+        PCT_PLUSMINUS: { def: '對手面對他時的命中率，與這些射手平常命中率的差距；負值＝讓對手投得比平常差，越負越好。期間值依出手數加權，開季初的場次偏差較大。', calc: '對手命中率（DFG%）− 射手平常命中率', src: DD },
         D_FG3_PCT: { def: '該球員是最近防守者時，對手的三分命中率，越低越好。', src: DD },
         D_FG3A: { def: '該球員是最近防守者時，對手的三分出手數（場均）。', src: DD },
-        D_FG3_PLUSMINUS: { def: '對手面對他時的三分命中率，與這些射手平常三分命中率的差距；負值＝守得好。期間值依出手數加權（逐場的「平常」是 NBA 在擷取當下給的射手本季命中率，開季初的場次偏差較大，期間值僅供參考）。', calc: '對手三分命中率 − 射手平常三分命中率', src: DD },
+        D_FG3_PLUSMINUS: { def: '對手面對他時的三分命中率，與這些射手平常三分命中率的差距；負值＝守得好。期間值依出手數加權，開季初的場次偏差較大。', calc: '對手三分命中率 − 射手平常三分命中率', src: DD },
         D_FG2A: { def: '該球員是最近防守者時，對手的兩分出手數（場均）。', src: DD },
         D_FG2_PCT: { def: '該球員是最近防守者時，對手的兩分命中率，越低越好。', src: DD },
-        D_FG2_PLUSMINUS: { def: '對手面對他時的兩分命中率，與這些射手平常兩分命中率的差距；負值＝守得好。期間值依出手數加權（逐場的「平常」是 NBA 在擷取當下給的射手本季命中率，開季初的場次偏差較大，期間值僅供參考）。', calc: '對手兩分命中率 − 射手平常兩分命中率', src: DD },
+        D_FG2_PLUSMINUS: { def: '對手面對他時的兩分命中率，與這些射手平常兩分命中率的差距；負值＝守得好。期間值依出手數加權，開季初的場次偏差較大。', calc: '對手兩分命中率 − 射手平常兩分命中率', src: DD },
         D_RIM_FGA: { def: '護框：籃框 6 呎（約 1.8 公尺）內的出手，該球員是最近防守者的次數（場均）。', src: DD },
         D_RIM_PCT: { def: '護框：籃框 6 呎內、該球員是最近防守者時，對手的命中率，越低越好。', src: DD },
-        D_RIM_PLUSMINUS: { def: '護框：籃框 6 呎內對手面對他時的命中率，與這些射手平常在籃下的命中率差距；負值＝護框有效。期間值依出手數加權（逐場的「平常」是 NBA 在擷取當下給的射手本季命中率，開季初的場次偏差較大，期間值僅供參考）；單場出手少於 3 次不計。', calc: '籃下對手命中率 − 射手平常籃下命中率', src: DD },
+        D_RIM_PLUSMINUS: { def: '護框：籃框 6 呎內對手面對他時的命中率，與這些射手平常在籃下的命中率差距；負值＝護框有效。期間值依出手數加權，開季初的場次偏差較大；單場出手少於 3 次不計。', calc: '籃下對手命中率 − 射手平常籃下命中率', src: DD },
         CONTESTED_SHOTS: { def: '干擾投籃：在對手出手時伸手干擾的次數（場均）。', src: HUSTLE },
         CONTESTED_3PT: { def: '干擾三分：干擾對手三分出手的次數（場均）。', src: HUSTLE },
         CONTESTED_2PT: { def: '干擾兩分：干擾對手兩分出手的次數（場均）。', src: HUSTLE },
@@ -139,14 +140,14 @@ window.GLOSSARY = (function () {
         TM_TOV_PCT: { def: '失誤率：每 100 回合（球員為每 100 次由他結束的回合）發生的失誤次數，越低越好。', calc: '失誤 ÷ 回合數 × 100', src: ADV },
         OREB_PCT: { def: '進攻籃板率：自己投失的球中，搶回進攻籃板的比例。', src: ADV },
         FT_RATE: { def: '罰球率（四因素之一）：每次投籃出手換到幾次罰進，衡量製造犯規、站上罰球線的能力。', calc: '罰球命中 ÷ 投籃出手', src: BASE },
-        MIN: { def: '該五人陣容一起在場的總分鐘數（此 endpoint 一律回總計，不受 PerMode 影響）。', src: ADV },
+        MIN: { def: '這五人一起在場的總分鐘數。', src: ADV },
         PLAYER_MIN: { def: '場均上場時間（分鐘）。', src: BASE },
         GP: { def: '出賽場次。', src: BASE },
 
         // ── Synergy Playtype 欄位 ──
         PPP: { def: '每回合得分：以這種打法結束的回合，平均得幾分。防守面是對手每回合得分，越低越好。', calc: '得分 ÷ 回合數', src: SYN },
-        PERCENTILE: { def: '聯盟百分位：PPP 在全聯盟同類型中的排名百分位（0–100），攻守兩面都是越高越好。回合數太少時會很極端。', src: SYN },
-        FREQ: { def: '使用率：這種打法佔全部回合的比例。', calc: '該類型回合數 ÷ 總回合數', src: SYN },
+        PERCENTILE: { def: '聯盟百分位：每回合得分在全聯盟同類型中的排名百分位（0–100），攻守兩面都是越高越好。回合數太少時會很極端。', src: SYN },
+        FREQ: { def: '使用率：這種打法占全部回合的比例。', calc: '該類型回合數 ÷ 總回合數', src: SYN },
         POSS: { def: '每場以這種打法結束的回合數。', src: SYN },
 
         // ── Synergy Playtype 類型（key 加 PT_ 前綴） ──
@@ -168,16 +169,29 @@ window.GLOSSARY = (function () {
         CAP_TAX_SPACE: { def: '奢侈稅線減奢侈稅薪資；負數代表要繳奢侈稅。', calc: '奢侈稅線 − 奢侈稅薪資', src: CAP },
         CAP_APRON1_SPACE: { def: '第一 apron 減 apron 薪資；負數代表已超過第一 apron，受相應限制。', calc: '第一 apron − apron 薪資', src: CAP },
         CAP_APRON2_SPACE: { def: '第二 apron 減 apron 薪資；負數代表已超過第二 apron，受相應限制。', calc: '第二 apron − apron 薪資', src: CAP },
-        CAP_TAX_EST: { def: '依目前名單估算的奢侈稅。實際以例行賽最後一天的薪資計算，季中交易、獎金與按比例分攤都會改變結果。', calc: '超出奢侈稅線的金額分級，各級 × 該級稅率後加總', src: CAP },
+        CAP_TAX_EST: { def: '依目前名單估算的奢侈稅。實際以例行賽最後一天的薪資計算，季中交易、獎金與按比例分攤都會改變結果，cap hold 沒有計入。表列級距之後，每多一級稅率加 0.50。', calc: '超出奢侈稅線的金額分級，各級 × 該級稅率後加總', src: CAP },
         CAP_ROSTER: { def: '本季列入薪資表的標準合約人數；雙向合約另計，不算入薪資。', src: CAP },
         // ── 對戰分析（MatchupHome / MatchupPage；門檻見 constants.js MATCHUP_RULES） ──
         OPP_PTS: { def: '場均失分（對手得分）。舊賽季沒有對手的完整數據，失分由灰狼得分與正負值推得，所有賽季都有。', calc: '得分 − 正負值', src: GAMES },
         MU_RANGE: { def: '近三季＝本季＋前兩季。可改成只看本季或指定賽季。', src: GAMES },
-        MU_Z: { def: '偏離程度：打這隊時和當季自己的平均差多少（跨好幾季時，依各季交手場數加權），再除以「這麼少場數本來就會有的波動」。只打 2 場的極端值會被壓下去，交手很多場的穩定差異才會浮上來。|z| ≥ 1.96（約 95% 的波動範圍之外）大致可視為不只是手感起伏，單一指標排行的彩色點就是用這個門檻。', calc: '（對此隊 − 各季平均）÷（逐場標準差 ÷ √場數）', src: GAMES },
+        MU_Z: { def: '偏離程度：打這隊時和當季平均差多少（跨季依交手場數加權），再除以這個場數該有的波動。同樣的差距，交手越少分數越低。|z| ≥ 1.96 大致可視為不只是手感起伏，單一指標排行的彩色點用這個門檻。熱圖依 z 上色，只交手 1 場不上色。', calc: '（對此隊 − 各季平均）÷（逐場標準差 ÷ √場數）', src: GAMES },
         MU_TAGS: { def: '只標交手至少 4 場的對手。勁敵：交手總場數＋季後賽場數最多的前 3 隊（季後賽等於算兩次）。順手／棘手：其餘對手中，場均分差偏離程度最高／最低的各 3 隊。標籤只描述灰狼打起來的結果，不評價對手。', src: GAMES },
-        MU_FACTOR: { def: '範圍內所有比賽的勝場和敗場相比，差異最大的指標（不分對手，所以不受單一對手場數少的影響）。分差、得分、失分本身就是比賽結果，不列入。', calc: '標準化差 d ＝（勝場平均 − 敗場平均）÷ 合併標準差', src: GAMES },
+        MU_FACTOR: { def: '範圍內所有比賽的勝場和敗場相比，差異最大的指標（不分對手，所以不受單一對手場數少的影響）。分差、得分、失分本身就是比賽結果，不列入。右側只列交手至少 4 場、|z| ≥ 1 的隊伍。', calc: '標準化差 d ＝（勝場平均 − 敗場平均）÷ 合併標準差', src: GAMES },
         // ── 條件戰績（Splits「條件」；規則見 constants.js CONDITION_RULES） ──
-        SPLIT_COND: { def: '所選賽季（與賽別）中符合條件的比賽的戰績；「其他」是同一季其餘比賽。球員數據條件要他有上場才算；命中率類該場至少出手 3 次。「未出賽」只算他在隊期間：從第一次出賽起；當季仍在名冊上的算到最新一場（傷停也算缺陣），歷史賽季則到最後一次出賽、最後一次在 2/15 之後的視為待到季末（季末輪休、受傷也算缺陣）。', calc: '場均分差＝全隊正負值的平均', src: GAMES },
+        // ── 區塊說明（副標旁的「?」；副標只留必要的一句，定義與算法放這裡） ──
+        NOTE_FF: { def: '勝負關鍵：把 Four Factors 各項的兩隊差距依權重換算（有效命中率 40、失誤率 25、進攻籃板率 20、罰球率 15），對這場勝負影響最大的一項。', src: GAMES },
+        NOTE_STORY: { def: '名次只和這場之前的比賽比，球員只算灰狼場次。灰框＝次數類（不分好壞），或之後已被超越。', src: GAMES },
+        NOTE_ONOFF: { def: '在場＝他上場時的球隊表現，不在場（離場）＝他沒上場時。全季用 NBA 官方整季數值，季中轉隊的球員含轉隊前；篩選期間時依全隊場次計算，離場包含他沒出賽的場次，離場效率由單場官方值加權，所以標 ≈。單場頁的季均＝這場之前各場依回合數加權。', src: ADV },
+        NOTE_XFG: { def: '預期命中率（xFG%）：聯盟一般球員投同樣的球會進幾成。同樣的球＝同樣的距離、姿勢與防守者位置。', src: ITG },
+        NOTE_HANDLE: { def: '持球分數：NBA 依運球節奏、招式（胯下、背後、轉身等）與甩開防守者的程度，替一段運球打 0～100 分。只收 60 分以上的片段。', src: ITG },
+        NOTE_GRAVITY: { def: '引力：比預期多吸引多少防守壓迫。只在 10 人都在前場時計算，搶籃板時不算。', src: ITG },
+        NOTE_LEVERAGE: { def: '勝負影響值：每一球和相反的結果比，勝率差多少（例如投進，對比沒進又被搶下籃板），功勞分給場上攻守雙方。', src: ITG },
+        NOTE_HIGHLIGHT: { def: '依「變化量相對於逐場波動」排序，跟著「期間」篩選。命中率要達到最低出手數才列入。', src: GAMES },
+        NOTE_SPLITCOLOR: { def: '兩邊的差距超過半個逐場標準差才標色。', src: GAMES },
+        NOTE_LGAVG: { def: '聯盟平均：各隊依出手數加權的整季數值。', src: LOC },
+        NOTE_CI: { def: '橫線＝約 95% 的波動範圍；只打 1 場沒有橫線。', src: GAMES },
+        NOTE_GAP: { def: '依「差距 ÷ 兩人逐場波動」排序，不是看絕對差多少。觸球、切入次數等次數類不列入。', src: GAMES },
+        SPLIT_COND: { def: '所選賽季（與賽別）中符合條件的比賽的戰績；「其他」是同一季其餘比賽。球員數據條件要他有上場才算；命中率類該場至少出手 3 次。「未出賽」只算他在隊期間，從第一次出賽算起：當季算到最新一場，歷史賽季算到最後一次出賽（2/15 之後還有出賽就算到季末）。缺陣也算。', calc: '場均分差＝全隊正負值的平均', src: GAMES },
     };
     return G;
 })();

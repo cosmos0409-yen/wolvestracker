@@ -72,14 +72,14 @@
         const min = g && isNum(g.FRAMES) ? g.FRAMES / 600 : null;
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section jump="追蹤" title="進階追蹤" en="NBA Inside the Game" accent="green" sub="整季 · AWS 追蹤模型 · 名次在 NBA 公布的合格名單內排">
+                <UI.Section jump="追蹤" title="進階追蹤" en="NBA Inside the Game" accent="green" sub="整季 · 名次只排 NBA 合格名單">
                     <div className="grid gap-4 lg:grid-cols-2">
                         <Blk title="引力" en="Gravity · 比預期多吸引的防守壓迫">
                             {g ? (<>
                                 <Hero value={sg(g.AVGGRAVITYSCORE)} cls={g.AVGGRAVITYSCORE >= 0 ? 'text-[#34D399]' : 'text-[#F87171]'} rank={rankOf('gravity', 'AVGGRAVITYSCORE')}
                                     meta={`0＝聯盟平均${min ? ` · 計算到 ${Math.round(min)} 分鐘（場均 ${(min / Math.max(1, g.GAMESPLAYED || 1)).toFixed(1)}）` : ''}`} />
                                 <DivRows scale={25} rows={GRAV_SITS.map(([k, l]) => ({ l, v: g[`AVG${k}GRAVITYSCORE`], r: rankOf('gravity', `AVG${k}GRAVITYSCORE`) }))} />
-                                <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">外線／禁區以距籃框 20 呎為界；只在 10 人都在前場時計算，搶籃板時不算。</p>
+                                <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">外線／禁區以距籃框 20 呎為界。<UI.Info k="NOTE_GRAVITY" /></p>
                             </>) : <NotQualified name={name} what="出賽" extra={gpTxt ? `（${gpTxt}）` : ''} />}
                         </Blk>
                         <Blk title="勝負影響值" en="Leverage · 場均，NBA 顯示 ×10">
@@ -91,7 +91,7 @@
                                     <UI.StatCell label="防守端" value={Number(x10(L.DEFENSE).toFixed(2))} signed minDp={2} rank={rankOf('leverage', 'DEFENSE')} />
                                 </UI.Ledger>
                                 <DivRows scale={3} rows={LEV_PARTS.map(([k, l]) => ({ l, v: x10(L[k]), d: 2, r: rankOf('leverage', k) }))} />
-                                <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">每一球和「相反結果」比勝率變化（投進對比沒進被搶下籃板），功勞分給場上攻守雙方；細項加總約等於總值。</p>
+                                <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">依每一球對勝率的影響計算，細項加總約等於總值。<UI.Info k="NOTE_LEVERAGE" /></p>
                             </>) : <NotQualified name={name} what="出賽" extra={gpTxt ? `（${gpTxt}）` : ''} />}
                         </Blk>
                     </div>
@@ -157,7 +157,7 @@
         );
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section {...head} accent="blue" sub="整季 · NBA Inside the Game · 預期命中率＝聯盟平均球員投「同樣的球」（同樣距離、姿勢、防守者位置）會進幾成">
+                <UI.Section {...head} accent="blue" sub={<>整季 · 預期命中率＝一般球員投同樣的球會進幾成<UI.Info k="NOTE_XFG" /></>}>
                     <p className="mb-3.5 border-l-[3px] border-[#12A150] py-1.5 pl-3 text-[15px] leading-relaxed text-slate-100">
                         {name} 的出手{hardTxt ? <b className="font-medium">{hardTxt}</b> : '的預期命中率'}（預期命中率 {pct(q.AVGSHOTQUALITY)}%{med('AVGSHOTQUALITY') != null ? `，聯盟中位數 ${pct(med('AVGSHOTQUALITY'))}%` : ''}）；
                         實際投 {pct(q.FGPCT)}%，{make(q.FGPCTABOVEEXPECTED)}。{isNum(q.FG3PCTABOVEEXPECTED) && <>三分{make(q.FG3PCTABOVEEXPECTED)}。</>}
@@ -166,7 +166,7 @@
                         <div className="min-w-0 border border-white/[0.08] p-3">
                             <h4 className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[13.5px] font-medium text-slate-100">預期 vs 實際命中率<span className="font-mono text-[10.5px] font-normal text-slate-500">xFG% → FG%</span></h4>
                             <div className="mt-1 mb-2 flex flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] text-slate-400">
-                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className="inline-block h-[11px] w-[11px] rounded-full border-2 border-[#C4CED2]"></i>預期（一般球員投同樣的球）</span>
+                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className="inline-block h-[11px] w-[11px] rounded-full border-2 border-[#C4CED2]"></i>預期</span>
                                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className="inline-block h-[11px] w-[11px] rounded-full bg-[#12A150]"></i>他實際投進</span>
                                 {LG && <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className="inline-block h-3 w-0.5 bg-slate-500"></i>聯盟中位數的預期</span>}
                                 <span className="whitespace-nowrap">右邊＝實際 − 預期（個百分點）</span>
@@ -190,7 +190,7 @@
                                     </div>
                                 );
                             })}
-                            <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">綠／紅線段＝實際比預期高／低；圓圈越往左，代表他投的球越難。</p>
+                            <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">綠／紅＝實際高於／低於預期，圓圈越左代表出手越難。</p>
                         </div>
                         <div className="grid content-start gap-3">
                             {pos != null && (
@@ -208,13 +208,13 @@
                                 <h4 className="flex items-baseline justify-between gap-2 whitespace-nowrap text-[13.5px] font-medium text-slate-100">防守有多緊<span className="font-mono text-[10.5px] font-normal text-slate-500">{LG ? '和聯盟中位數比' : ''}</span></h4>
                                 <Rw l="防守者的手離球" v={`${inch(dist)} 呎`} sub={LG ? `聯盟中位 ${inch(distM)} 呎 · ${cmp(dist / 12, distM / 12, '比一般人空檔一些', '比一般人貼得緊', '和一般人差不多', 0.15)}` : '出手時最近防守者的手到球的平均距離'} />
                                 <Rw l="防守壓迫" v={isNum(ps) ? ps.toFixed(3) : '—'} sub={`0～1，越高越緊${LG ? ` · 聯盟中位 ${isNum(psM) ? psM.toFixed(3) : '—'} · ${cmp(ps, psM, '比一般人緊', '比一般人鬆', '和一般人差不多', 0.005)}` : ''}`} />
-                                {isNum(q.MINSHOTQUALITYONMAKE) && <Rw l="最難的一顆進球" v={`${pct(q.MINSHOTQUALITYONMAKE)}%`} sub={`那一球一般人 100 次只進 ${Math.round(q.MINSHOTQUALITYONMAKE * 100)} 次`} />}
+                                {isNum(q.MINSHOTQUALITYONMAKE) && <Rw l="最難的一顆進球" v={`${pct(q.MINSHOTQUALITYONMAKE)}%`} />}
                             </div>
                         </div>
                     </div>
                     <p className="mt-3 text-[12px] leading-relaxed text-slate-500">
-                        名次：出手難度「第 1」＝最難（不分好壞）；超出預期「第 1」＝最會把球投進{rankOf('shotq', 'FGPCTABOVEEXPECTED') ? `（他是第 ${rankOf('shotq', 'FGPCTABOVEEXPECTED').rank}）` : ''}。
-                        資料：NBA Inside the Game{LG ? `；聯盟中位數取自 NBA 公布的 ${LG.n} 位合格球員` : ''}。
+                        出手難度第 1＝最難；超出預期第 1＝最會把球投進{rankOf('shotq', 'FGPCTABOVEEXPECTED') ? `（他是第 ${rankOf('shotq', 'FGPCTABOVEEXPECTED').rank}）` : ''}。
+                        資料：NBA Inside the Game。
                     </p>
                 </UI.Section>
             </UI.Locked>
@@ -247,7 +247,7 @@
         const rkCls = (c, r) => (!c.neutral && r && r <= 30 ? 'text-[#12A150]' : 'text-slate-500');
         return (
             <UI.Locked on={periodOn}>
-                <UI.Section jump="追蹤" title="灰狼進階追蹤排行" en="NBA Inside the Game" accent="green" sub="整季 · 只列 NBA 公布名單裡的灰狼球員 · 小字＝聯盟名次 · 依引力排序">
+                <UI.Section jump="追蹤" title="灰狼進階追蹤排行" en="NBA Inside the Game" accent="green" sub="整季 · 小字＝聯盟名次 · 只列 NBA 名單內的球員">
                     <ul className="grid gap-1.5 sm:hidden">
                         {list.map(n => (
                             <li key={n} className="border border-white/[0.08] bg-white/[0.02] px-2.5 py-2">

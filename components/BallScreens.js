@@ -34,7 +34,7 @@
         : s.err ? (
             <UI.Note tone="warn">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <span>{s.err.code === 'permission-denied' ? '讀取被拒（安全規則）' : `讀取${what}失敗，可能是連線中斷`}</span>
+                    <span>{s.err.code === 'permission-denied' ? '讀取失敗，請稍後再試' : `讀取${what}失敗，可能是連線中斷`}</span>
                     <button type="button" onClick={s.retry} className="rounded-full border border-amber-400/50 px-3 py-1 text-xs text-amber-200 hover:bg-amber-400/10">重試</button>
                 </span>
             </UI.Note>
@@ -225,7 +225,7 @@
                     </div>
                 </div>
                 <UI.Section className="mt-6" title={isOff ? '擋拆組合' : '防守擋拆的組合'} en={isOff ? 'Ball Screen Pairs' : 'Defending Pairs'} accent={isOff ? 'green' : 'red'}
-                    sub={`${rows.length} 對（共 ${all.length} 對有紀錄）· 點表頭排序 · ${isOff ? '綠＝高於全隊擋拆平均' : '綠＝低於全隊擋拆平均失分'} ${f2(base)} · 點一列看${isOff ? '遇到' : '使用'}各種策略的效率`}>
+                    sub={`${rows.length} 對 · ${isOff ? '綠＝高於全隊平均' : '綠＝低於全隊平均失分'} ${f2(base)} · 點一列看各種策略`}>
                     {!rows.length ? <UI.Note>沒有達到 {minS} 次的組合，改成「全部」看看。</UI.Note> : (<>
                         <ul className="grid gap-1.5 sm:hidden">{sorted.map(card)}</ul>
                         <div className="overflow-x-auto border-t border-white/[0.08] max-sm:hidden" style={UI.scrollHint}>
@@ -250,8 +250,8 @@
                         </div>
                     </>)}
                     <p className="mt-3 text-[12px] leading-relaxed text-slate-500">
-                        擋拆含手遞手（DHO）。{isOff ? '「對方最常用」＝對方防守掩護者最常用的策略。' : '一列是「防守持球者 × 防守掩護者」，看灰狼這兩人怎麼防這個擋拆。'}
-                        同一回合如果有兩對組合各擋一次，兩對都會算到。資料：NBA Inside the Game（AWS 追蹤模型）{doc.asOf && doc.asOf !== 'final' ? `，截至 ${doc.asOf}` : '，季末'}。
+                        擋拆含手遞手。{isOff && '「對方最常用」＝對方最常用的防守策略。'}
+                        同一回合有兩對組合各擋一次時，兩對都算。資料：NBA Inside the Game{doc.asOf && doc.asOf !== 'final' ? `，截至 ${doc.asOf}` : '，季末'}。
                     </p>
                 </UI.Section>
             </div>
@@ -267,8 +267,8 @@
         const title = <span className="inline-flex items-center gap-2">擋拆</span>;
         const wrap = (body) => (
             <UI.Section className="mt-8" title={title} en="Ball Screens · NBA Inside the Game" accent={isOff ? 'green' : 'red'}
-                sub={isTeam ? `含手遞手（DHO）· 名次是 30 隊中的排名 · ${isOff ? '每回合得分越高越好' : '每回合失分越低越好'}，其他是次數／占比，不分好壞`
-                    : `只算在灰狼的比賽 · 回合數是各組合加總，同一回合可能重複算（近似值）`}>{body}</UI.Section>
+                sub={isTeam ? '含手遞手 · 小字＝聯盟名次'
+                    : '只算灰狼的比賽 · 回合數為近似值'}>{body}</UI.Section>
         );
         if (!doc || !doc.bsTeam) return wrap(<LoadState s={s} />);
         const team = I().teamRow(doc, sk);
@@ -386,7 +386,7 @@
         return (
             <UI.Locked on={periodOn}>
                 <UI.Section jump="搭檔" title="最佳搭檔" en="Best Partners" accent="green"
-                    sub={`全季 · 二人組合依淨效率、擋拆依每回合得分排序 · 「最常」＝一起最多的那一位（不在前 ${R.bestTop} 時才補上）`}>
+                    sub="全季 · 依淨效率與每回合得分排序 · 「最常」＝搭配最多的人">
                     <div className="grid gap-4 lg:grid-cols-2">
                         <div className="border border-white/[0.08] p-3">
                             <h4 className="mb-1 flex items-baseline justify-between gap-2 whitespace-nowrap text-[14px] font-medium text-slate-100">二人組合<span className="font-mono text-[10.5px] font-normal text-slate-500">同場至少 {R.bestDuoMin} 分鐘 · 每 100 回合</span></h4>

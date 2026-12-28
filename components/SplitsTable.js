@@ -22,7 +22,7 @@
             header: ['群組', '指標', '原文', `${totalLabel}（${t.total.w}-${t.total.l}）`, ...cols.map(c => `${c.label}（${c.w}-${c.l}）`)],
             rows: t.sections.flatMap(s => s.rows.map(r => [s.title, window.metricLabel(r.m), r.m.englishLabel || '', r.total, ...cols.map(c => { const v = r.cells[c.id].v; return v == null ? '' : v; })])),
         });
-        if (!t.sets.length) return <UI.Note>這個期間的比賽都在同一組，沒有可以對照的分組；切到「卡片」看和全季的差別</UI.Note>;
+        if (!t.sets.length) return <UI.Note>這段期間只有一組，請切到「卡片」和全季比較</UI.Note>;
 
         // 引用：一個指標的整列；籃子裡是多值比較（每組一行）
         const ctx = () => [(window.CiteCtx || {}).season, periodCite].filter(Boolean).join(' ');
@@ -93,7 +93,7 @@
                     </table>
                 </div>
                 <p className="mt-2 text-[12px] leading-relaxed text-slate-400">
-                    綠／紅＝和其他場次差距明顯（超過半個逐場標準差）；白色粗體＝次數或比例類，不分好壞；任一邊不到 {D.MIN_N} 場不標色
+                    綠／紅＝和其他場次差距明顯<UI.Info k="NOTE_SPLITCOLOR" /> · 白色粗體不分好壞 · 不到 {D.MIN_N} 場不標色
                     {few.length > 0 && <span className="max-md:hidden"> · {fewText(few)}</span>}
                     {few.some(c => c.set === shown) && <span className="md:hidden"> · {fewText(few.filter(c => c.set === shown))}</span>}
                 </p>

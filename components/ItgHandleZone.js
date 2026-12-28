@@ -70,7 +70,7 @@
         const perGame = H.games ? (H.n / H.games).toFixed(1) : null;
         return (
             <UI.Section title="本場精彩持球" en="Handle Score · NBA Inside the Game" accent="amber"
-                sub="持球分數＝NBA 依運球節奏、胯下／背後／轉身等招式、甩開防守者的程度替一段運球打分（0～100，95 以上算頂尖；只收 60 分以上）· 隔天更新">
+                sub={<>NBA 替每段運球打的分數，滿分 100，95 以上算頂尖<UI.Info k="NOTE_HANDLE" /></>}>
                 {list.length ? <>
                     <div className="mb-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-400">
                         <span>本場 <b className="font-mono font-medium text-slate-200">{list.length}</b> 段</span>
@@ -108,11 +108,11 @@
                             {all ? `只看分數最高 ${TOP_N} 段` : `看全部 ${list.length} 段`}
                         </button>
                     )}
-                    <p className="mt-2 text-[12px] text-slate-500">影片是 NBA 的，點了另開分頁播放，本站不嵌入。距離單位是呎（1 呎≈30 公分），半場長 47 呎。資料：NBA Inside the Game{asOfTxt(doc)}。</p>
+                    <p className="mt-2 text-[12px] text-slate-500">影片會開 NBA 網站。距離單位是呎，半場長 47 呎。資料：NBA Inside the Game{asOfTxt(doc)}。</p>
                 </> : (
                     <p className="border-l-2 border-white/15 py-1 pl-2.5 text-[12.5px] leading-relaxed text-slate-400">
-                        這場沒有被 NBA 收錄的灰狼持球片段{doc.asOf && doc.asOf !== 'final' && doc.asOf < date ? `（資料截至 ${doc.asOf}，這場隔天才會更新）` : ''}。
-                        NBA 只收 60 分以上的片段{perGame ? `，全聯盟本季平均一場約 ${perGame} 段（兩隊合計）` : ''}。
+                        這場沒有灰狼的持球片段{doc.asOf && doc.asOf !== 'final' && doc.asOf < date ? `（資料截至 ${doc.asOf}）` : ''}。
+                        NBA 只收 60 分以上的片段{perGame ? `，平均一場約 ${perGame} 段（兩隊合計）` : ''}。
                     </p>
                 )}
             </UI.Section>
@@ -128,7 +128,7 @@
         return (
             <UI.Locked on={periodOn}>
                 <UI.Section jump="持球" title="持球分數" en="Handle Score · NBA Inside the Game" accent="amber"
-                    sub="整季 · NBA 只收 60 分以上的持球片段 · 0～100，95 以上算頂尖">
+                    sub={<>整季 · 只收 60 分以上的片段，95 以上算頂尖<UI.Info k="NOTE_HANDLE" /></>}>
                     <div className="grid gap-3.5 lg:grid-cols-[300px_1fr]">
                         <div className="min-w-0 border border-white/[0.08] p-3">
                             <h4 className="mb-2 flex items-baseline justify-between gap-2 whitespace-nowrap text-[14px] font-medium text-slate-100">本季被收錄<span className="font-mono text-[10.5px] font-normal text-slate-500">灰狼共 {s.teamN} 段</span></h4>
@@ -146,7 +146,6 @@
                                     <span className="text-right font-mono tabular-nums text-slate-200">{m.n}</span>
                                 </div>
                             ))}
-                            <p className="mt-1.5 text-[12px] text-slate-500">招式是這些片段的次數合計。</p>
                         </div>
                         <div className="min-w-0 border border-white/[0.08] p-3">
                             <h4 className="mb-1 flex items-baseline justify-between gap-2 whitespace-nowrap text-[14px] font-medium text-slate-100">最高分 {s.top.length} 段<span className="truncate font-mono text-[10.5px] font-normal text-slate-500">點日期看那場的片段</span></h4>
@@ -158,7 +157,7 @@
                                     <VideoLink url={(x.video || {}).url} short />
                                 </div>
                             ))}
-                            <p className="mt-1.5 text-[12px] text-slate-500">影片是 NBA 的，另開分頁播放。資料：NBA Inside the Game{asOfTxt(doc)}。</p>
+                            <p className="mt-1.5 text-[12px] text-slate-500">影片會開 NBA 網站。資料：NBA Inside the Game{asOfTxt(doc)}。</p>
                         </div>
                     </div>
                 </UI.Section>
@@ -170,7 +169,7 @@
     const ZoneRows = ({ T, side, rows, rankFn }) => (
         <div className="min-w-0">
             <div className="grid grid-cols-[88px_1fr_54px_54px] gap-2 py-1 text-[11px] text-slate-500 sm:grid-cols-[104px_1fr_62px_62px] sm:gap-2.5">
-                <span></span><span></span><span className="text-right">zone</span><span className="text-right">人盯人</span>
+                <span></span><span></span><span className="text-right">區域聯防</span><span className="text-right">人盯人</span>
             </div>
             {rows.map(r => {
                 const z = T[r.z], m = T[r.m];
@@ -201,7 +200,7 @@
             {extra && <span>{extra}</span>}
         </div>
     );
-    const PPP_NOTE = '每回合得分是 NBA 自己的口徑（只算半場陣地戰、推定不含罰球，聯盟平均約 0.79），不能跟本站其他效率數字比，只看 zone 和人盯人誰高。';
+    const PPP_NOTE = '這裡的每回合得分只算半場、推定不含罰球（聯盟平均約 0.79），不能和本站其他效率比。';
 
     // ── 全隊 Playtype「區域聯防」 ──
     const ZoneSection = ({ season, type, side = 'offensive' }) => {
@@ -215,16 +214,16 @@
         const rows = I().ZONE_ROWS;
         return (
             <UI.Section className="mt-8" title="區域聯防" en="Zone Defense · NBA Inside the Game" accent={off ? 'green' : 'red'}
-                sub={off ? '灰狼進攻時碰到對手用區域聯防的情況 · 整季、只算半場回合' : '灰狼自己防守時用區域聯防的情況 · 整季、只算半場回合'}>
+                sub="整季 · 只算半場回合">
                 <div className="mb-3 mt-1 flex flex-wrap items-end gap-x-4 gap-y-1">
                     <span className="font-display text-[44px] font-semibold leading-[.95] tabular-nums text-slate-50">{pc(T.PCT_POSS_ZONE)}<span className="ml-0.5 text-[18px]">%</span></span>
                     <div className="pb-[3px] text-[12px] leading-snug text-slate-400">
-                        {off ? '的半場回合碰到 zone' : '的半場回合用 zone'} · <b className="font-mono font-medium text-slate-200">{T.POSS_ZONE}</b>／{T.POSS} 回合<br />
+                        {off ? '的半場回合碰到區域聯防' : '的半場回合用區域聯防'} · <b className="font-mono font-medium text-slate-200">{T.POSS_ZONE}</b>／{T.POSS} 回合<br />
                         {use ? <>聯盟第 <b className="font-mono font-medium text-slate-200">{use.rank}</b> 多（{use.n} 隊 · 聯盟平均約 2.5%）</> : '聯盟平均約 2.5%'}
                     </div>
                 </div>
-                {T.POSS_ZONE < I().ZONE_SMALL && <SmallWarn>樣本小：{off ? '灰狼本季只碰到' : '灰狼本季只用了'} {T.POSS_ZONE} 個 zone 回合，下面的比較看看就好。</SmallWarn>}
-                <ZoneLegend zoneLabel={off ? '對手用 zone 時' : '灰狼用 zone 時'} extra={use ? '小字＝zone 那一欄的聯盟名次（越前面越好）' : null} />
+                {T.POSS_ZONE < I().ZONE_SMALL && <SmallWarn>樣本小：{off ? '灰狼本季只碰到' : '灰狼本季只用了'} {T.POSS_ZONE} 個區域聯防回合，數字僅供參考。</SmallWarn>}
+                <ZoneLegend zoneLabel={off ? '對手用區域聯防時' : '灰狼用區域聯防時'} extra={use ? `小字＝${off ? '面對' : '使用'}區域聯防的聯盟名次` : null} />
                 <div className="grid gap-x-6 lg:grid-cols-2">
                     <ZoneRows T={T} side={sk} rows={rows.slice(0, 3)} rankFn={r => rk(r.z)} />
                     <ZoneRows T={T} side={sk} rows={rows.slice(3)} rankFn={r => rk(r.z)} />
@@ -254,18 +253,18 @@
         );
         return (
             <UI.Section title={`${team} 的打法`} en="Opponent Tendencies" accent="blue"
-                sub={`${team} 整季面對所有對手的數字（不是只打灰狼）· NBA Inside the Game${asOfTxt(doc)}`}>
+                sub={`${team} 對所有對手的整季數字 · NBA Inside the Game${asOfTxt(doc)}`}>
                 <div className="grid gap-3.5 lg:grid-cols-2">
                     {Z && (
                         <Blk title="區域聯防" en={`Zone · ${team} 防守時`}>
                             <div className="mb-2 flex flex-wrap items-end gap-x-4 gap-y-1">
                                 <span className="font-display text-[36px] font-semibold leading-none tabular-nums text-slate-50">{pc(Z.PCT_POSS_ZONE)}<span className="text-[16px]">%</span></span>
-                                <div className="text-[12px] leading-snug text-slate-400">的半場回合用 zone · <b className="font-mono font-medium text-slate-200">{Z.POSS_ZONE}</b> 回合<br />
+                                <div className="text-[12px] leading-snug text-slate-400">的半場回合用區域聯防 · <b className="font-mono font-medium text-slate-200">{Z.POSS_ZONE}</b> 回合<br />
                                     {zr ? <>聯盟第 <b className="font-mono font-medium text-slate-200">{zr.rank}</b> 多（平均約 2.5%）</> : '聯盟平均約 2.5%'}</div>
                             </div>
-                            {Z.POSS_ZONE < I().ZONE_SMALL && <SmallWarn>{team} 整季只用了 {Z.POSS_ZONE} 個 zone 回合，下面的比較看看就好。</SmallWarn>}
+                            {Z.POSS_ZONE < I().ZONE_SMALL && <SmallWarn>{team} 整季只用了 {Z.POSS_ZONE} 個區域聯防回合，數字僅供參考。</SmallWarn>}
                             <ZoneRows T={Z} side="def" rows={I().ZONE_ROWS.slice(0, 3)} />
-                            {W && <p className="mt-2 text-[12px] text-slate-500">灰狼整季碰到 zone 時每回合得 <b className="font-mono font-medium text-slate-300">{f3(W.PTS_PER_POSS_ZONE)}</b>、人盯人 <b className="font-mono font-medium text-slate-300">{f3(W.PTS_PER_POSS_NO_ZONE)}</b>（{W.POSS_ZONE} 回合{W.POSS_ZONE < I().ZONE_SMALL ? '，樣本小' : ''}）。{PPP_NOTE}</p>}
+                            {W && <p className="mt-2 text-[12px] text-slate-500">灰狼整季碰到區域聯防時每回合得 <b className="font-mono font-medium text-slate-300">{f3(W.PTS_PER_POSS_ZONE)}</b>、人盯人 <b className="font-mono font-medium text-slate-300">{f3(W.PTS_PER_POSS_NO_ZONE)}</b>（{W.POSS_ZONE} 回合{W.POSS_ZONE < I().ZONE_SMALL ? '，樣本小' : ''}）。{PPP_NOTE}</p>}
                         </Blk>
                     )}
                     {cov && B && (
@@ -288,7 +287,7 @@
                                     </div>
                                 );
                             })}
-                            <p className="mt-1.5 text-[12px] text-slate-500">占比＝該策略次數 ÷ 擋拆次數（「其他」不列）。右欄＝比聯盟平均多／少幾個百分點，差 5 以上變亮。</p>
+                            <p className="mt-1.5 text-[12px] text-slate-500">右欄＝和聯盟平均的差（百分點）。</p>
                         </Blk>
                     )}
                 </div>

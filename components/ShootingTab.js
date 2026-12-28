@@ -74,7 +74,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
     const UI = window.UI;
     if (loadErr) return <UI.LoadFail what="投籃資料" err={loadErr} onRetry={() => setAttempt(n => n + 1)} />;
     if (doc === undefined) return <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入投籃資料中…</div>;
-    if (doc === null || !doc.shots.length) return <UI.Note>此賽季尚無逐球投籃資料（賽後隔天更新，且僅近幾季有）</UI.Note>;
+    if (doc === null || !doc.shots.length) return <UI.Note>這個賽季還沒有投籃資料（只有近幾季有）</UI.Note>;
 
     const allShots = doc.shots;
     const meta = gameMeta || {};
@@ -83,7 +83,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
     const filtered = !!periodDates;
     const periodShots = filtered ? allShots.filter(s => periodDates.has(s.gdate)) : allShots;
     const periodLabel = filtered ? pLabel : '全季';
-    if (periodWaiting) return <div className="py-10 text-center text-sm text-slate-500 animate-pulse">等待期間條件（讀取逐場資料或條件還沒填完）…</div>;
+    if (periodWaiting) return <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入中，或期間條件還沒填完…</div>;
 
     // 分組定義
     const DIST_BINS = [[0, 4, '0-4 呎'], [5, 9, '5-9 呎'], [10, 14, '10-14 呎'], [15, 19, '15-19 呎'], [20, 24, '20-24 呎'], [25, 29, '25-29 呎'], [30, 999, '30 呎+']];
@@ -152,7 +152,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
         <div className="space-y-10">
             {/* 期間在章節列的期間面板（全域）；影響命中率格、分區比較與熱圖，受助攻為全季快照（篩選時停用） */}
             <UI.Section title={`${groupInfo[1]}命中率`} en={`FG% by ${groupInfo[2]}`} accent="green"
-                sub={`${periodLabel}（${periodTotal} 出手，vs 全季 ${allShots.length}）· 大字＝命中率，箭頭為 vs 全季 · 小字＝出手數／佔比 · 點格子看趨勢`}
+                sub={`${filtered ? `${periodLabel} · ` : ''}${periodTotal} 出手 · ${filtered ? '箭頭＝vs 全季 · ' : ''}小字＝出手數／占比 · 點格子看趨勢`}
                 right={<>
                     <UI.ExportMenu title={`${groupInfo[1]}命中率（${periodLabel}）`} getNode={() => shootLedgerRef.current}
                         csv={() => ({ header: [groupInfo[1], '原文', `${periodLabel}命中率%`, `${periodLabel}出手`, '全季命中率%', '全季出手'],
@@ -167,7 +167,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
                             onClick={() => (compare && prevErr ? setPrevTry(n => n + 1) : setCompare(c => !c))}>
                             {compare && prevErr ? `${prevSeason} 讀取失敗，重試` : compare && prevDoc === null ? `${prevSeason} 無資料` : `與上季比（${prevSeason}）`}
                         </UI.Chip>
-                        {cmpOn && <span className="text-[11px] text-slate-500">格子下方小字＝上季全季命中率、差距、占比</span>}
+                        {cmpOn && <span className="text-[11px] text-slate-500">小字＝上季命中率、差距、占比</span>}
                     </div>
                 )}
                 <div ref={shootLedgerRef}>
@@ -187,7 +187,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
                                     </span>
                                     {filtered && <span className="ml-auto"><UI.Delta value={p.pct} prevValue={a.pct} /></span>}
                                 </div>
-                                <div className="mt-1.5 font-mono text-[10px] text-slate-500">{p.fga} 出手 · 佔 {freq}%</div>
+                                <div className="mt-1.5 font-mono text-[10px] text-slate-500">{p.fga} 出手 · 占 {freq}%</div>
                                 {cmpOn && (() => {
                                     const z = zoneDiff.find(r => r.key === it.key);
                                     if (!z || z.prevPct == null) return <div className="mt-1 font-mono text-[10px] text-slate-600">上季無出手</div>;
@@ -195,7 +195,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
                                         <div className="mt-1 font-mono text-[10px] text-slate-400">
                                             上季 {z.prevPct}%
                                             {z.dPct != null && <span className={`ml-1 ${z.small ? 'text-slate-500' : z.dPct >= 0 ? 'text-[#12A150]' : 'text-[#EF4444]'}`}>{z.dPct >= 0 ? '+' : ''}{z.dPct}</span>}
-                                            <span className="ml-1 text-slate-500">· 佔 {z.prevFreq}%</span>
+                                            <span className="ml-1 text-slate-500">· 占 {z.prevFreq}%</span>
                                         </div>
                                     );
                                 })()}
@@ -207,12 +207,12 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
 
                 {/* 與上季比：分區差異半場圖 */}
                 {compare && group === 'zone' && prevDoc === undefined && <div className="mt-4 py-6 text-center text-sm text-slate-500 animate-pulse">載入 {prevSeason} 投籃資料…</div>}
-                {compare && group === 'zone' && prevDoc === null && <div className="mt-4"><UI.Note>{prevSeason} 沒有{teamMode ? '全隊的逐球投籃資料（該季未抓取）' : '這位球員的逐球投籃資料（可能當季不在隊上，或該季未抓取）'}</UI.Note></div>}
+                {compare && group === 'zone' && prevDoc === null && <div className="mt-4"><UI.Note>{prevSeason} 沒有{teamMode ? '投籃資料' : '這位球員的投籃資料'}</UI.Note></div>}
                 {cmpOn && window.ZoneDiffCourt && (
                     <div ref={diffRef} className="mt-4 border border-white/10 p-4">
                         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <span className="text-[13px] font-medium text-slate-100">{periodLabel} vs {prevSeason} 全季</span>
-                            <span className="text-[11px] text-slate-500">大字＝本期命中率 · 彩色＝與上季差（綠升紅降，任一季出手少於 {MIN_FGA} 次標灰）· 小字＝出手占比變化</span>
+                            <span className="text-[11px] text-slate-500">彩色＝和上季的差（出手少於 {MIN_FGA} 次標灰）· 小字＝占比變化</span>
                             <span className="ml-auto"><UI.ExportMenu title={`分區命中率 ${periodLabel} vs ${prevSeason}`} getNode={() => diffRef.current}
                                 csv={() => ({ header: ['分區', '原文', `${periodLabel}命中率%`, `${periodLabel}出手`, `${prevSeason}命中率%`, `${prevSeason}出手`, '命中率差', `${periodLabel}占比%`, `${prevSeason}占比%`, '占比差'],
                                     rows: zoneDiff.map(z => [z.label, z.en || '', z.pct ?? '', z.fga, z.prevPct ?? '', z.prevFga, z.dPct ?? '', z.freq, z.prevFreq, z.dFreq]) })}
@@ -248,7 +248,7 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
 
             {/* 受助攻（全季快照，不隨篩選） */}
             {Object.keys(assisted).length > 0 && (<UI.Locked on={filtered}>
-                <UI.Section sec="assisted" title="受助攻比例" en="Assisted FGM%" accent="blue" sub="命中球中由隊友助攻的比例 · 全季快照（期間篩選時停用）">
+                <UI.Section sec="assisted" title="受助攻比例" en="Assisted FGM%" accent="blue" sub="命中球中由隊友助攻的比例">
                     <UI.Ledger cols="grid-cols-3">
                         {window.assistedDefs.map(({ label: l, englishLabel: en, key: k }) => (
                             <UI.StatCell key={k} label={l} en={en} value={typeof assisted[k] === 'number' ? assisted[k] : null} unit="%"
@@ -289,8 +289,8 @@ const ScoringMix = ({ scoring, teamMode, period = null }) => {
         return Math.abs(d) < 0.05 ? '＝' : `${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(1)}`;
     };
     const sub = period
-        ? `${period.label}（${period.cur.GP} 場）· 長條＝禁區＋中距離＋三分＋罰球（合計 100%）· 箭頭＝vs 全季 · 篩選時不排名`
-        : `得分從哪裡來 · 長條＝禁區＋中距離＋三分＋罰球（合計 100%）· 整季快照${nOf ? ` · 小字為${teamMode ? ` ${nOf} 隊名次` : `聯盟名次（${nOf} 人）`}（占比依大小排，不是好壞）` : ''}`;
+        ? `${period.label}（${period.cur.GP} 場）· 箭頭＝vs 全季`
+        : (nOf ? '小字＝聯盟名次，依占比大小排' : undefined);
     return (
         <UI.Section sec="scoring" title="得分組成" en="Scoring Breakdown" accent="green" sub={sub}
             right={<button type="button" onClick={addLine}
@@ -317,7 +317,7 @@ const ScoringMix = ({ scoring, teamMode, period = null }) => {
             </div>
             <div className="mb-2 flex items-baseline gap-2">
                 <h3 className="text-[13px] font-medium text-slate-100 whitespace-nowrap">情境得分</h3>
-                <span className="truncate font-mono text-[10px] text-slate-500">場均 · 禁區與快攻、二波、失誤後彼此重疊，不相加</span>
+                <span className="truncate font-mono text-[10px] text-slate-500">場均 · 各項會重疊，不能相加</span>
             </div>
             <UI.Ledger cols={SIT.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}>
                 {SIT.map(m => {

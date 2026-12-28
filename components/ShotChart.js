@@ -167,7 +167,7 @@ const ShotChart = ({ playerId, playerName, teamMode = false, externalShots, peri
             }
             if (!best) { setTip(null); return; }
             const diff = best.pct - fgPctNum;
-            setTip(`${best.m}/${best.n}（${best.pct.toFixed(1)}%，${diff >= 0 ? '+' : ''}${diff.toFixed(1)}% vs 平均）· 佔 ${(100 * best.n / total).toFixed(1)}%`);
+            setTip(`${best.m}/${best.n}（${best.pct.toFixed(1)}%，${diff >= 0 ? '+' : ''}${diff.toFixed(1)}% vs 平均）· 占 ${(100 * best.n / total).toFixed(1)}%`);
             return;
         }
         let best = null, bestD = 100; // 10 單位內（約 1 呎）
@@ -192,8 +192,8 @@ const ShotChart = ({ playerId, playerName, teamMode = false, externalShots, peri
     return (
         <UI.Section title="投籃分布" en="Shot Chart" accent="green"
             sub={mode === 'heat'
-                ? `${periodLabel ? periodLabel + ' · ' : ''}六角大小＝出手量，綠＝高於平均命中率（${fgPct}%）、紅＝低於平均 · 滑鼠移上可看區域數據`
-                : `${periodLabel ? periodLabel + ' · ' : ''}實心綠點＝命中，空心紅環＝未中 · 逐球座標賽後隔天更新`}
+                ? `${periodLabel ? periodLabel + ' · ' : ''}越大出手越多 · 綠／紅＝高於／低於平均（${fgPct}%）`
+                : `${periodLabel ? periodLabel + ' · ' : ''}綠點＝命中，紅圈＝未中`}
             right={<>
                 {total > 0 && <span className="font-mono text-[12px] tabular-nums text-slate-400">{made}/{total}（{fgPct}%）</span>}
                 {total > 0 && <UI.ExportMenu title={`投籃分布（${periodLabel || '全季'}，${mode === 'heat' ? `熱區 ${made}/${total}，${fgPct}%` : filter === 'made' ? '只看命中' : filter === 'missed' ? '只看未中' : `${made}/${total}，${fgPct}%`}）`} getNode={() => chartRef.current} />}
@@ -210,7 +210,7 @@ const ShotChart = ({ playerId, playerName, teamMode = false, externalShots, peri
                 <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入投籃資料中…</div>
             )}
             {shots !== null && total === 0 && (
-                <UI.Note>{playerName} 尚無投籃座標資料（賽後隔天更新）</UI.Note>
+                <UI.Note>{playerName} 還沒有投籃資料（賽後隔天更新）</UI.Note>
             )}
             {shots !== null && total > 0 && (
                 <div ref={chartRef} className="flex flex-col items-center">

@@ -26,7 +26,7 @@ const SchedulePage = ({ month, filter = '', onMonth, onFilter }) => {
 
     if (pv === undefined) return <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入賽程…</div>;
     if (!pv || !games.length) return (
-        <UI.Note tone="warn">讀不到本季賽程（完整賽程只有當季，來自每日抓取的賽前預覽資料）。可以先用刊頭的「賽程」月曆查看已打完的比賽。</UI.Note>
+        <UI.Note tone="warn">讀不到本季賽程，可以先從上方「賽程」月曆看已打完的比賽。</UI.Note>
     );
 
     const WD = ['日', '一', '二', '三', '四', '五', '六'];

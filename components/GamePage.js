@@ -204,7 +204,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     // 單場文件沒有時先等預覽文件，避免「找不到」閃一下又變成預覽
     if (docs === undefined || (docs === null && preview === undefined && !loadErr)) return <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入比賽資料中…</div>;
     if (docs === null && !pvGame) return (
-        <UI.Note tone="warn">{loadErr ? `比賽資料讀取失敗：${loadErr}` : `找不到 ${date} 的比賽資料（灰狼當天可能沒有比賽，或這場尚未抓取）`}</UI.Note>
+        <UI.Note tone="warn">{loadErr ? `比賽資料讀取失敗：${loadErr}` : `${date} 沒有灰狼的比賽，或資料還沒更新`}</UI.Note>
     );
 
     const final = meta.final !== false;
@@ -373,7 +373,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
             <div className="font-display text-[34px] font-bold">{meta.matchup} <span className={wl === 'W' ? 'text-[#12A150]' : 'text-[#EF4444]'}>{wl}</span></div>
             <div className="text-[13px] text-slate-400">{date}{docs.team && docs.team.stats && typeof docs.team.stats.PTS === 'number' ? ` · 灰狼 ${docs.team.stats.PTS} 分` : ''}</div>
             {vsLink}
-            <div className="mt-3"><UI.Note>這場沒有 box score（2024-25 起才有），所以沒有比分看板、Box Score 與 Four Factors。下方灰狼的單場進階數據照常顯示。</UI.Note></div>
+            <div className="mt-3"><UI.Note>這場只有灰狼的進階數據（Box Score 從 2024-25 開始）</UI.Note></div>
         </div>
     );
 
@@ -387,7 +387,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         ftr: t.FTM / t.FGA * 100,
     });
     const leaders = box && (
-        <UI.Section title="本場焦點" en="Game Leaders" accent="green" sub="兩隊各項最高；Four Factors 由兩隊合計計算（有效命中率、失誤率、進攻籃板率、罰球率）">
+        <UI.Section title="本場焦點" en="Game Leaders" accent="green">
             <div className="grid grid-cols-1 border-l border-t border-white/[0.08] sm:grid-cols-3">
                 {[['PTS', '得分'], ['REB', '籃板'], ['AST', '助攻']].map(([k, zh]) => (
                     <div key={k} className="border-b border-r border-white/[0.08] px-3 py-2.5">
@@ -400,7 +400,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                                 <div key={tri} className="flex items-center gap-2.5 border-t border-white/[0.06] py-1.5 first:border-t-0">
                                     <UI.Face id={p.personId} name={p.name} size="lg" />
                                     <div className="min-w-0 flex-1 text-[13px]">
-                                        {mine ? <a href={playerHref(pName)} className={linkCls}>{p.name}</a> : <span title="對手球員沒有個人頁（只抓灰狼的季資料）">{p.name}</span>}
+                                        {mine ? <a href={playerHref(pName)} className={linkCls}>{p.name}</a> : <span title="對手球員沒有個人頁">{p.name}</span>}
                                         <div className="font-mono text-[10px] text-slate-500">{tri} · {p.stats.PTS}分 {p.stats.REB}板 {p.stats.AST}助</div>
                                     </div>
                                     <div className={`font-display text-[28px] font-bold leading-none ${mine ? 'text-[#12A150]' : 'text-slate-100'}`}>{p.stats[k]}</div>
@@ -522,13 +522,13 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                     <span className={`font-display text-[22px] font-semibold leading-none tabular-nums ${k.win ? 'text-[#12A150]' : 'text-[#EF4444]'}`}>{kf.min.toFixed(1)}</span>
                     <span className="font-mono text-[11px] text-slate-500">vs {k.oppAbbr} {kf.opp.toFixed(1)}</span>
                 </div>
-                <div className="mt-1 text-[11px] leading-snug text-slate-500">Four Factors 依權重（40／25／20／15）換算，對這場{k.win ? '勝' : '敗'}場貢獻最大的一項</div>
+                <div className="mt-1 text-[11px] leading-snug text-slate-500">Four Factors 中影響最大的一項<UI.Info k="NOTE_FF" /></div>
             </div>
         );
 
         return (
             <UI.Section title="本場題材" en="Story Leads" accent="silver"
-                sub={`名次截至當場（只和這場之前的比賽比）· 排名範圍 ${since} 起，球員只算灰狼場次 · 灰框＝次數類，或之後已被超越 · 點「?」複製或加入引用籃`}>
+                sub={<>{since} 起，截至本場的名次<UI.Info k="NOTE_STORY" /></>}>
                 {/* 每格要放「誰・指標＋數字＋標籤」，比本場焦點寬：640 寬三欄會把名字截掉 → 768 起兩欄、1024 起三欄 */}
                 <div className="grid grid-cols-1 border-l border-t border-white/[0.08] md:grid-cols-2 lg:grid-cols-3">
                     {keyCell}
@@ -647,7 +647,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                 {line && (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-dashed border-white/15 px-2.5 py-2">
                         <p className="min-w-0 text-[12px] leading-relaxed text-slate-300">
-                            <span className="block font-mono text-[10px] text-slate-500">本場數據 · 加入引用籃會寫成這一行</span>{line}</p>
+                            <span className="block font-mono text-[10px] text-slate-500">引用文字</span>{line}</p>
                         <button type="button" onClick={addLine}
                             className="inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-full border border-white/15 px-3 text-[12px] text-slate-300 hover:border-[#12A150] hover:text-[#12A150]">＋ 加入本場數據</button>
                     </div>
@@ -670,9 +670,9 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                 </div>
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                     <span className="inline-block h-3 w-3 bg-[#12A150]/25 shadow-[inset_2px_0_0_#12A150]" aria-hidden="true"></span>
-                    優於賽前季平均（失誤率、對手命中率越低越好；觸球、切入次數等次數類不標色）· 比率類出手少於 {MIN_N} 次標「樣本少」· 點指標名稱看逐場走勢 · 滑過看定義
-                    {hasEff && <span>· 效率＝在場時球隊每 100 回合得失分，季均＝這場之前各場依回合數加權，「不在場」＝他坐板凳時</span>}
-                    {avgAgg === null && <span className="text-amber-300/80">（本季沒有更早的逐場資料，無季平均）</span>}
+                    優於賽前季平均 · 出手少於 {MIN_N} 次標「樣本少」
+                    {hasEff && <span>· 效率＝每 100 回合得失分<UI.Info k="NOTE_ONOFF" /></span>}
+                    {avgAgg === null && <span className="text-amber-300/80">（本季還沒有季平均）</span>}
                 </p>
             </div>
         );
@@ -738,11 +738,11 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
             <div className="px-3 pb-3 pt-2 sm:pl-10">
                 <div className="flex flex-wrap items-center justify-between gap-2 border border-dashed border-white/15 px-2.5 py-2">
                     <p className="min-w-0 text-[12px] leading-relaxed text-slate-300">
-                        <span className="block font-mono text-[10px] text-slate-500">本場數據 · 加入引用籃會寫成這一行</span>{line}</p>
+                        <span className="block font-mono text-[10px] text-slate-500">引用文字</span>{line}</p>
                     <button type="button" onClick={addLine}
                         className="inline-flex min-h-[28px] shrink-0 items-center whitespace-nowrap rounded-full border border-white/15 px-3 text-[12px] text-slate-300 hover:border-[#12A150] hover:text-[#12A150]">＋ 加入本場數據</button>
                 </div>
-                <p className="mt-1.5 text-[11px] text-slate-500">對手球員只有本場 box，沒有進階與季平均</p>
+                <p className="mt-1.5 text-[11px] text-slate-500">對手球員只有本場 Box Score</p>
             </div>
         );
     };
@@ -759,7 +759,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         };
         const nameEl = mine && mp
             ? <a href={playerHref(mp.name)} onClick={e => e.stopPropagation()} className={linkCls}>{shortName(p.name)}</a>
-            : <span title={mine ? undefined : '對手球員沒有個人頁（只抓灰狼的季資料）'}>{shortName(p.name)}</span>;
+            : <span title={mine ? undefined : '對手球員沒有個人頁'}>{shortName(p.name)}</span>;
         return (
             <React.Fragment key={p.personId}>
                 <tr onClick={canOpen ? toggle : undefined} className={`border-b border-white/[0.05] ${canOpen ? 'cursor-pointer hover:bg-white/[0.03]' : ''} ${open ? 'bg-[#12A150]/[0.07]' : ''}`}>
@@ -788,8 +788,8 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     const boxSection = box && (
         <UI.Section title="Box Score" en={advView ? 'Advanced' : 'Traditional'} accent="silver"
             sub={advView
-                ? '效率＝在場時球隊每 100 回合得失分（NetRtg 綠正紅負）；「不在場」＝他坐板凳時，只有灰狼 · 點灰狼球員那一列展開本場進階'
-                : '點灰狼球員那一列展開本場進階（網址會記住，可分享）、點對手球員那一列可把本場數據加入引用籃；點名字到球員頁 · 綠字＝該欄全隊最高'}
+                ? '每 100 回合得失分 · 「不在場」只有灰狼球員有'
+                : '點球員看本場進階 · 綠字＝全隊最高'}
             right={<>
                 {hasAdvBox && <UI.Seg ariaLabel="Box Score 欄組" size="sm" value={advView ? 'adv' : 'trad'} onChange={v => onGameBox(v === 'adv' ? 'adv' : '')}
                     options={[{ value: 'trad', label: '傳統' }, { value: 'adv', label: '進階' }]} />}
@@ -827,7 +827,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     );
     // 沒有 box 的舊場次：灰狼球員清單（只有進階）
     const noBoxPlayers = !box && minPlayers.length > 0 && (
-        <UI.Section title="灰狼球員本場進階" en="Tracking" accent="silver" sub="點球員展開本場進階；點名字到球員頁">
+        <UI.Section title="灰狼球員本場進階" en="Tracking" accent="silver" sub="點球員看本場進階">
             <div className="border-t border-white/[0.08]">
                 {minPlayers.map(p => {
                     const open = expanded && expanded.pid === p.pid;
@@ -893,7 +893,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     };
     const cmpSection = CMP.length > 0 && (
         <UI.Section title="球隊對比" en="Team Comparison" accent="blue"
-            sub={`左灰狼、右 ${oppAbbr}；條長以兩隊合計為分母，較佳一方粗體（失誤、犯規、失誤率越少越好）· 分組右側可整組加入引用籃${OS ? '' : ' · 這場沒有抓對手的 Tracking／Hustle（2026-10 起才有），右側顯示「—」'}`}>
+            sub={`粗體＝較好的一方${OS ? '' : ' · 對手的 Tracking／Hustle 從 2026-10 才有'}`}>
             <div className="mb-1 grid grid-cols-[1fr_96px_1fr] items-center font-display text-[18px] font-bold sm:grid-cols-[1fr_170px_1fr]">
                 <span className="text-[#12A150]">MIN</span><span className="text-center font-mono text-[10px] font-normal text-slate-500">指標</span><span className="text-right">{oppAbbr}</span>
             </div>
@@ -939,13 +939,13 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         const keys = VS_KEYS.filter(k => typeof ent[k] === 'number');
         return (
             <UI.Section title={isPlayin ? '本場 vs 例行賽平均' : '本場 vs 季平均'} en={isPlayin ? 'Game vs Regular Season' : 'Game vs Season'} accent="green"
-                sub={`銀色刻度＝${isPlayin ? `${season} 例行賽平均（附加賽不算進任何平均）` : '賽前季平均（不含本場）'}；條＝本場值，綠＝優於平均、紅＝低於平均，次數類（觸球、切入）為中性灰色`}>
+                sub={`白線＝${isPlayin ? `${season} 例行賽平均` : '賽前季平均'} · 灰條不分好壞`}>
                 {/* 球員選擇放內容第一行（可換行）：Section 標題右側不換行，十幾個人會把手機版面撐寬 */}
                 <div className="mb-3 flex flex-wrap gap-1.5">{minPlayers.filter(p => p.adv).map(p => (
                     <UI.Chip key={p.pid || p.name} active={p.pid === vsPlayer.pid} onClick={() => setVsWho(p.name)}>{p.boxName}</UI.Chip>
                 ))}</div>
                 {avgFail(vsPlayer.pid)}
-                {avgAgg === null && <div className="mb-3"><UI.Note>本季沒有更早的逐場資料，無季平均可比（例如球季第一場）</UI.Note></div>}
+                {avgAgg === null && <div className="mb-3"><UI.Note>本季還沒有更早的比賽可以比較</UI.Note></div>}
                 {avgAgg && window.smallSampleNote(avgAgg.GP, '賽前季平均') && <div className="mb-3"><UI.Note tone="warn">{window.smallSampleNote(avgAgg.GP, '賽前季平均')}</UI.Note></div>}
                 <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-3 lg:grid-cols-4">
                     {keys.map(k => {
@@ -973,7 +973,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                         );
                     })}
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500">點任一格 → 該指標逐場走勢（圈出這場）</p>
+                <p className="mt-2 text-[11px] text-slate-500">點格子看逐場走勢</p>
             </UI.Section>
         );
     })();
@@ -985,8 +985,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     const shotPlayers = minPlayers.filter(p => p.adv && p.adv.FGA > 0);
     const ShotChart = window.ShotChart;
     const shotSection = (
-        <UI.Section title="本場投籃" en="Shot Chart" accent="green"
-            sub="投籃點來自 shotchart（賽後隔天併入）；右表分區命中來自單場文件（每天更新）">
+        <UI.Section title="本場投籃" en="Shot Chart" accent="green">
             <div className="mb-3 flex flex-wrap gap-1.5">
                 <UI.Chip active={shotWho === 'TEAM'} onClick={() => setShotWho('TEAM')}>全隊</UI.Chip>
                 {shotPlayers.map(p => <UI.Chip key={p.pid} active={String(shotWho) === String(p.pid)} onClick={() => setShotWho(String(p.pid))}>{p.boxName}</UI.Chip>)}
@@ -995,7 +994,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                 <div>
                     {shotsErr ? <UI.LoadFail what="投籃點位" err={shotsErr} onRetry={() => setShotsTry(n => n + 1)} />
                         : shots === undefined ? <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入投籃點…</div>
-                        : !shots || shots.length === 0 ? <UI.Note>這場還沒有投籃點位（賽後隔天才會併入）</UI.Note>
+                        : !shots || shots.length === 0 ? <UI.Note>投籃點賽後隔天更新</UI.Note>
                         : ShotChart && <ShotChart playerId={shotWho === 'TEAM' ? 0 : Number(shotWho)} teamMode={shotWho === 'TEAM'}
                             playerName={shotWho === 'TEAM' ? '灰狼全隊' : (shotPlayers.find(p => String(p.pid) === String(shotWho)) || {}).boxName}
                             externalShots={shots} periodLabel={`${date} ${meta.matchup || ''}`} />}
@@ -1072,8 +1071,8 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                 {cur.body}
             </div>
             <p className="mt-10 text-[11px] leading-relaxed text-slate-500">
-                資料：NBA.com Stats（boxscoretraditionalv3／boxscoresummaryv3、leaguedash 單日 Tracking／Hustle、shotchartdetail）。
-                {meta.partial ? ' 這場部分來源抓取不完整，之後的每日補抓會再補齊。' : ''}
+                資料：NBA.com
+                {meta.partial ? '。這場資料還不完整，之後會補上。' : ''}
             </p>
         </div>
     );
