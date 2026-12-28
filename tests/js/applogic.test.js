@@ -214,3 +214,32 @@ test('currentSeq：切回當季時，還留在手上的歷史賽季快照不可�
     assert.deepEqual(plain(L.currentSeq(seq, '例行賽')), [seq[0]]);
     assert.deepEqual(plain(L.currentSeq(null, '例行賽')), []);
 });
+
+test('選截至日期：dateCovered 要同賽別的當期＋前一期；季後賽第一天沒有前一期也算到齊', () => {
+    const d = (date, seasonType = '例行賽') => ({ date, seasonType });
+    const recent = [d('2026-12-27'), d('2026-12-26'), d('2026-12-25')];
+    assert.equal(L.dateCovered(recent, '2026-12-26', '例行賽'), true);
+    assert.equal(L.dateCovered(recent, '2026-12-25', '例行賽'), false, '少了前一期，要再讀');
+    assert.equal(L.dateCovered(recent, '2026-12-01', '例行賽'), false);
+    assert.equal(L.dateCovered(recent, '2026-12-26', '季後賽'), false);
+    assert.equal(L.dateCovered([], '2026-12-26', '例行賽'), false);
+    const po = [d('2027-04-18', '季後賽'), d('2027-04-12')];
+    assert.equal(L.dateCovered(po, '2027-04-18', '季後賽'), true);
+});
+
+test('選截至日期：dateWindowStarts 逐段放寬、不早於季初；日期不合理時不讀', () => {
+    assert.deepEqual(plain(L.dateWindowStarts('2026-12-20', '2026-07-01')), ['2026-12-18', '2026-12-06', '2026-07-01']);
+    assert.deepEqual(plain(L.dateWindowStarts('2026-07-02', '2026-07-01')), ['2026-07-01']);
+    assert.deepEqual(plain(L.dateWindowStarts('2027-03-01', '2026-07-01'))[0], '2027-02-27', '跨月');
+    for (const bad of ['', null, '0002-12-20', '2026-06-30']) assert.deepEqual(plain(L.dateWindowStarts(bad, '2026-07-01')), []);
+});
+
+test('選截至日期：mergeSnaps 併入後新到舊、同一天只留一份，定位到所選日期與它的前一期', () => {
+    const d = (date) => ({ date, seasonType: '例行賽' });
+    const recent = [d('2026-12-27'), d('2026-12-26')];
+    const seq = L.mergeSnaps(recent, [d('2026-12-26'), d('2026-11-20'), d('2026-11-19')]);
+    assert.deepEqual(plain(seq.map(x => x.date)), ['2026-12-27', '2026-12-26', '2026-11-20', '2026-11-19']);
+    const i = L.seqIndex(seq, '2026-11-20', false);
+    assert.deepEqual([seq[i].date, seq[i + 1].date], ['2026-11-20', '2026-11-19']);
+    assert.equal(L.mergeSnaps(recent, []), recent);
+});

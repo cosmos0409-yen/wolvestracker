@@ -124,12 +124,16 @@
             if (f.field !== DOC_ID || !OPS[f.op]) throw makeError('invalid-argument', '只支援文件 ID 範圍查詢');
             return { fieldFilter: { field: DOC_ID, op: OPS[f.op], value: { referenceValue: `${NAME}/${q.coll}/${f.value}` } } };
         });
-        const structuredQuery = { from: [{ collectionId: q.coll }], ...(filters.length ? { where: { compositeFilter: { op: 'AND', filters } } } : {}) };
+        const structuredQuery = { from: [{ collectionId: q.coll }],
+            ...(q.fields ? { select: { fields: q.fields.map(f => ({ fieldPath: f })) } } : {}), ...(filters.length ? { where: { compositeFilter: { op: 'AND', filters } } } : {}) };
         return request('runQuery', { structuredQuery }).then(rows => {
             const docs = rows.filter(r => r.document).map(r => snapOf(r.document.name, r.document.fields || {}));
             return { docs, size: docs.length, empty: !docs.length };
         });
     };
+
+    // 只取部分欄位（select）：整季快照一份約 0.6 MB，走勢只要其中一人的幾類。欄位名含空格或點（球員名）要用反引號包起來
+    const fieldPath = (...segs) => segs.map(s => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : '`' + String(s).replace(/[\\`]/g, '\\$&') + '`')).join('.');
 
     window.db = { projectId: PROJECT };
     window.firebaseModules = {
@@ -137,7 +141,12 @@
         collection: (_db, coll) => ({ coll, filters: [] }),
         documentId: () => DOC_ID,
         where: (field, op, value) => ({ field, op, value }),
-        query: (c, ...filters) => ({ coll: c.coll, filters: [...(c.filters || []), ...filters] }),
+        fieldPath,
+        select: (...fields) => ({ fields }),
+        query: (c, ...parts) => {
+            const sel = parts.find(p => p.fields), fields = sel ? sel.fields : c.fields;
+            return { coll: c.coll, filters: [...(c.filters || []), ...parts.filter(p => !p.fields)], ...(fields ? { fields } : {}) };
+        },
         getDoc: (ref) => getDoc(ref),
         getDocs: async (q) => getDocs(q),
     };

@@ -32,7 +32,21 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
 
-    const targetHistory = history || [];
+    // history＝手上已有整季（歷史期末快照、當季已讀整季）；null＝自己讀這個人的走勢類別（loadTrendDocs，同頁面共用）
+    const [trend, setTrend] = useState({ docs: null, err: '' });
+    const [attempt, setAttempt] = useState(0);
+    const needLoad = !history;
+    useEffect(() => {
+        if (!needLoad) return;
+        let cancelled = false;
+        setTrend({ docs: null, err: '' });
+        window.loadTrendDocs(viewMode, selectedPlayer)
+            .then(docs => { if (!cancelled) setTrend({ docs, err: '' }); })
+            .catch(e => { console.error('trend load fail', e); if (!cancelled) setTrend({ docs: null, err: String(e.code || e.message || e) }); });
+        return () => { cancelled = true; };
+    }, [needLoad, viewMode, selectedPlayer, attempt]);
+
+    const targetHistory = history || trend.docs || [];
     // tracking 類卡片的資料來源欄位（'tracking' | 'shooting' | 'clutch'）
     const srcKey = cardInfo.source || 'tracking';
 
@@ -142,7 +156,14 @@ const HistoryModal = ({ cardInfo, onClose, viewMode, viewSide, selectedPlayer, i
                         </thead>
                         <tbody>
                             {displayedStats.length === 0 && (
-                                <tr><td colSpan={cols.length + 1} className="px-5 py-8 text-center text-sm text-slate-500">此篩選條件下沒有快照</td></tr>
+                                <tr><td colSpan={cols.length + 1} className="px-5 py-8 text-center text-sm text-slate-500">
+                                    {!needLoad || trend.docs ? '此篩選條件下沒有快照' : !trend.err ? '讀取本季走勢中…' : (
+                                        <span className="inline-flex flex-wrap items-center justify-center gap-3">
+                                            走勢讀取失敗（{trend.err}）
+                                            <button type="button" onClick={() => setAttempt(n => n + 1)}
+                                                className="rounded-full border border-[#12A150]/50 px-3 py-1 text-xs text-[#12A150] hover:bg-[#12A150]/10">重試</button>
+                                        </span>)}
+                                </td></tr>
                             )}
                             {displayedStats.map(item => (
                                 <tr key={item.date} className="border-b border-white/[0.06] odd:bg-white/[0.015] hover:bg-white/[0.04]">

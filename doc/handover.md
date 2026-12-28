@@ -401,10 +401,16 @@ wolvestracker/
 ### 效能與無障礙（2026-10 Phase 6）
 - **當季快照分段讀**（`appData.js` 的 `snapStage`，`constants.js` 的 `SNAPSHOT_STAGES`／`snapshotWindowStart(days)`；2026-12-22 由固定 10 天改成先 3 天）：
   - 賽季中依序讀 3 天 → 10 天 → 整季；休賽期從 6/30 往前 30 天 → 整季。第一屏只需要「當期＋前一期」，10 天的球員快照未壓縮約 7.5 MB、3 天約 2.2 MB，整季約 120 份
-  - 何時往下一段：任一集合不到兩份，或目前賽別在已讀範圍不足兩份（兩個集合都到齊才判斷，`snapStageReady`）。選了日期、開走勢 Modal、或近期查詢回 `failed-precondition` → 直接整季（`setSnapFull`）
+  - 何時往下一段：任一集合不到兩份，或目前賽別在已讀範圍不足兩份（兩個集合都到齊才判斷，`snapStageReady`）。近期查詢回 `failed-precondition` → 直接整季（`setSnapFull`）
   - 補讀期間顯示載入骨架，**不可**顯示「沒有快照」，也不可把最新一天的數字標成所選日期（`showSkeleton` 的兩個條件）
   - 只用 doc id 範圍查詢：`orderBy(documentId,'desc')`／`limitToLast` 需要 `__name__` 降冪索引，已實測會被拒
   - 權限或網路錯誤**不**改讀整季（改讀也不會好），照常顯示錯誤
+- **選日期、看走勢都不讀整季**（2026-12-28 起；整季 57 份解開就有 32 MB，季末會再多一倍以上）：
+  - **截至日期**（`useSeasonSnapshots` 的 `dateWin`）：近期快照沒涵蓋才另外讀，只讀該日往前 2 天 → 14 天 → 季初，兩個集合都湊到「同賽別的當期＋前一期」就停（`AppLogic.dateCovered`／`dateWindowStarts`）。結果只併進 `teamDocs`／`playerDocs`；**最新日期與「近期夠不夠」一律看 `teamHistory`／`playerHistory`**，混用會讓最新一天的增減拿很久以前那份比
+  - 讀失敗會退回讀整季；選的那天沒有防守數據、要找最近有防守的日子時，也仍會讀整季
+  - **走勢視窗**（`loadTrendDocs`）：用讀取層的 `select` 只取這個人的五個類別（`TREND_CATS`），約 1.3 MB，同頁面共用。走勢卡片用到新的 `source` 要加進 `TREND_CATS`（測試會檢查 App.js 裡的）
+  - 計費不變少：只取部分欄位仍是一份算一次讀取。走勢＝每看一個人約 57 次（以前是整頁一次 112 次、之後免費），選日期約 6 次
+  - 實測（慢速 4G、CPU 4 倍降速）：走勢 10.3 → 1.5 秒；選日期 9.3～10.2 → 1.8～2.1 秒
 - **讀取層 `firestoreLite.js`（2026-12-22 起，取代 Firebase SDK）**：規則是公開唯讀，前端直接打 Firestore REST，介面仍是 `window.db`＋`window.firebaseModules`（`getDoc`／`getDocs`…），呼叫端不用改
   - **不觸發預檢**：不帶自訂標頭、內容型別是 fetch 預設的 text/plain。SDK 每次都帶標頭，第一輪讀取要先等一次 OPTIONS（約 1 秒），另外多載約 51 KB。這種寫法不是官方文件保證的用法，失敗會自動改用 `application/json` 標準寫法再試一次；**不可在 `send` 加標頭**（測試會擋）
   - **自動合併**：同一個 microtask 內的 `getDoc` 併成一次 `batchGet`（實測 5 份合併約 0.56 秒、各自讀中位數約 1.3 秒）。體積大的集合列在 `BIG`，自成一批，不拖住小文件。合併批次被拒時逐份重讀，只有出問題的那份報錯
@@ -653,7 +659,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - **專案是 Blaze（即付即用），不是 Spark**（Firebase Console 專案總覽可見）。免費額度：儲存 1 GiB、讀取 5 萬次/天等；**超過不會停擺而是開始計費**（單價見 Google Cloud 價目，本手冊不記數字以免過期）。單欄位索引設定上限 1,000 個（開帳單的專案）。
 - **儲存量要連索引一起算**：Firestore 預設替每個欄位（含 map 裡每個子欄位、整個 map 值）建遞增＋遞減索引、陣列建 array-contains。我們的文件是深層巢狀數值，2026-10-19 依官方 storage-size 規則逐份估算：資料 25 MiB、**索引約 157 MiB**（`wolves_player_games` 單場一份資料 19 KB、索引約 305 KB）。照此每季約 +139 MiB，約 6 季後會超過免費額度。
 - **已處理：所有集合都設 `*` 索引豁免**（見下節），每季增量估計降到約 16～19 MiB（≈ 只剩資料本身）。
-- 讀取次數：前端開站只讀近期快照（全隊＋球員各約 3 份），需要整季時才讀整個當季 collection（約 120 份）；逐場用 bundle（一份 = 1 次讀取）。個人用量離 50,000/天 很遠。
+- 讀取次數：前端開站只讀近期快照（全隊＋球員各約 3 份），選日期只多讀幾份、走勢每人讀一次該集合的整季（季末約 150 份以上），少數情況才兩個集合整季都讀；逐場用 bundle（一份 = 1 次讀取）。個人用量離 50,000/天 很遠。
 - 實際儲存量：服務帳戶無 Monitoring 權限，需用自己的帳號到 Google Cloud Console → 監控 → Metrics Explorer → 資源「Firestore Database」的 storage 指標查看。
 
 ### Firestore 索引豁免（2026-10-19 起）
@@ -779,7 +785,7 @@ wolves_player_history/{season}_{type}    例：2023-24_playoffs
 - **Splits 對手篩選**（`SplitsTab.js`）：例行賽期間列「對手」下拉（三碼＋場數），沿用既有期間子集；選了會提示單季樣本少並連到該隊近三季對戰頁。季後賽用系列賽選單，不顯示
 
 ### 走勢 Modal（`HistoryModal.js`）
-- 只有「當季走勢」（每日快照逐筆的累積值，「近 N 筆」每筆是一份快照、不一定是一場比賽）；跨賽季比較改由「跨季」章節負責，Modal 底部有說明
+- 只有「當季走勢」（由 `loadTrendDocs` 自己讀，載入中與失敗重試都在視窗內；每日快照逐筆的累積值，「近 N 筆」每筆是一份快照、不一定是一場比賽）；跨賽季比較改由「跨季」章節負責，Modal 底部有說明
 - 當季的賽別預設沿用刊頭例行／季後（`seasonTypeView`；沒有時才用 `getSeasonPhase()`：美東 10/20～4/15 例行、4/16～6/20 季後）；歷史模式不分賽別；Esc 關閉
 
 ### 指標命名對照（2026-10 命名精準度修正）

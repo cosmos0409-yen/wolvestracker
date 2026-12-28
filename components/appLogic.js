@@ -95,6 +95,28 @@
     // 當季的球隊／球員快照是兩個查詢，先後到達：手上沒有這一份、而目前這一段還沒兩邊都到齊 → 還在載入，不可當成沒有資料
     const seqPending = ({ isHistory, count, stage, stageReady }) => !isHistory && count === 0 && stageReady < stage;
 
+    // ── 選「截至日期」：只讀那天附近的快照，不讀整季（2026-12-28 起；整季 57 份就有 32 MB）──
+    // 已讀的近期快照（連續的一段）是否已含該日的「當期＋前一期」（同賽別）；是就不必再讀
+    const dateCovered = (docs, date, label) => {
+        const seq = currentSeq(docs, label), i = seq.findIndex(d => d.date <= date);
+        if (i === -1) return false;
+        // 只有一份、但更早已是另一個賽別（季後賽第一天）：真的沒有前一期，不必再往前找
+        return i + 1 < seq.length || (docs || []).some(d => d.date < seq[i].date && d.seasonType !== label);
+    };
+    // 依序嘗試的起始日：往前 2 天 → 14 天（資料沒變的日子不寫快照，全明星週會隔好幾天）→ 季初。早於季初回空陣列
+    const DATE_WINDOWS = [2, 14];
+    const dateWindowStarts = (date, since) => {
+        if (!DATE_RE.test(date || '') || date < since) return [];
+        const back = (n) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+        return [...new Set([...DATE_WINDOWS.map(back).map(s => (s > since ? s : since)), since])];
+    };
+    // 近期快照＋日期附近的快照（同一天只留一份），新到舊
+    const mergeSnaps = (docs, extra) => {
+        if (!extra || !extra.length) return docs || [];
+        const have = new Set((docs || []).map(d => d.date));
+        return [...(docs || []), ...extra.filter(d => !have.has(d.date))].sort((a, b) => (a.date < b.date ? 1 : -1));
+    };
+
     // 頭像列的球員名單：stats ∪ base（開季初 Synergy 尚未釋出時 stats 為空），依該份快照的輪換強度遞減。
     // 不用硬寫的先發名單（一份名單不可能同時對多個賽季正確，每次交易還要手改）。
     // 有 base 用場均分鐘；沒有（2025-26 早期快照）退回每場進攻總球權。尺度在「整份快照」擇一，不逐人混用
@@ -236,7 +258,7 @@
     };
 
     window.AppLogic = {
-        HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, currentSeq, seqPending, rosterOrder, loadedSeasonKey,
+        HISTORY_CATS, normalizeHistoryPlayer, seqIndex, pickView, seasonStatus, currentSeq, seqPending, dateCovered, dateWindowStarts, mergeSnaps, rosterOrder, loadedSeasonKey,
         defenseMissing, salaryBadge, futureGames, playinSummary, luDefType, patchLu, patchCmp, latestOfType, homeSwap, withShotProfile, teamStatus,
     };
 })();

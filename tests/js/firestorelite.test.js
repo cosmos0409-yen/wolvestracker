@@ -85,6 +85,45 @@ test('範圍查詢：條件組成 runQuery、回傳 docs／size；欄位查詢�
     await assert.rejects(M.getDocs(M.query(M.collection(w.db, 's'), M.where('date', '==', 'x'))), e => e.code === 'invalid-argument');
 });
 
+test('只取部分欄位：select 組進 runQuery，球員名用反引號包起來；沒給就讀整份', async () => {
+    const log = [];
+    const w = load({ fetch: async (url, opt) => { log.push(JSON.parse(opt.body).structuredQuery); return res([]); } });
+    const M = w.firebaseModules;
+    assert.deepEqual([M.fieldPath('tracking', 'P.J. Tucker'), M.fieldPath('stats', 'LaMelo Ball'), M.fieldPath('base', 'a`b'), M.fieldPath('tracking')],
+        ['tracking.`P.J. Tucker`', 'stats.`LaMelo Ball`', 'base.`a\\`b`', 'tracking']);
+    await M.getDocs(M.query(M.collection(w.db, 's'), M.where(M.documentId(), '>=', '2026-12-19'), M.select('seasonType', 'tracking')));
+    await M.getDocs(M.query(M.collection(w.db, 's'), M.where(M.documentId(), '>=', '2026-12-19')));
+    assert.deepEqual(plain(log[0].select), { fields: [{ fieldPath: 'seasonType' }, { fieldPath: 'tracking' }] });
+    assert.equal(log[0].where.compositeFilter.filters.length, 1);
+    assert.equal(log[1].select, undefined);
+});
+
+test('走勢視窗 loadTrendDocs：只取這個人的走勢類別、同一人只讀一次、失敗不留快取', async () => {
+    const log = []; let fail = true;
+    const w = load({ fetch: async (url, opt) => {
+        if (fail) return res([{ error: { status: 'PERMISSION_DENIED', message: 'x' } }], 403);
+        log.push(JSON.parse(opt.body).structuredQuery);
+        return res(['2026-12-20', '2026-12-21'].map(d => ({ document: { name: `${NAME}/wolves_player_stats/${d}`, fields: { seasonType: { stringValue: '例行賽' } } } })));
+    } });
+    await assert.rejects(w.loadTrendDocs('PLAYER', 'Rudy Gobert'), e => e.code === 'permission-denied');
+    fail = false;
+    const [a, b] = await Promise.all([w.loadTrendDocs('PLAYER', 'Rudy Gobert'), w.loadTrendDocs('PLAYER', 'Rudy Gobert')]);
+    assert.equal(a, b);
+    assert.deepEqual(plain(a.map(x => x.date)), ['2026-12-21', '2026-12-20']);
+    await w.loadTrendDocs('TEAM', 'Rudy Gobert');
+    assert.equal(log.length, 2);
+    assert.deepEqual(log[0].select.fields.map(f => f.fieldPath), ['seasonType', ...['stats', 'tracking', 'shooting', 'clutch', 'defense'].map(c => c + '.`Rudy Gobert`')]);
+    assert.deepEqual([log[1].from[0].collectionId, ...log[1].select.fields.map(f => f.fieldPath)], ['wolves_team_stats', 'seasonType', 'stats', 'tracking', 'shooting', 'clutch', 'defense']);
+});
+
+test('走勢視窗的類別：開走勢用到的 source 都在 TREND_CATS（漏了就會顯示沒有快照）', () => {
+    const dir = path.join(__dirname, '..', '..', 'components'), w = load();
+    const app = fs.readFileSync(path.join(dir, 'App.js'), 'utf8');
+    const used = [...app.matchAll(/source="([a-z]+)"/g)].map(m => m[1]);
+    assert.ok(used.length);
+    for (const s of [...used, 'stats', 'tracking']) assert.ok(w.TREND_CATS.includes(s), s);
+});
+
 test('首頁預先讀取：接手一次、之後重新讀；失敗或過久就照常讀；載入後才加的一批也接得到', async () => {
     const log = [], store = { 'x/1': { v: { integerValue: '2' } }, 'x/9': { v: { integerValue: '2' } } };
     const batch = (id, t = Date.now()) => ({ paths: [`x/${id}`], p: Promise.resolve([found(`x/${id}`, { v: { integerValue: '1' } })]), t });

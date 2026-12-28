@@ -86,10 +86,11 @@ const App = () => {
     const splitsBundle = !isHistoryMode ? [window.CURRENT_SEASON, seasonTypeView]
         : (curOpt && curOpt.season ? [curOpt.season, curOpt.type] : [null, null]);
 
+    const stTypeLabel = seasonTypeView === 'regular' ? '例行賽' : '季後賽';
     // 主畫面快照（當季每日／歷史期末）與跨季比較、雷達疊加的載入；獨立整頁（首頁單場／薪資／對戰等）不白讀主畫面資料
     const mainActive = !route.ownPage;
-    const snaps = window.useSeasonSnapshots({ isCloud, selectedSeasonKey, setSelectedDate, pendingDateRef, enabled: mainActive });
-    const { teamHistory, playerHistory, historyLoading, curSnapReceived, snapError, snapFull, snapFullReady, compareCache,
+    const snaps = window.useSeasonSnapshots({ isCloud, selectedSeasonKey, selectedDate, typeLabel: stTypeLabel, setSelectedDate, pendingDateRef, enabled: mainActive });
+    const { teamHistory, playerHistory, teamDocs, playerDocs, dateReady, historyLoading, curSnapReceived, snapError, snapFull, snapFullReady, compareCache,
         loadHistoryByDocId, loadHistoryDoc, loadComparisonSeason } = snaps;
 
     // 賽程月曆的賽季：單場頁跟著那場比賽的賽季（直接開舊場次連結也對得上），其餘跟著刊頭所選賽季
@@ -131,20 +132,20 @@ const App = () => {
     }, [statusOpen]);
 
     // 當季依賽別過濾快照序列（歷史模式為單筆終點快照）；時光機日期＝selectedDate 或該賽別最新一天
-    const stTypeLabel = seasonTypeView === 'regular' ? '例行賽' : '季後賽';
-    const teamSeq = isHistoryMode ? teamHistory : L.currentSeq(teamHistory, stTypeLabel);
-    const playerSeq = isHistoryMode ? playerHistory : L.currentSeq(playerHistory, stTypeLabel);
-    const latestDate = (teamSeq[0] || playerSeq[0] || {}).date || '';
+    // teamDocs／playerDocs＝近期快照，選了日期時再併入那天附近的；最新日期與「近期夠不夠」只看近期快照（recent*）
+    const recentTeam = isHistoryMode ? teamHistory : L.currentSeq(teamHistory, stTypeLabel);
+    const recentPlayer = isHistoryMode ? playerHistory : L.currentSeq(playerHistory, stTypeLabel);
+    const teamSeq = isHistoryMode ? teamHistory : L.currentSeq(teamDocs, stTypeLabel);
+    const playerSeq = isHistoryMode ? playerHistory : L.currentSeq(playerDocs, stTypeLabel);
+    const latestDate = (recentTeam[0] || recentPlayer[0] || {}).date || '';
     const effectiveDate = selectedDate || latestDate;
     const teamIdx = L.seqIndex(teamSeq, effectiveDate, isHistoryMode);
     const playerIdx = L.seqIndex(playerSeq, effectiveDate, isHistoryMode);
     const pendingOf = (seq) => L.seqPending({ isHistory: isHistoryMode, count: seq.length, stage: snaps.snapStage, stageReady: snaps.snapStageReady });
-    // 何時要多讀快照（見 useSeasonSnapshots 的分段）：選了日期、開了走勢視窗 → 整季；
-    // 目前賽別在已讀的範圍裡不足兩份 → 往下一段（3 天 → 10 天 → 整季），要等這一段兩個集合都到齊才判斷
-    const needFullSnap = !isHistoryMode && !snapFull && curSnapReceived && (!!selectedDate || !!selectedCard);
+    // 何時要多讀快照（見 useSeasonSnapshots 的分段）：目前賽別在已讀的範圍裡不足兩份 → 往下一段（3 天 → 10 天 → 整季），
+    // 要等這一段兩個集合都到齊才判斷。選日期只讀那天附近、走勢視窗只讀需要的欄位，都不讀整季
     const needMoreSnap = !isHistoryMode && !snapFull && snaps.snapStageReady === snaps.snapStage
-        && teamSeq.length < 2 && playerSeq.length < 2;
-    useEffect(() => { if (needFullSnap) snaps.setSnapFull(); }, [needFullSnap]);
+        && recentTeam.length < 2 && recentPlayer.length < 2;
     useEffect(() => { if (needMoreSnap) snaps.moreSnaps(); }, [needMoreSnap]);
 
     const isTeamView = viewMode === 'TEAM';
@@ -161,6 +162,9 @@ const App = () => {
     const selTag = viewMode === 'PLAYER' ? window.tagOfMeta(selectedMeta) : '';
     // normalizeHistoryPlayer 會注入 playerId 等 metadata，「有沒有防守資料」要排除它們
     const hasDefenseData = window.hasRealData(currentDefense);
+    // 選的那天沒有防守數據：要找「離那天最近、有防守數據的快照」才需要整季
+    const needFullSnap = !isHistoryMode && !snapFull && !!selectedDate && dateReady && activeTab === 'defense' && viewSeq.length > 0 && !hasDefenseData;
+    useEffect(() => { if (needFullSnap) snaps.setSnapFull(); }, [needFullSnap]);
     const defenseMissing = L.defenseMissing({ hasData: hasDefenseData, isHistory: isHistoryMode, viewMode, seq: viewSeq, idx: viewIdx,
         player: selectedPlayer, typeLabel: stTypeLabel, date: effectiveDate, season: window.CURRENT_SEASON });
 
@@ -223,7 +227,7 @@ const App = () => {
     };
 
     // 頭像列的球員名單（依輪換強度排序，規則見 AppLogic.rosterOrder）
-    const availablePlayers = useMemo(() => L.rosterOrder(playerSeq[playerIdx]), [playerHistory, playerIdx, seasonTypeView, isHistoryMode]);
+    const availablePlayers = useMemo(() => L.rosterOrder(playerSeq[playerIdx]), [playerDocs, playerIdx, seasonTypeView, isHistoryMode]);
 
     // 目前名單屬於哪一季（當季快照的 date 是日期字串、歷史快照是賽季標籤）
     const loadedSeasonKey = () => L.loadedSeasonKey(playerHistory, SEASON_OPTIONS);
@@ -293,8 +297,8 @@ const App = () => {
         && (cloudConnecting || historyLoading || (teamHistory.length === 0 && playerHistory.length === 0 && isCloud)
             || (!isHistoryMode && !snapFullReady && teamSeq.length === 0 && playerSeq.length === 0)
             || pendingOf(viewSeq)   // 另一份先到了，但目前看的這一份還沒到
-            // 選了日期但整季還沒到：手上只有近期快照，硬顯示會把最新一天的數字標成所選日期
-            || (!isHistoryMode && !!selectedDate && !snapFullReady));
+            // 選了日期但那天附近的還沒到：手上只有近期快照，硬顯示會把最新一天的數字標成所選日期
+            || !dateReady);
 
     // 載入骨架：與新版「區塊標題 + 細線數據表」同形狀，載入完成時版面不跳動
     const SkeletonBlock = () => (
@@ -1069,7 +1073,7 @@ const App = () => {
                 cardInfo={selectedCard} onClose={() => setSelectedCard(null)}
                 viewMode={viewMode} viewSide={viewSide} selectedPlayer={selectedPlayer} playerTag={selTag}
                 isHistoryMode={isHistoryMode} seasonTypeView={seasonTypeView}
-                history={viewMode === 'TEAM' ? teamHistory : playerHistory} />}
+                history={isHistoryMode || snapFullReady ? (isTeamView ? teamHistory : playerHistory) : null} />}
 
             {window.CommandPalette && <window.CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} metrics={paletteMetrics} onMetric={goMetric} />}
             {window.QuoteBasket && <window.QuoteBasket />}

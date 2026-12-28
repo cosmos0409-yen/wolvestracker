@@ -18,9 +18,34 @@
         return !!window.isCloudEnabled;
     };
 
+    // 當季每日快照的範圍讀取（doc id＝日期）；fields＝只取這些欄位（省略＝整份）。回傳新到舊
+    const readSnaps = async (name, since, until, fields) => {
+        const { collection, getDocs, query, where, documentId, select } = window.firebaseModules;
+        const snap = await getDocs(query(collection(window.db, name), where(documentId(), '>=', since), where(documentId(), '<=', until),
+            ...(fields ? [select(...fields)] : [])));
+        return snap.docs.map(d => ({ ...d.data(), date: d.id })).sort((a, b) => (a.date < b.date ? 1 : -1));
+    };
+
+    // 走勢視窗（HistoryModal）的整季資料：只取這個實體的走勢類別，整季約 1.3 MB（整份讀要 32 MB）。
+    // 五類一次讀完、同頁面共用：換看同一人的其他卡片不必再讀。卡片的 source 有新類別要加進 TREND_CATS。失敗往上拋、不留快取
+    const TREND_CATS = ['stats', 'tracking', 'shooting', 'clutch', 'defense'];
+    window.loadTrendDocs = function (viewMode, player) {
+        if (!window.db || !window.firebaseModules) return Promise.reject(new Error('Firestore 未就緒'));
+        const team = viewMode === 'TEAM', key = team ? 'TEAM' : `P:${player}`;
+        const mem = (window.__trendMem = window.__trendMem || {});
+        if (mem[key]) return mem[key];
+        const { fieldPath } = window.firebaseModules;
+        const p = readSnaps(team ? 'wolves_team_stats' : 'wolves_player_stats', window.SNAPSHOT_SINCE, window.SNAPSHOT_UNTIL,
+            ['seasonType', ...TREND_CATS.map(c => (team ? c : fieldPath(c, player)))]);
+        p.catch(() => { if (mem[key] === p) delete mem[key]; });
+        return (mem[key] = p);
+    };
+    window.TREND_CATS = TREND_CATS;
+
     // selectedSeasonKey：'current'＝當季 getDocs 範圍查詢；其他＝歷史期末快照 getDoc（＋Cache hist）。
     // 換賽季時把 selectedDate 設成 pendingDateRef（網址帶的日期，首次載入用）或清空（回到最新日）
-    window.useSeasonSnapshots = function ({ isCloud, selectedSeasonKey, setSelectedDate, pendingDateRef, enabled = true }) {
+    // selectedDate／typeLabel（'例行賽'／'季後賽'）：選了日期時另讀那天附近的快照（teamDocs／playerDocs、dateReady）
+    window.useSeasonSnapshots = function ({ isCloud, selectedSeasonKey, selectedDate, typeLabel, setSelectedDate, pendingDateRef, enabled = true }) {
         const SEASON_OPTIONS = window.SEASON_OPTIONS || [];
         const L = window.AppLogic;
         const [teamHistory, setTeamHistory] = useState([]);
@@ -32,7 +57,7 @@
         const [snapError, setSnapError] = useState(null);   // 當季快照讀取失敗訊息
         // 當季快照分段讀（第一屏只需要「當期＋前一期」）：0＝近 3 天、1＝近 10 天、2＝整季（SNAPSHOT_STAGES）。
         // 整季約 120 份、首次傳輸近 9 MB，每次開站都整包讀會拖慢手機首屏，也吃 Firestore 每日讀取額度。
-        // 由 App 判斷何時往下一段（moreSnaps）或直接要整季（setSnapFull）
+        // 由 App 判斷何時往下一段（moreSnaps）或直接要整季（setSnapFull）。選日期與走勢視窗不讀整季（2026-12-28 起）
         const FULL = window.SNAPSHOT_STAGES.length;
         const [snapStage, setSnapStage] = useState(0);
         const snapFull = snapStage >= FULL;
@@ -150,6 +175,38 @@
             return () => { cancelled = true; };
         }, [selectedSeasonKey, isCloud, snapStage, enabled]);
 
+        // 選了日期：近期快照沒有涵蓋就只讀那天附近（L.dateWindowStarts 依序放寬，兩個集合都湊到「同賽別兩份」為止）。
+        // 沒選日期時絕不混入這些舊快照，否則「前一期」會變成很久以前那份
+        const [dateWin, setDateWin] = useState({ key: '', team: [], player: [] });
+        const isCurrent = selectedSeasonKey === 'current';
+        const dateKey = isCurrent && selectedDate ? `${selectedDate}|${typeLabel}` : '';
+        const dateCovered = !!dateKey && L.dateCovered(teamHistory, selectedDate, typeLabel) && L.dateCovered(playerHistory, selectedDate, typeLabel);
+        const winOn = !!dateKey && dateWin.key === dateKey;
+        const dateReady = !dateKey || snapFullReady || dateCovered || winOn;
+        // 日期落在正在讀的這一段裡就等它到，確定不夠才另外讀；早於這一段則同時讀
+        const wantWin = enabled && isCloud && !dateReady && !snapFull
+            && (snapStageReady === snapStage || selectedDate < window.snapshotWindowStart(window.SNAPSHOT_STAGES[snapStage]));
+        useEffect(() => {
+            if (!wantWin) return;
+            let cancelled = false;
+            (async () => {
+                let team = [], player = [];
+                for (const since of L.dateWindowStarts(selectedDate, window.SNAPSHOT_SINCE)) {
+                    [team, player] = await Promise.all([readSnaps('wolves_team_stats', since, selectedDate), readSnaps('wolves_player_stats', since, selectedDate)]);
+                    if (cancelled) return;
+                    if (L.dateCovered(team, selectedDate, typeLabel) && L.dateCovered(player, selectedDate, typeLabel)) break;
+                }
+                if (!cancelled) setDateWin({ key: dateKey, team, player });
+            })().catch((e) => {   // 退回讀整季；真的連不上時由整季那條路徑顯示錯誤
+                if (cancelled) return;
+                console.warn('snapshot date window failed, loading full season', e);
+                setSnapFull();
+            });
+            return () => { cancelled = true; };
+        }, [wantWin, dateKey]);
+        const teamDocs = useMemo(() => (winOn ? L.mergeSnaps(teamHistory, dateWin.team) : teamHistory), [teamHistory, winOn, dateWin]);
+        const playerDocs = useMemo(() => (winOn ? L.mergeSnaps(playerHistory, dateWin.player) : playerHistory), [playerHistory, winOn, dateWin]);
+
         // 依 docId 載入並 normalize，結果存入 compareCache（記憶體層，單次瀏覽內不失效）
         const loadHistoryByDocId = async (docId) => {
             if (!docId) return null;
@@ -177,12 +234,7 @@
             // 兩邊都要有才用記憶體裡的序列：剛進頁時全隊快照先到、球員快照還沒到，只拿一邊會把「球員欄全 —」快取起來
             if (!team || !player) {
                 if (!window.db || !window.firebaseModules) throw new Error('Firestore 未就緒');
-                const { collection, getDocs, query, where, documentId } = window.firebaseModules;
-                const read = async (name, since) => {
-                    const snap = await getDocs(query(collection(window.db, name),
-                        where(documentId(), '>=', since), where(documentId(), '<=', window.SNAPSHOT_UNTIL)));
-                    return L.latestOfType(snap.docs.map(d => ({ ...d.data(), date: d.id })), label);
-                };
+                const read = async (name, since) => L.latestOfType(await readSnaps(name, since, window.SNAPSHOT_UNTIL), label);
                 for (const since of [...new Set([...window.SNAPSHOT_STAGES.map(n => window.snapshotWindowStart(n)), window.SNAPSHOT_SINCE])]) {
                     [team, player] = await Promise.all([read('wolves_team_stats', since), read('wolves_player_stats', since)]);
                     if (team || player || since === window.SNAPSHOT_SINCE) break;
@@ -199,7 +251,7 @@
         };
 
         return {
-            teamHistory, playerHistory, historyLoading, curSnapReceived, snapError, snapFull, setSnapFull, snapFullReady, snapStage, snapStageReady, moreSnaps,
+            teamHistory, playerHistory, teamDocs, playerDocs, dateReady, historyLoading, curSnapReceived, snapError, snapFull, setSnapFull, snapFullReady, snapStage, snapStageReady, moreSnaps,
             compareCache, loadHistoryByDocId, loadHistoryDoc, loadComparisonSeason,
         };
     };

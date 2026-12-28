@@ -32,6 +32,7 @@
 ## Firestore 與快取
 - 新集合必做兩件事：`firestore.rules` 加 read 規則並發佈（漏了會 `Missing or insufficient permissions`）、Console 加 `*` 索引豁免（服務帳號改不了）→「Firebase 設定」
 - 只能 doc id 升冪範圍／`getDoc`／整集合讀（欄位查詢、`orderBy desc`、`limitToLast` 會被拒）；讀取層 `firestoreLite.js`（無 SDK）不可加請求標頭；錯誤要接住、讀取 effect 必等 `isCloud`
+- 不可為了單一功能讀整季快照（一季 32 MB 以上）：選日期走 `dateWin`、走勢走 `loadTrendDocs`（新的 `source` 加進 `TREND_CATS`）；要整季的某幾欄用讀取層的 `select` →「效能與無障礙」
 - 前端資料快取一律 `window.Cache`（不自己 `localStorage.setItem`）：清理或新增前端要讀的單場欄位 → `CACHE_NS.gc.ver` +1；重建舊賽季 bundle → `gb` +1；歷史快照回補 → `hist` +1；Blueprint `--force` 重抓 → `bp` +1 →「localStorage 快取」
 
 ## 前端
