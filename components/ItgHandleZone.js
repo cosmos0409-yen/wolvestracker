@@ -23,6 +23,7 @@
     const useItg = (season, type, lite = false) => {
         const key = `${season}_${type}`;
         const [st, setSt] = useState({ key: null, v: undefined });
+        const tick = window.useRetryTick();
         useEffect(() => {
             let off = false;
             if (!season || !window.loadItg) { setSt({ key, v: null }); return; }
@@ -30,7 +31,7 @@
             (lite ? window.loadItgLite : window.loadItg)(season, type).then(v => { if (!off) setSt({ key, v: v || null }); })
                 .catch(e => { console.error('itg load fail', e); if (!off) setSt({ key, v: null }); });
             return () => { off = true; };
-        }, [key]);
+        }, [key, tick]);
         return st.key === key ? st.v : undefined;
     };
 

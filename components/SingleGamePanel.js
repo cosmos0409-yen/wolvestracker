@@ -22,6 +22,7 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
     const [selectedDate, setSelectedDate] = useState(dates.length ? dates[dates.length - 1] : '');
     const [doc, setDoc] = useState(undefined); // undefined=載入中, null=無, obj=資料
     const [teamDoc, setTeamDoc] = useState(null); // 全隊單場（收合時的比分）
+    const [loadErr, setLoadErr] = useState(null), [attempt, setAttempt] = useState(0);
 
     // 賽別切換後索引換一份：原選的日期不在新清單裡 → 跳到新清單最後一場
     const lastDate = dates.length ? dates[dates.length - 1] : '';
@@ -34,15 +35,15 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
     useEffect(() => {
         if (!selectedDate || !window.db || !window.firebaseModules || !window.loadGameDocs) return;
         let cancelled = false;
-        setDoc(undefined); setTeamDoc(null);
+        setDoc(undefined); setTeamDoc(null); setLoadErr(null);
         window.loadGameDocs(selectedDate)
             .then(docs => { if (!cancelled) { setTeamDoc((docs && docs.team) || null); setDoc(docs ? (docs[side] || null) : null); } })
             .catch(e => {
                 console.error('single game fetch fail', side, selectedDate, e);
-                if (!cancelled) setDoc(null);
+                if (!cancelled) setLoadErr(e);
             });
         return () => { cancelled = true; };
-    }, [selectedDate, side]);
+    }, [selectedDate, side, attempt]);
 
     if (!dates.length) return null;
 
@@ -76,6 +77,7 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
                 {line && <span className="whitespace-nowrap">{line}</span>}
                 {gameLink}
             </div>
+            {loadErr && <div className="mt-2"><window.UI.LoadFail what="單場資料" err={loadErr} onRetry={() => setAttempt(n => n + 1)} /></div>}
             <window.UI.MoreBtn open={false} onClick={toggle}>展開單場數據（選場次、看 Tracking 與投籃）</window.UI.MoreBtn>
         </window.UI.Section>
     );
@@ -95,7 +97,8 @@ const SingleGamePanel = ({ viewMode, playerName, playerId, viewSide, gamesIndex 
                 </select>
                 {gameLink}
             </>}>
-            {doc === undefined && <div className="py-6 text-center text-sm text-slate-500 animate-pulse">載入單場資料中…</div>}
+            {loadErr && <window.UI.LoadFail what="單場資料" err={loadErr} onRetry={() => setAttempt(n => n + 1)} />}
+            {doc === undefined && !loadErr && <div className="py-6 text-center text-sm text-slate-500 animate-pulse">載入單場資料中…</div>}
             {doc !== undefined && groups.length === 0 && (
                 <div className="py-6 text-center text-sm text-slate-500">
                     {viewMode === 'PLAYER' ? `${playerName} 該場無${panelSide === 'offensive' ? '進攻' : '防守'}端單場資料` : `該場無${panelSide === 'offensive' ? '進攻' : '防守'}端單場資料`}

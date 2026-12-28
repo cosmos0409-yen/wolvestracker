@@ -21,19 +21,22 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
     const [lu, setLu] = useState({});      // { 'season_type': doc|null }
     const [snaps, setSnaps] = useState({}); // { 'season_type': { player }|null }
     const [games, setGames] = useState({}); // { 'season_type_pid': games[] }
+    // 任一份讀取失敗：不寫進上面的狀態（寫成 null 會被當成「沒有資料」），改在上方提示；重試只補讀還缺的
+    const [loadErr, setLoadErr] = useState(null), [attempt, setAttempt] = useState(0);
+    const failed = (what, off) => (e) => { console.error('compare load fail', what, e); if (!off()) setLoadErr(e); };
+    const retry = () => { setLoadErr(null); setAttempt(n => n + 1); };
     const keyA = `${seasonA}_${typ}`, keyB = `${seasonB}_${typ}`;
     useEffect(() => {
         let off = false;
         [...new Set([keyA, keyB])].forEach(k => {
-            if (k in lu) return;
             const [s, t] = k.split('_');
-            window.loadLineups(s, t).then(v => { if (!off) setLu(m => ({ ...m, [k]: v || null })); })
-                .catch(() => { if (!off) setLu(m => ({ ...m, [k]: null })); });
-            if (loadSnap) loadSnap(s, t).then(v => { if (!off) setSnaps(m => ({ ...m, [k]: v || null })); })
-                .catch(e => { console.warn('compare snap fail', k, e); if (!off) setSnaps(m => ({ ...m, [k]: null })); });
+            if (!(k in lu)) window.loadLineups(s, t).then(v => { if (!off) setLu(m => ({ ...m, [k]: v || null })); })
+                .catch(failed(k, () => off));
+            if (loadSnap && !(k in snaps)) loadSnap(s, t).then(v => { if (!off) setSnaps(m => ({ ...m, [k]: v || null })); })
+                .catch(failed(k, () => off));
         });
         return () => { off = true; };
-    }, [keyA, keyB]);
+    }, [keyA, keyB, attempt]);
 
     // 球員名單（該季組合文件的球員，依總上場分鐘排序）
     const poolOf = (k) => {
@@ -60,10 +63,12 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         let off = false;
         [[gKeyA, seasonA, idA], [gKeyB, seasonB, idB]].forEach(([k, s, id]) => {
             if (!k || k in games) return;
-            window.loadSeasonGames(s, typ, 'PLAYER', id).then(r => { if (!off) setGames(m => ({ ...m, [k]: (r.games || []).slice().sort((x, y) => (x.date < y.date ? -1 : 1)) })); });
+            window.loadSeasonGames(s, typ, 'PLAYER', id).then(r => { if (!off) setGames(m => ({ ...m, [k]: (r.games || []).slice().sort((x, y) => (x.date < y.date ? -1 : 1)) })); })
+                .catch(failed(k, () => off));
         });
         return () => { off = true; };
-    }, [gKeyA, gKeyB]);
+    }, [gKeyA, gKeyB, attempt]);
+    useEffect(() => { if (loadErr) retry(); }, [gKeyA, gKeyB]);   // 換了球員：舊的失敗訊息不留，順便補讀還缺的
     // 全隊逐場（只在篩選期間時讀）：在場／不在場的場次範圍依全隊（含該員沒上場的場次），同總覽 GameAgg.onOff
     const [teamGames, setTeamGames] = useState({}); // { 'season_type': games[] }
     const needTeam = kind !== 'all';
@@ -74,10 +79,10 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
             if (k in teamGames) return;
             const [s, t] = k.split('_');
             window.loadSeasonGames(s, t, 'TEAM').then(r => { if (!off) setTeamGames(m => ({ ...m, [k]: r.games || [] })); })
-                .catch(() => { if (!off) setTeamGames(m => ({ ...m, [k]: [] })); });
+                .catch(failed(k, () => off));
         });
         return () => { off = true; };
-    }, [keyA, keyB, needTeam]);
+    }, [keyA, keyB, needTeam, attempt]);
 
     const seasons = [...new Set([window.CURRENT_SEASON, ...(window.HISTORY_SEASONS || [])])];
     const tokenOf = (p) => p ? window.UrlState.playerToken(p.id, p.name) : '';
@@ -91,6 +96,8 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
         </header>
     );
     const loadingLists = !(keyA in lu) || !(keyB in lu);
+    const failNote = loadErr ? <UI.LoadFail what="比較資料" err={loadErr} onRetry={retry} /> : null;
+    if (loadingLists && loadErr) return <div className="pb-10">{header}{failNote}</div>;
     if (loadingLists) return <div className="pb-10">{header}<div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入球員名單…</div></div>;
     if (!pA || !pB) return (
         <div className="pb-10">{header}
@@ -278,7 +285,8 @@ const ComparePage = ({ a = '', b = '', sa = '', sb = '', type = '', per = '', pd
                     </span></span>
             </div>
             {small && <div className="mt-3"><UI.Note tone="warn">樣本小：{gA.length < gB.length ? pA.short : pB.short} 只有 {Math.min(gA.length, gB.length)} 場（{periodLabel}），數字僅供參考。</UI.Note></div>}
-            {!ready ? <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入逐場資料…</div> : (gA.length === 0 || gB.length === 0) ? (
+            {failNote && <div className="mt-3">{failNote}</div>}
+            {!ready ? loadErr ? null : <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入逐場資料…</div> : (gA.length === 0 || gB.length === 0) ? (
                 <div className="mt-4"><UI.Note>{gA.length === 0 ? pA.short : pB.short} 在這個期間沒有比賽。</UI.Note></div>
             ) : (<>
                 <UI.TabBar ariaLabel="比較頁分頁" tabs={CMP_TABS} value={tabKey} onChange={(k) => onChange({ tab: k === 'key' ? '' : k })} bleed className="mt-6 mb-4" />

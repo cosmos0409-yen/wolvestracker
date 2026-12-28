@@ -47,7 +47,7 @@ window.cleanGameDoc = function (d) {
         ...(d.players ? { players: each(d.players) } : {}), ...(d.oppPlayers ? { oppPlayers: each(d.oppPlayers) } : {}) };
 };
 
-// viewMode='TEAM' 免 playerId；'PLAYER' 需傳 playerId
+// viewMode='TEAM' 免 playerId；'PLAYER' 需傳 playerId。文件不存在回空陣列；讀取失敗往上拋（呼叫端顯示 UI.LoadFail）
 // 已結束賽季的逐場 bundle 不會再變：走 localStorage 快取（Cache gb，30 天）；並發請求共用同一 Promise（in-flight 去重）
 window.loadSeasonGames = function (season, type, viewMode, playerId) {
     if (!window.db || !window.firebaseModules) return Promise.resolve({ games: [] });
@@ -79,7 +79,7 @@ window.loadSeasonGames = function (season, type, viewMode, playerId) {
         return { games };
     }).catch(e => {
         console.error('bundle load fail', cacheKey, e);
-        return { games: [] };
+        throw e;   // 往上拋：吞成空陣列，畫面會把斷線說成「沒有資料」，跨季排名也會默默少一季
     }).finally(() => { if (inflight[cacheKey] === p) delete inflight[cacheKey]; });
     return (inflight[cacheKey] = p);
 };

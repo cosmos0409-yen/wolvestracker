@@ -21,9 +21,11 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     const [boxSide, setBoxSide] = useState('MIN');
     const [oppOpen, setOppOpen] = useState(null);   // 對手 Box Score 展開的球員 personId（只有本場數據一行，不寫網址）
     const [avgCache, setAvgCache] = useState({});     // {playerId: aggregate|null}（null=無 bundle）
+    const [avgErr, setAvgErr] = useState({});         // {playerId: Error}（讀取失敗；和 null＝沒有更早的比賽分開）
     const [vsWho, setVsWho] = useState(null);
     const [shotWho, setShotWho] = useState('TEAM');
     const [shots, setShots] = useState(undefined);    // undefined=載入中, null=無文件, []=該場無點位
+    const [shotsErr, setShotsErr] = useState(null), [shotsTry, setShotsTry] = useState(0);
     const boxRef = React.useRef(null);
     const avgInflight = React.useRef({});
     const dateRef = React.useRef(date);
@@ -44,7 +46,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         if (!window.db || !window.firebaseModules) return;
         let cancelled = false;
         setDocs(undefined); setLoadErr(null); setBoxSide('MIN'); setShots(undefined);
-        setAvgCache({}); avgInflight.current = {};   // 季平均是「這場之前」，換場次要重算
+        setAvgCache({}); setAvgErr({}); avgInflight.current = {};   // 季平均是「這場之前」，換場次要重算
         (async () => {
             try {
                 const v = await window.loadGameDocs(date);
@@ -61,12 +63,13 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     const season = window.seasonForDate(new Date(date + 'T12:00:00Z'));
     // 賽前預覽文件（只有當季；gamesData.loadPreview）：未開打場次的預覽模式＋賽程條「下一場」卡。undefined=載入中, null=沒有
     const [preview, setPreview] = useState(undefined);
+    const tick = window.useRetryTick();
     useEffect(() => {
         let cancelled = false;
         if (!window.loadPreview) { setPreview(null); return; }
         window.loadPreview(season).then(v => { if (!cancelled) setPreview(v || null); });
         return () => { cancelled = true; };
-    }, [season]);
+    }, [season, tick]);
     const pvGame = preview ? (preview.games || []).find(g => g.date === date) || null : null;
     // 賽別：有單場文件看文件；預覽模式看 GameID（004＝季後賽、005＝附加賽）
     const pvType = (g) => window.gameTypeOfId(g.id);
@@ -83,7 +86,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         window.loadGamesIndex(season, typeKey).then(g => { if (!cancelled) setIndexDoc(g); })
             .catch(e => { console.error('game index fail', e); if (!cancelled) setIndexDoc(x => x || []); });
         return () => { cancelled = true; };
-    }, [season, typeKey, docs === undefined]);
+    }, [season, typeKey, docs === undefined, tick]);
 
     // ── 灰狼球員：box 名單（personId）× players 文件（playerId）──
     const playersDoc = (docs && docs.player && docs.player.players) || {};
@@ -106,12 +109,18 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         if (!pid || avgCache[pid] !== undefined || avgInflight.current[`${season}_${avgType}_${pid}`] || !window.loadSeasonGames) return;
         avgInflight.current[`${season}_${avgType}_${pid}`] = true;   // 同一人只讀一次（多個區塊會同時要）
         const forDate = date;
+        setAvgErr(m => (m[pid] ? { ...m, [pid]: null } : m));
         window.loadSeasonGames(season, avgType, 'PLAYER', pid).then(({ games }) => {
             if (dateRef.current !== forDate) return;   // 已換到別場，丟掉舊結果
             const prior = (games || []).filter(g => g.date < date);
             setAvgCache(c => ({ ...c, [pid]: prior.length ? GA.aggregate(prior, null, 'TEAM') : null }));
+        }).catch(e => {
+            if (dateRef.current !== forDate) return;
+            delete avgInflight.current[`${season}_${avgType}_${pid}`];   // 重試要能再讀
+            setAvgErr(m => ({ ...m, [pid]: e }));
         });
     };
+    const avgFail = (pid) => avgErr[pid] ? <div className="mb-3"><UI.LoadFail what="季平均" err={avgErr[pid]} onRetry={() => ensureAvg(pid)} /></div> : null;
     // 展開的球員：網址 p 開頭是 ID 就用 ID 對（名字寫錯、改名都不影響），舊連結才比名字
     const tokenOf = (p) => window.UrlState.playerToken(p.pid, p.name);
     const wantPid = window.UrlState.tokenPlayerId(gamePlayer);
@@ -128,26 +137,13 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
     useEffect(() => {
         if (!docs || !window.db) return;
         let cancelled = false;
-        setShots(undefined);
-        (async () => {
-            const cache = (window.__shootTabCache = window.__shootTabCache || {});
-            const docId = `${shotWho}_${season}_${typeKey}`;
-            let v = cache[docId];
-            if (v === undefined) {
-                const { doc, getDoc } = window.firebaseModules;
-                try {
-                    const snap = await getDoc(doc(window.db, 'wolves_shotcharts', docId));
-                    if (snap.exists()) {
-                        const d = snap.data(), at = d.actionTypes || [], gd = d.gameDates || [];
-                        v = { shots: (d.shots || []).map(s => ({ x: s.x, y: s.y, made: s.made, dist: s.dist, zone: s.zone, action: at[s.a], gdate: gd[s.g] })), assisted: d.assisted || {} };
-                    } else v = null;
-                    cache[docId] = v;
-                } catch (e) { console.error('game shots fail', docId, e); v = null; }
-            }
-            if (!cancelled) setShots(v ? v.shots.filter(s => s.gdate === date) : null);
-        })();
+        setShots(undefined); setShotsErr(null);
+        const docId = `${shotWho}_${season}_${typeKey}`;
+        window.loadShotDoc(docId)   // 和投籃章節、對戰頁共用快取
+            .then(v => { if (!cancelled) setShots(v ? v.shots.filter(s => s.gdate === date) : null); })
+            .catch(e => { console.error('game shots fail', docId, e); if (!cancelled) setShotsErr(e); });
         return () => { cancelled = true; };
-    }, [shotWho, season, typeKey, date, !!docs]);
+    }, [shotWho, season, typeKey, date, !!docs, shotsTry]);
 
     // ── 指標中繼資料（名稱／原文／方向／中性）一律取 constants.js defs ──
     const ALL_DEFS = [window.SPLITS_BASE_DEF, ...(window.trackingDefs || []), ...(window.shootingDefs || []), ...(window.defenseDefs || [])].filter(Boolean);
@@ -647,6 +643,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
         };
         return (
             <div className="px-3 pb-3 pt-2 sm:pl-10">
+                {avgFail(p.pid)}
                 {line && (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-dashed border-white/15 px-2.5 py-2">
                         <p className="min-w-0 text-[12px] leading-relaxed text-slate-300">
@@ -947,6 +944,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                 <div className="mb-3 flex flex-wrap gap-1.5">{minPlayers.filter(p => p.adv).map(p => (
                     <UI.Chip key={p.pid || p.name} active={p.pid === vsPlayer.pid} onClick={() => setVsWho(p.name)}>{p.boxName}</UI.Chip>
                 ))}</div>
+                {avgFail(vsPlayer.pid)}
                 {avgAgg === null && <div className="mb-3"><UI.Note>本季沒有更早的逐場資料，無季平均可比（例如球季第一場）</UI.Note></div>}
                 {avgAgg && window.smallSampleNote(avgAgg.GP, '賽前季平均') && <div className="mb-3"><UI.Note tone="warn">{window.smallSampleNote(avgAgg.GP, '賽前季平均')}</UI.Note></div>}
                 <div className="grid grid-cols-2 border-l border-t border-white/[0.08] sm:grid-cols-3 lg:grid-cols-4">
@@ -995,7 +993,8 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
             </div>
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
                 <div>
-                    {shots === undefined ? <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入投籃點…</div>
+                    {shotsErr ? <UI.LoadFail what="投籃點位" err={shotsErr} onRetry={() => setShotsTry(n => n + 1)} />
+                        : shots === undefined ? <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入投籃點…</div>
                         : !shots || shots.length === 0 ? <UI.Note>這場還沒有投籃點位（賽後隔天才會併入）</UI.Note>
                         : ShotChart && <ShotChart playerId={shotWho === 'TEAM' ? 0 : Number(shotWho)} teamMode={shotWho === 'TEAM'}
                             playerName={shotWho === 'TEAM' ? '灰狼全隊' : (shotPlayers.find(p => String(p.pid) === String(shotWho)) || {}).boxName}
@@ -1021,6 +1020,7 @@ const GamePage = ({ date, gamePlayer, onExpand, gameTab = '', onGameTab, gameBox
                             );
                         })}</tbody>
                     </table>
+                    {shotWho !== 'TEAM' && avgFail(shotWho)}
                     {shotAvg && <p className="mt-2 text-[11px] text-slate-500">綠／紅＝高於／低於賽前季均（出手少於 {MIN_N} 次不標色）</p>}
                 </div>
             </div>

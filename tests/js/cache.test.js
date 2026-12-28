@@ -79,3 +79,24 @@ test('loadSeasonGames：並發去重＋歷史賽季寫入 Cache gb，重載後�
     assert.equal(calls, 1, '歷史 bundle 應命中 localStorage 快取');
     assert.equal(c.games[0].stats.PTS, 110);
 });
+
+test('loadSeasonGames：讀取失敗往上拋（不可當成沒有資料）、不留快取，重試會重讀；文件不存在才是空陣列', async () => {
+    const w = load();
+    let calls = 0, mode = 'down';
+    w.db = {};
+    w.firebaseModules = {
+        doc: (_db, coll, id) => `${coll}/${id}`,
+        getDoc: async () => {
+            calls++;
+            if (mode === 'down') throw Object.assign(new Error('offline'), { code: 'unavailable' });
+            return mode === 'none' ? { exists: () => false } : { exists: () => true, data: () => ({ games: [{ date: '2024-11-01', wl: 'W', stats: { PTS: 110 } }] }) };
+        },
+    };
+    await assert.rejects(w.loadSeasonGames('2024-25', 'regular', 'TEAM'), e => e.code === 'unavailable');
+    await assert.rejects(w.loadSeasonGames('2024-25', 'regular', 'TEAM'));
+    assert.equal(calls, 2, '失敗不留快取');
+    mode = 'ok';
+    assert.equal((await w.loadSeasonGames('2024-25', 'regular', 'TEAM')).games.length, 1);
+    mode = 'none';
+    assert.equal((await w.loadSeasonGames('2023-24', 'playoffs', 'TEAM')).games.length, 0);
+});

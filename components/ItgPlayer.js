@@ -103,13 +103,13 @@
     // ── 投籃「出手難度」（新版）──
     const useItg = (season, type) => {
         const [st, setSt] = useState({ key: null, v: undefined });
-        const key = `${season}_${type}`;
+        const key = `${season}_${type}`, tick = window.useRetryTick();
         useEffect(() => {
             let off = false;
             if (!season || !window.loadItgLite) return;
             window.loadItgLite(season, type).then(v => { if (!off) setSt({ key, v: v || null }); }).catch(() => { if (!off) setSt({ key, v: null }); });
             return () => { off = true; };
-        }, [key]);
+        }, [key, tick]);
         return st.key === key ? st.v : undefined;
     };
     const ShotDifficulty = ({ shotq, name, fga, gp, season, type, periodOn }) => {

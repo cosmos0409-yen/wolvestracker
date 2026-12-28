@@ -9,12 +9,13 @@ const SchedulePage = ({ month, filter = '', onMonth, onFilter }) => {
     const { useState, useEffect, useMemo } = React;
     const UI = window.UI;
     const season = window.CURRENT_SEASON;
-    const [pv, setPv] = useState(undefined);   // undefined=載入中, null=沒有
+    const [pv, setPv] = useState(undefined);   // undefined=載入中, null=沒有或讀取失敗
+    const tick = window.useRetryTick();
     useEffect(() => {
         let cancelled = false;
         (window.loadPreview ? window.loadPreview(season) : Promise.resolve(null)).then(v => { if (!cancelled) setPv(v || null); });
         return () => { cancelled = true; };
-    }, [season]);
+    }, [season, tick]);
 
     const games = (pv && pv.games) || [];
     const months = useMemo(() => [...new Set(games.map(g => g.date.slice(0, 7)))].sort(), [games]);

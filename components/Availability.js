@@ -79,13 +79,13 @@
 
     const useAvail = (season, type, on = true) => {
         const [st, setSt] = React.useState({ key: '', doc: null });
-        const key = on && season && type ? `${season}_${type}` : '';
+        const key = on && season && type ? `${season}_${type}` : '', tick = window.useRetryTick();
         React.useEffect(() => {
             if (!key || !window.loadAvail) return;
             let live = true;
             window.loadAvail(season, type).then(doc => { if (live) setSt({ key, doc }); }).catch(e => { console.warn('avail load failed', e); if (live) setSt({ key, doc: null }); });
             return () => { live = false; };
-        }, [key]);
+        }, [key, tick]);
         return st.key === key ? { doc: st.doc, ready: true } : { doc: null, ready: !key };
     };
 

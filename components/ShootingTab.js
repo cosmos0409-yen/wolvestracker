@@ -43,6 +43,8 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
     const shootLedgerRef = React.useRef(null);   // 匯出命中率格用（hook 須在提早 return 之前）
     const [compare, setCompare] = useState(false);       // 分區「與上季比」
     const [prevDoc, setPrevDoc] = useState(undefined);
+    const [loadErr, setLoadErr] = useState(null), [attempt, setAttempt] = useState(0);       // 本季讀取失敗
+    const [prevErr, setPrevErr] = useState(null), [prevTry, setPrevTry] = useState(0);       // 上季讀取失敗
     const diffRef = React.useRef(null);
 
     const idPart = teamMode ? 'TEAM' : playerId;
@@ -50,26 +52,27 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
     useEffect(() => {
         if ((!playerId && !teamMode) || !season || !typeKey || !window.db || !window.firebaseModules) return;
         let cancelled = false;
-        setDoc(undefined);
+        setDoc(undefined); setLoadErr(null);
         const docId = `${idPart}_${season}_${typeKey}`;
         loadShotDoc(docId).then(v => { if (!cancelled) setDoc(v); })
-            .catch(e => { console.error('shooting doc fail', docId, e); if (!cancelled) setDoc(null); });
+            .catch(e => { console.error('shooting doc fail', docId, e); if (!cancelled) setLoadErr(e); });
         return () => { cancelled = true; };
-    }, [idPart, season, typeKey]);
+    }, [idPart, season, typeKey, attempt]);
 
     // 與上季比：打開時才讀上季文件（undefined=未讀/讀取中, null=上季沒有）
     const prevSeason = season ? prevSeasonOf(season) : null;
     useEffect(() => {
         if (!compare || !prevSeason || (!playerId && !teamMode) || !window.db || !window.firebaseModules) return;
         let cancelled = false;
-        setPrevDoc(undefined);
+        setPrevDoc(undefined); setPrevErr(null);
         const docId = `${idPart}_${prevSeason}_${typeKey}`;
         loadShotDoc(docId).then(v => { if (!cancelled) setPrevDoc(v && v.shots.length ? v : null); })
-            .catch(e => { console.error('prev shooting doc fail', docId, e); if (!cancelled) setPrevDoc(null); });
+            .catch(e => { console.error('prev shooting doc fail', docId, e); if (!cancelled) setPrevErr(e); });
         return () => { cancelled = true; };
-    }, [compare, idPart, prevSeason, typeKey]);
+    }, [compare, idPart, prevSeason, typeKey, prevTry]);
 
     const UI = window.UI;
+    if (loadErr) return <UI.LoadFail what="投籃資料" err={loadErr} onRetry={() => setAttempt(n => n + 1)} />;
     if (doc === undefined) return <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入投籃資料中…</div>;
     if (doc === null || !doc.shots.length) return <UI.Note>此賽季尚無逐球投籃資料（賽後隔天更新，且僅近幾季有）</UI.Note>;
 
@@ -160,9 +163,9 @@ const ShootingTab = ({ playerId, teamMode, season, typeKey, playerName, seasonLa
                 {/* 與上季比：放內容第一行（標題右側不換行，手機會被撐寬） */}
                 {group === 'zone' && prevSeason && (
                     <div className="mb-3 flex flex-wrap items-center gap-2">
-                        <UI.Chip active={compare && prevDoc !== null} title={prevDoc === null ? `${prevSeason} 沒有投籃資料` : `比較 ${prevSeason} 全季`}
-                            onClick={() => setCompare(c => !c)}>
-                            {compare && prevDoc === null ? `${prevSeason} 無資料` : `與上季比（${prevSeason}）`}
+                        <UI.Chip active={compare && prevDoc !== null} title={prevErr ? '點一下重試' : prevDoc === null ? `${prevSeason} 沒有投籃資料` : `比較 ${prevSeason} 全季`}
+                            onClick={() => (compare && prevErr ? setPrevTry(n => n + 1) : setCompare(c => !c))}>
+                            {compare && prevErr ? `${prevSeason} 讀取失敗，重試` : compare && prevDoc === null ? `${prevSeason} 無資料` : `與上季比（${prevSeason}）`}
                         </UI.Chip>
                         {cmpOn && <span className="text-[11px] text-slate-500">格子下方小字＝上季全季命中率、差距、占比</span>}
                     </div>

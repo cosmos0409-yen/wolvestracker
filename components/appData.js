@@ -260,26 +260,32 @@
     window.useScheduleData = function ({ isCloud, scheduleSeason, seasonTypeView, needGamesIndex = true }) {
         // 比賽索引（總覽單場面板的日期選單）：只在主畫面總覽需要，獨立整頁與其他章節不白讀
         const [gamesIndex, setGamesIndex] = useState([]);
+        const [indexErr, setIndexErr] = useState(false), [indexTry, setIndexTry] = useState(0);
         useEffect(() => {
             if (!needGamesIndex || !window.db || !window.firebaseModules || !isCloud || !window.loadGamesIndex) return;
             let cancelled = false;
-            setGamesIndex([]);
+            setGamesIndex([]); setIndexErr(false);
             window.loadGamesIndex(window.CURRENT_SEASON, seasonTypeView)
                 .then(games => { if (!cancelled) setGamesIndex(games); })
-                .catch(e => console.error('games index fetch fail', e));
+                .catch(e => { console.error('games index fetch fail', e); if (!cancelled) setIndexErr(true); });
             return () => { cancelled = true; };
-        }, [isCloud, seasonTypeView, needGamesIndex]);
+        }, [isCloud, seasonTypeView, needGamesIndex, indexTry]);
 
         // 刊頭賽程月曆：整季（例行＋季後＋附加賽）
         const [schedule, setSchedule] = useState({ season: null, games: [] });
+        const [scheduleErr, setScheduleErr] = useState(null), [scheduleTry, setScheduleTry] = useState(0);
         useEffect(() => {
+            setScheduleErr(null);
             if (!window.db || !window.firebaseModules || !isCloud || !window.loadSeasonSchedule || !scheduleSeason) return;
             let cancelled = false;
             window.loadSeasonSchedule(scheduleSeason)
                 .then(games => { if (!cancelled) setSchedule({ season: scheduleSeason, games }); })
-                .catch(e => console.error('schedule fetch fail', e));
+                .catch(e => { console.error('schedule fetch fail', e); if (!cancelled) setScheduleErr(e); });
             return () => { cancelled = true; };
-        }, [isCloud, scheduleSeason]);
+        }, [isCloud, scheduleSeason, scheduleTry]);
+        // 畫面上任何一顆「重試」（UI.LoadFail）都順便補讀這裡失敗的
+        const tick = window.useRetryTick();
+        useEffect(() => { if (scheduleErr) setScheduleTry(n => n + 1); if (indexErr) setIndexTry(n => n + 1); }, [tick]);
         const scheduleGames = schedule.season === scheduleSeason ? schedule.games : [];
 
         // 未開打場次（賽前預覽文件，只有當季）：月曆虛框格、搜尋「下一場」；點進去是單場頁的預覽模式
@@ -289,49 +295,54 @@
             let cancelled = false;
             window.loadPreview(scheduleSeason).then(v => { if (!cancelled) setPreviewDoc(v || null); });
             return () => { cancelled = true; };
-        }, [isCloud, scheduleSeason]);
+        }, [isCloud, scheduleSeason, tick]);
         const futureGames = useMemo(() => window.AppLogic.futureGames(previewDoc, scheduleSeason, scheduleGames),
             [previewDoc, scheduleGames, scheduleSeason]);
         const calendarGames = useMemo(() => [...scheduleGames, ...futureGames], [scheduleGames, futureGames]);
-        return { gamesIndex, scheduleGames, previewDoc, futureGames, calendarGames };
+        return { gamesIndex, scheduleGames, previewDoc, futureGames, calendarGames, scheduleErr, retrySchedule: () => setScheduleTry(n => n + 1) };
     };
 
     // season／type：目前檢視的賽季與賽別（當季＝CURRENT_SEASON＋刊頭賽別；歷史＝期末快照那季）。
     // 球員視角沒有 pid（名單還沒到）時給空陣列。needs＝Period.needs()：條件戰績要的全隊／其他球員逐場
     window.useSeasonGames = function ({ isCloud, season, type, viewMode, pid, needs, enabled = true, waitPid = false }) {
-        const [seasonGames, setSeasonGames] = useState(null); // null＝載入中
+        const [seasonGames, setSeasonGames] = useState(null); // null＝載入中或讀取失敗（看 gamesErr）
+        const [mainErr, setMainErr] = useState(null), [condErr, setCondErr] = useState(null);
+        const [attempt, setAttempt] = useState(0);
         useEffect(() => {
             if (!enabled || !isCloud || !window.loadSeasonGames) return;
             let cancelled = false;
-            setSeasonGames(null);
+            setSeasonGames(null); setMainErr(null);
             if (!season) { setSeasonGames([]); return; }
             if (viewMode === 'PLAYER' && !pid) { if (!waitPid) setSeasonGames([]); return; }   // waitPid：名單還沒到，不是沒有比賽
             window.loadSeasonGames(season, type, viewMode, viewMode === 'PLAYER' ? pid : null)
                 .then(({ games }) => { if (!cancelled) setSeasonGames(games); })
-                .catch(e => { console.error('season bundle load fail', season, type, e); if (!cancelled) setSeasonGames([]); });
+                .catch(e => { console.error('season bundle load fail', season, type, e); if (!cancelled) setMainErr(e); });
             return () => { cancelled = true; };
-        }, [season, type, viewMode, pid, isCloud, enabled, !pid && waitPid]);
+        }, [season, type, viewMode, pid, isCloud, enabled, !pid && waitPid, attempt]);
 
         // 期間＝條件時才讀需要的逐場（loadSeasonGames 有記憶體快取，切換不重讀）；換賽季先清掉別季的
         const [condTeam, setCondTeam] = useState(null);
         const [condPlayers, setCondPlayers] = useState({});   // { pid: games[] }
-        useEffect(() => { setCondPlayers({}); setCondTeam(null); }, [season, type]);
+        useEffect(() => { setCondPlayers({}); setCondTeam(null); setCondErr(null); }, [season, type]);
         useEffect(() => {
             if (!needs.team || !isCloud || !season || !window.loadSeasonGames) return;
             let off = false;
             window.loadSeasonGames(season, type, 'TEAM')
-                .then(r => { if (!off) setCondTeam(r.games || []); }).catch(e => console.error('cond team games fail', e));
+                .then(r => { if (!off) setCondTeam(r.games || []); }).catch(e => { console.error('cond team games fail', e); if (!off) setCondErr(e); });
             return () => { off = true; };
-        }, [needs.team, isCloud, season, type]);
+        }, [needs.team, isCloud, season, type, attempt]);
         useEffect(() => {
             const todo = needs.pids.filter(p => !condPlayers[p]);
             if (!todo.length || !isCloud || !season || !window.loadSeasonGames) return;
             let off = false;
             Promise.all(todo.map(p => window.loadSeasonGames(season, type, 'PLAYER', p).then(r => [p, r.games || []])))
                 .then(list => { if (!off) setCondPlayers(m => ({ ...m, ...Object.fromEntries(list) })); })
-                .catch(e => console.error('cond player games fail', e));
+                .catch(e => { console.error('cond player games fail', e); if (!off) setCondErr(e); });
             return () => { off = true; };
-        }, [needs.pids.join(','), isCloud, season, type]);
-        return { seasonGames, condTeam, condPlayers };
+        }, [needs.pids.join(','), isCloud, season, type, attempt]);
+        // 條件的錯誤只在「還缺那份資料」時才算數（換條件或已補到就不再提示）
+        const condMissing = (needs.team && !condTeam) || needs.pids.some(p => !condPlayers[p]);
+        const retryGames = () => { setMainErr(null); setCondErr(null); setAttempt(n => n + 1); };
+        return { seasonGames, condTeam, condPlayers, gamesErr: mainErr || (condMissing ? condErr : null), retryGames };
     };
 })();

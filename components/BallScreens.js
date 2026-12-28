@@ -18,7 +18,7 @@
     const useDoc = (loader, season, type) => {
         const key = `${season}_${type}`;
         const [st, setSt] = useState({ key: null, v: undefined, err: null });
-        const [retry, setRetry] = useState(0);
+        const [retry, setRetry] = useState(0), tick = window.useRetryTick();
         useEffect(() => {
             let off = false;
             setSt({ key, v: undefined, err: null });
@@ -26,7 +26,7 @@
                 .then(v => { if (!off) setSt({ key, v: v || null, err: null }); })
                 .catch(e => { console.error('itg load fail', e); if (!off) setSt({ key, v: null, err: e }); });
             return () => { off = true; };
-        }, [key, retry]);
+        }, [key, retry, tick]);
         return { v: st.key === key ? st.v : undefined, err: st.key === key ? st.err : null, retry: () => setRetry(x => x + 1) };
     };
     const LoadState = ({ s, what = '擋拆數據' }) => (s.v === undefined

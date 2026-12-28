@@ -93,6 +93,25 @@ const loadSW = (stored = {}) => {
 };
 const B = 'https://x.test/w/';
 
+// firestore.rules：只有 LISTABLE 可以範圍查詢。前端 getDocs 用到別的集合時會在線上被拒（本機看不出來），所以在這裡先擋
+test('Firestore 規則：只開放兩個每日快照範圍查詢，其餘只能指名讀；全部不可寫', () => {
+    const LISTABLE = ['wolves_player_stats', 'wolves_team_stats'];
+    const rules = [...read('firestore.rules').matchAll(/match \/(wolves_\w+)\/\{\w+\}\s*\{ allow (read|get): if true;\s+allow write: if false; \}/g)].map(m => [m[1], m[2]]);
+    assert.equal(rules.length, (read('firestore.rules').match(/match \/wolves_/g) || []).length, '每個集合都要是「read 或 get 公開、write 關閉」');
+    assert.deepEqual(rules.filter(([, k]) => k === 'read').map(([c]) => c).sort(), LISTABLE);
+    // 前端：範圍查詢只在 appData.js，集合名稱只有這兩個；指名讀的集合都要在規則裡
+    const dir = path.join(ROOT, 'components'), src = fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')]);
+    assert.deepEqual(src.filter(([f, s]) => f !== 'firestoreLite.js' && /\bgetDocs\(/.test(s)).map(([f]) => f), ['appData.js']);
+    const app = src.find(([f]) => f === 'appData.js')[1];
+    const asked = [...app.matchAll(/(?:readSnaps|\bload)\(([^,]+),/g)].flatMap(m => [...m[1].matchAll(/'(wolves_\w+)'/g)].map(x => x[1]));
+    assert.deepEqual([...new Set(asked)].sort(), LISTABLE);
+    const known = new Set(rules.map(([c]) => c));
+    const used = new Set(src.flatMap(([, s]) => [...s.matchAll(/'(wolves_[a-z_]+)'/g)].map(m => m[1])));
+    assert.deepEqual([...used].filter(c => !known.has(c)), [], '用到的集合沒寫進 firestore.rules');
+    // 腳本不可用「列出整個集合」的網址讀（規則會擋，字型用字會默默少掉）
+    assert.ok(!/pageSize|listDocuments/.test(read('scripts/build_fonts.mjs')));
+});
+
 test('Service Worker：dist 的四類檔案會存，首頁與資料請求不攔', async () => {
     const sw = loadSW();
     const refs = [...HTML.matchAll(/(?:src|href)="(dist\/[^"]+)"/g)].map(m => m[1]).concat([...CSS.matchAll(/url\((fonts\/[^)]+)\)/g)].map(m => 'dist/' + m[1]));

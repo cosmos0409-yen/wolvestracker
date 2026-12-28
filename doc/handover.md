@@ -1,6 +1,7 @@
 # Wolves Tracker 交接手冊
 
-> 最後更新：2026-12-24（對戰分析改版：本季雙方對照、雙方主力、交手一場一行；box 補到 2024-25、進階補到 2025-26）
+> 最後更新：2026-12-28（選日期與走勢不讀整季；讀取失敗一律顯示「讀取失敗，重試」；Firestore 規則收緊成只有每日快照能範圍查詢）
+> 前一次：2026-12-24（對戰分析改版：本季雙方對照、雙方主力、交手一場一行；box 補到 2024-25、進階補到 2025-26）
 > 前一次：2026-12-19（接入 NBA Inside the Game：擋拆、引力／勝負影響值／出手難度、持球分數、區域聯防、賽後 Blueprint 單場數值；共用頭像 `UI.Face`）
 
 ## 文件地圖與維護方式
@@ -96,7 +97,7 @@
 - 每日快照球員以 playerName 為 key；歷史快照以 PlayerID 為 key（前端 `normalizeHistoryPlayer` 對齊，已展開 base/tracking/shooting/clutch/defense/onoff 各類別），勿更動
 - 每日文件欄位：`stats`(Synergy)/`base`/`tracking`/`shooting`/`clutch`/`defense`/`lineups`/`onoff`/`advanced`/`scoring`（球員 `advanced`＝整季進階、`scoring`＝得分組成，2026-11-12 起；全隊 `advanced`＝全隊進階），全隊另有 `ranks`（30 隊名次 `{類別: {欄位: 名次, _n}}`，2026-10-28 起、只有當季）；球員文件 2026-11-13 起也有 `ranks`（`{類別: {球員名: {欄位: 名次}}, _n, _meta, _ref, _rules}`，見 doc/handover.md），新增欄位記得併入 `fetch_data.py` 的 `DATA_KEYS`（去重）；`shooting` 2026-11-13 起只有分區命中（投籃拆分已停抓，出手占比等由逐場 base 算）
 - **聯盟名次**：全隊類別抓取一律 `team_id=0` 拿 30 隊再經 `split_league()` 拆灰狼＋名次（請求數不變）；新增全隊欄位要判斷方向，越低越好加進 `nba_common.RANK_LOWER_BETTER`、不該排名加進 `RANK_SKIP`。球隊 Playtype 名次由百分位換算（`window.ptRank`），球員百分位不可換算。**球員名次**由 `nba_common.player_league_ranks()` 在每日抓取時用全聯盟原始資料算（0 額外 request，最近防守者與防守 box 因此抓全聯盟）；門檻在 `PLAYER_RANK_RULES`（出賽 ≥ 70%、每場 ≥ 15 分鐘；投籃／真實／有效 ≥ 5、三分 ≥ 3、罰球 ≥ 2 次出手），新增命中率類欄位要在 `PLAYER_RANK_ATT_PAIRS` 加出手欄
-- **新 Firestore 集合必加安全規則 read 白名單**（Firebase Console，見 doc/handover.md）——已踩過多次，症狀是前端 `Missing or insufficient permissions`
+- **新 Firestore 集合必加安全規則 get 白名單**（Firebase Console，見 doc/handover.md）——已踩過多次，症狀是前端 `Missing or insufficient permissions`
 - **新 Firestore 集合必加 `*` 索引豁免**（Console → 索引 → 自動 → 豁免項目）；所有集合都已豁免，**只能用文件 ID 範圍／getDoc／整集合讀取**，依欄位查詢會回 `requires an index`。專案是 Blaze 方案（超過免費額度會計費，不會停擺）
 - .bat 檔必須 CRLF（`.gitattributes` 固定，三支 `run_*.bat` 已進版控）、`chcp 65001`、無中文註解；排程用 Python 絕對路徑（`Python312`，裸 `python` 會解析到沒套件的版本）；`run_fetch.bat` 會把超過 2 MB 的 `fetch_log.txt` 封存到 `_local/logs/`；本機雜物（回補驗證檔、舊 log、除錯腳本）一律放 `_local/`，不堆在根目錄；`dist/*.map` 不進版控
 - 不用 GitHub Actions（機房 IP 被 NBA 擋）；正式排程為 Windows Task Scheduler
@@ -274,7 +275,7 @@ wolvestracker/
 - `dist/components-bundle.js`：esbuild `--target=es2018`（`?.`／`??` 會降級，舊手機也能跑），只壓空白與語法、**不改名識別字**（元件靠頂層名稱與 `window.*` 互相引用）；`.map` 以 `--sourcemap=external` 產在 `dist/` 供本機除錯對照原始碼（bundle 不帶 `sourceMappingURL`、不進版控，線上不提供）
 - `dist/app.css`：Tailwind 3 CLI 掃 `components/**/*.js` 與 `index.html`，只輸出用到的 class。**class 必須完整寫在原始碼**，不可字串拼接（`text-${c}-400` 會掃不到）
 - `dist/react.js`：React＋ReactDOM 18.3.1 正式版（與 unpkg 的檔案逐位元相同），2026-12-22 起由自己的網站提供。原因：量測時遇過 unpkg 載不到，整頁空白
-- `dist/fonts/`：`scripts/build_fonts.mjs` 從 Google Fonts 原始檔裁出站上會出現的字（約 1,220 字），五個檔共約 350 KB（原本約 1,243 KB＋字型 CSS 102 KB）
+- `dist/fonts/`：`scripts/build_fonts.mjs` 從 Google Fonts 原始檔裁出站上會出現的字（約 1,220 字），五個檔共約 350 KB（原本約 1,243 KB＋字型 CSS 102 KB）。資料用字從 `wolves_salary/main` 與 `wolves_games_index` 指名讀（規則不准列出整個集合）；**`wolves_games_index` 多一種文件時要加進 `INDEX_KINDS`**，否則新字會用備援字型
   - **用字**＝打包檔＋`index.html`＋Firestore 薪資與比賽索引（讀不到就沿用 `manifest.json` 的 `dataChars`）＋拉丁字母與重音字母。用字沒變就不重裁
   - **新字怎麼辦**：介面加了新字，跑 `bundle.py` 會自動補。只在 Google Sheet 薪資備註出現的新字，下次打包前先以系統字顯示，不會缺字
   - 粗細與符號範圍照抄原本 Google 供應的樣子：箭頭、`≥`、`●` 等不放進英數字型，仍由備援字型顯示。Noto Sans TC 原始檔沒有 `ć`、`š`、`ž`，內文仍是系統字
@@ -411,6 +412,12 @@ wolvestracker/
   - **走勢視窗**（`loadTrendDocs`）：用讀取層的 `select` 只取這個人的五個類別（`TREND_CATS`），約 1.3 MB，同頁面共用。走勢卡片用到新的 `source` 要加進 `TREND_CATS`（測試會檢查 App.js 裡的）
   - 計費不變少：只取部分欄位仍是一份算一次讀取。走勢＝每看一個人約 57 次（以前是整頁一次 112 次、之後免費），選日期約 6 次
   - 實測（慢速 4G、CPU 4 倍降速）：走勢 10.3 → 1.5 秒；選日期 9.3～10.2 → 1.8～2.1 秒
+- **讀取失敗和「沒有資料」分開**（2026-12-28 起；以前斷線時 Splits 會說「此賽季尚無單場資料」、防守會顯示「近 5 場（0 場）」）：
+  - 讀取函式（`loadSeasonGames`、`loadShotDoc`、`loadGameDocs`、`loadLineups`…）失敗往上拋、不留快取；**文件不存在**才回空陣列或 null。呼叫端各自記 `err`，畫面用 `UI.LoadFail what err onRetry`
+  - 主畫面：`useSeasonGames` 回傳 `gamesErr`／`retryGames`。Splits 與篩選期間中的章節整塊換成失敗提示（`gamesBlocked`，不可顯示沒篩選的數字）；總覽沒篩選時快照還能用，只在上方提示
+  - 同一批請求常一起失敗：按任何一顆重試會送出 `wt-retry` 事件，effect 把 `window.useRetryTick()` 放進相依清單就會一起補讀（賽程月曆、比賽索引、出賽名單、搭檔、Inside the Game、賽前預覽、對戰頁附屬資料）。新的附屬資料照做
+  - 仍然「失敗就不顯示」的只有附屬區塊（引力、持球分數、下次交手等），它們不會寫出錯誤的說法
+  - 跨季的圖與歷史定位：任何一季讀失敗就整個不算，不可少一季照畫
 - **讀取層 `firestoreLite.js`（2026-12-22 起，取代 Firebase SDK）**：規則是公開唯讀，前端直接打 Firestore REST，介面仍是 `window.db`＋`window.firebaseModules`（`getDoc`／`getDocs`…），呼叫端不用改
   - **不觸發預檢**：不帶自訂標頭、內容型別是 fetch 預設的 text/plain。SDK 每次都帶標頭，第一輪讀取要先等一次 OPTIONS（約 1 秒），另外多載約 51 KB。這種寫法不是官方文件保證的用法，失敗會自動改用 `application/json` 標準寫法再試一次；**不可在 `send` 加標頭**（測試會擋）
   - **自動合併**：同一個 microtask 內的 `getDoc` 併成一次 `batchGet`（實測 5 份合併約 0.56 秒、各自讀中位數約 1.3 秒）。體積大的集合列在 `BIG`，自成一批，不拖住小文件。合併批次被拒時逐份重讀，只有出問題的那份報錯
@@ -510,9 +517,9 @@ Set-ScheduledTask -InputObject $m
 
 ### Firestore 安全規則
 
-規則檔就是 repo 的 `firestore.rules`（2026-12-07 進版控，所有集合公開唯讀、不可寫；前端已不做匿名登入）。12 個集合：`wolves_team_stats`、`wolves_player_stats`、`wolves_team_history`、`wolves_player_history`、`wolves_shotcharts`、`wolves_player_games`、`wolves_team_games`、`wolves_games_index`、`wolves_games_bundle`、`wolves_pgames_bundle`、`wolves_salary`、`wolves_blueprints`（2026-12-19 加）。
+規則檔就是 repo 的 `firestore.rules`（2026-12-07 進版控，所有集合公開唯讀、不可寫；前端已不做匿名登入）。2026-12-28 起只有 `wolves_team_stats`、`wolves_player_stats` 是 `allow read`（可以範圍查詢），其餘 10 個只有 `allow get`（要指名文件，不能把整個集合列出來），避免有人一次請求就讀走上千份、花掉讀取額度；`tests/js/static.test.js` 檢查規則與前端用法一致。**這一版待使用者同意後才發佈，發佈前線上仍是 12-19 那版（全部 `allow read`）。** 12 個集合：`wolves_team_stats`、`wolves_player_stats`、`wolves_team_history`、`wolves_player_history`、`wolves_shotcharts`、`wolves_player_games`、`wolves_team_games`、`wolves_games_index`、`wolves_games_bundle`、`wolves_pgames_bundle`、`wolves_salary`、`wolves_blueprints`（2026-12-19 加）。
 
-> ⚠️ 新增集合：在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加一行 `match /新集合/{docId} { allow read: if true; allow write: if false; }`，再發佈。發佈方式二選一：Firebase Console → Firestore → 規則貼上整份；或用服務帳號呼叫 Firebase Rules API（建 ruleset → 更新 release `cloud.firestore`，2026-12-19 `wolves_blueprints` 就是這樣發佈的；服務帳號**沒有** `:test` 權限，直接建 ruleset 時會順便編譯檢查）。發佈前先讀線上規則跟 repo 比對，確定一致才換。漏了前端會報 `Missing or insufficient permissions`。
+> ⚠️ 新增集合：在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加一行 `match /新集合/{docId} { allow get: if true; allow write: if false; }`（前端要對它用 `getDocs` 才寫 `allow read`），再發佈。發佈方式二選一：Firebase Console → Firestore → 規則貼上整份；或用服務帳號呼叫 Firebase Rules API（建 ruleset → 更新 release `cloud.firestore`，2026-12-19 `wolves_blueprints` 就是這樣發佈的；服務帳號**沒有** `:test` 權限，直接建 ruleset 時會順便編譯檢查）。發佈前先讀線上規則跟 repo 比對，確定一致才換。漏了前端會報 `Missing or insufficient permissions`。
 
 ### API Key Referrer 白名單（Google Cloud Console）
 
@@ -975,7 +982,7 @@ PageSpeed 的效能分數是「模擬推算」，每次會跳動：同一版曾�
 ### C. 常見雷區（都踩過，務必記得）
 
 - **新 Firestore 集合 = 必加 `*` 索引豁免**：否則該集合的每個欄位都會自動建索引，儲存量約是資料的 5～16 倍（見「Firestore 索引豁免」）。和下一條 read 規則一起做。
-- **新 Firestore 集合 = 必加 read 規則**：每加一個集合，都要在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加 `allow read: if true; allow write: if false;` 並發佈（見「Firestore 安全規則」；2026-12-07 起公開唯讀，不再要求登入）。踩過兩次（`wolves_shotcharts`、`wolves_*_games`），症狀都是前端 `Missing or insufficient permissions`。放到大括號外會靜默失效。
+- **新 Firestore 集合 = 必加 get 規則**：每加一個集合，都要在 `firestore.rules` 的 `match /databases/{database}/documents { ... }` **大括號內**加 `allow get: if true; allow write: if false;` 並發佈（見「Firestore 安全規則」；2026-12-07 起公開唯讀，不再要求登入）。踩過兩次（`wolves_shotcharts`、`wolves_*_games`），症狀都是前端 `Missing or insufficient permissions`。放到大括號外會靜默失效。
 - **Inside the Game API 不可套日期參數**（`_with_date()`）：會被默默忽略、回整季，看起來像單場其實不是（2026-12-19 逐一實測，見 `doc/itg-research.md`）
 - **`.bat` / 重導向輸出要 `PYTHONIOENCODING=utf-8`**：腳本裡有 emoji（🔑✅），Windows 預設 cp950 會在 `print` 時崩潰。正式 `.bat` 已設；手動 `python x.py > log.txt` 也要設，否則死在第一個 emoji。
 - **新每日欄位要加進 `DATA_KEYS`**（`fetch_data.py`）：否則去重不會比對它，可能漏寫或誤判相同。

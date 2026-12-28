@@ -123,13 +123,15 @@
     const PlayerDetail = ({ pid, name, team, seasons, type }) => {
         const UI = window.UI, M = window.Matchup;
         const [games, setGames] = React.useState(null);
+        const [err, setErr] = React.useState(null), [attempt, setAttempt] = React.useState(0);
         React.useEffect(() => {
             let off = false;
-            setGames(null);
+            setGames(null); setErr(null);
             M.loadWindowGames(seasons, type, pid).then(gs => { if (!off) setGames(gs); })
-                .catch(e => { console.error('matchup player detail', e); if (!off) setGames([]); });
+                .catch(e => { console.error('matchup player detail', e); if (!off) setErr(e); });
             return () => { off = true; };
-        }, [pid, seasons.join(','), type]);
+        }, [pid, seasons.join(','), type, attempt]);
+        if (err) return <UI.LoadFail what={`${name} 的逐場資料`} err={err} onRetry={() => setAttempt(n => n + 1)} />;
         if (games === null) return <Loading>載入 {name} 的逐場資料…</Loading>;
         const sub = games.filter(g => g.oppAbbr === team);
         if (!sub.length) return <UI.Note>{name} 的逐場資料裡沒有對 {team} 的比賽。</UI.Note>;
@@ -347,6 +349,7 @@
     const Shots = ({ opp, team }) => {
         const UI = window.UI;
         const [shots, setShots] = React.useState(null);
+        const tick = window.useRetryTick();
         React.useEffect(() => {
             let off = false;
             const want = new Set(opp.map(g => g.date));
@@ -354,9 +357,9 @@
                 .then(ds => { if (!off) setShots(ds.flatMap(d => (d ? d.shots.filter(s => want.has(s.gdate)) : []))); })
                 .catch(e => { console.error('matchup shots', e); if (!off) setShots({ error: String(e.code || e.message || e) }); });
             return () => { off = true; };
-        }, [opp]);
+        }, [opp, tick]);
         if (!shots) return <Loading>載入投籃資料…</Loading>;
-        if (shots.error) return <UI.Note tone="warn">投籃資料讀取失敗：{shots.error}</UI.Note>;
+        if (shots.error) return <UI.LoadFail what="投籃資料" err={shots.error} onRetry />;
         if (!shots.length || !window.ShotChart) return <UI.Note>這些場次沒有投籃點資料。</UI.Note>;
         return <window.ShotChart teamMode playerName="灰狼全隊" externalShots={shots} periodLabel={`灰狼對 ${team} · ${opp.length} 場`} />;
     };
@@ -367,6 +370,7 @@
         const [data, setData] = useState(null);
         const [err, setErr] = useState(null);
         const [docs, setDocs] = useState(null);          // {date: {team, player}|null}；null＝載入中
+        const [attempt, setAttempt] = useState(0), tick = window.useRetryTick();
         const [docsErr, setDocsErr] = useState(null);
         const [avg, setAvg] = useState(null);            // {season: 球員場均文件|null}；null＝載入中
         const [teams, setTeams] = useState(null);        // 30 隊本季檔案
@@ -377,9 +381,9 @@
             setData(null); setErr(null);
             const win = M.windowSeasons(range);
             M.loadWindowGames(win.seasons, type).then(games => { if (!off) setData({ win, games }); })
-                .catch(e => { console.error('matchup page load', e); if (!off) setErr(e.message || String(e)); });
+                .catch(e => { console.error('matchup page load', e); if (!off) setErr(e); });
             return () => { off = true; };
-        }, [range, type]);
+        }, [range, type, attempt]);
 
         useEffect(() => {
             let off = false;
@@ -387,14 +391,14 @@
             setAvg(null);
             Promise.all(seasons.map(s => window.loadPlayerAvg(s))).then(ds => { if (!off) setAvg(Object.fromEntries(seasons.map((s, i) => [s, ds[i]]))); });
             return () => { off = true; };
-        }, [range]);
+        }, [range, tick]);
 
         useEffect(() => {
             let off = false;
             window.loadMatchupTeams(window.CURRENT_SEASON).then(v => { if (!off) setTeams(v); });
             window.loadPreview(window.CURRENT_SEASON).then(v => { if (!off) setNext(M.upcoming(v, window.etToday(), team)); });
             return () => { off = true; };
-        }, [team]);
+        }, [team, tick]);
 
         const opp = useMemo(() => (data ? data.games.filter(g => g.oppAbbr === team) : []), [data, team]);
         const dates = opp.map(g => g.date).join(',');
@@ -408,7 +412,7 @@
                 .then(vs => { if (!off) setDocs(Object.fromEntries(opp.map((g, i) => [g.date, vs[i]]))); })
                 .catch(e => { console.error('matchup game docs', e); if (!off) { setDocsErr(String(e.code || e.message || e)); setDocs({}); } });
             return () => { off = true; };
-        }, [dates, !!data]);
+        }, [dates, !!data, tick]);
 
         const derived = useMemo(() => {
             if (!data || !opp.length) return null;
@@ -444,7 +448,7 @@
                     note={data ? `${data.win.span} · 交手 ${opp.length} 場${row && row.playoffGames ? `（季後賽 ${row.playoffGames} 場）` : ''}` : null} />
             </div>
         );
-        if (err) return <div className="space-y-6">{head}<UI.Note tone="warn">讀取失敗：{err}</UI.Note></div>;
+        if (err) return <div className="space-y-6">{head}<UI.LoadFail what="逐場資料" err={err} onRetry={() => setAttempt(n => n + 1)} /></div>;
         if (!data) return <div className="space-y-6">{head}<div className="animate-pulse py-16 text-center text-sm text-slate-500">載入逐場資料…</div></div>;
 
         const compare = !past && me && teams.teams.MIN ? <Compare key={team} doc={teams} team={team} /> : null;
@@ -459,7 +463,7 @@
 
         const side = s => (s.n ? `${s.W}-${s.L}` : '—');
         const boxes = docs ? opp.map(g => M.boxOf(docs[g.date])).filter(Boolean) : [];
-        const wait = docsErr ? <UI.Note tone="warn">單場資料讀取失敗：{docsErr}</UI.Note> : null;
+        const wait = docsErr ? <UI.LoadFail what="單場資料" err={docsErr} onRetry /> : null;
         return (
             <div className="space-y-6 sm:space-y-8">
                 {head}

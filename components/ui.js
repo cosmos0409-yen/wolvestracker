@@ -138,14 +138,15 @@ window.UI = (function () {
         const g = (window.GLOSSARY || {})[k];
         const [open, setOpen] = React.useState(false);
         const [pos, setPos] = React.useState(null);
-        const [hist, setHist] = React.useState(undefined);   // undefined＝未載入／載入中，null＝沒有資料或失敗
+        const [hist, setHist] = React.useState(undefined);   // undefined＝未載入／載入中，null＝沒有資料
+        const [histErr, setHistErr] = React.useState(false); // 讀取失敗（關掉再打開會重讀）
         const ref = React.useRef(null), popRef = React.useRef(null);
         React.useEffect(() => {
             // 關閉就清掉：同一個元件位置可能換成別的球員／場次（React 沿用實例），不能留著上一個人的結果
-            if (!open) { if (hist !== undefined) setHist(undefined); return; }
+            if (!open) { if (hist !== undefined) setHist(undefined); if (histErr) setHistErr(false); return; }
             if (!history || hist !== undefined) return;
             let off = false;
-            Promise.resolve().then(history).then(r => { if (!off) setHist(r || null); }).catch(e => { console.error('history fail', e); if (!off) setHist(null); });
+            Promise.resolve().then(history).then(r => { if (!off) setHist(r || null); }).catch(e => { console.error('history fail', e); if (!off) setHistErr(true); });
             return () => { off = true; };
         }, [open]);
         React.useEffect(() => {
@@ -199,7 +200,8 @@ window.UI = (function () {
                         {history && (
                             <span className="mt-2.5 block border-t border-white/10 pt-2">
                                 <span className="block font-mono text-[10px] tracking-[0.12em] text-slate-500">歷史定位{hist && hist.title ? ` · ${hist.title}` : ''}</span>
-                                {hist === undefined ? <span className="block text-[11px] text-slate-500 animate-pulse">載入歷史…</span>
+                                {histErr ? <span className="block text-[11px] text-amber-200">歷史資料讀取失敗，關掉小卡再打開會重讀</span>
+                                    : hist === undefined ? <span className="block text-[11px] text-slate-500 animate-pulse">載入歷史…</span>
                                     : !hist ? <span className="block text-[11px] text-slate-500">沒有可比較的歷史資料</span>
                                     : (<>
                                         <span className="block text-[12px] font-medium text-slate-100">{hist.main}</span>
@@ -791,6 +793,30 @@ window.UI = (function () {
         <div className={`border px-4 py-3 text-sm ${tone === 'warn' ? 'border-amber-500/30 bg-amber-500/[0.06] text-amber-200' : 'border-white/10 bg-white/[0.02] text-slate-400'}`}>{children}</div>
     );
 
+    // 按重試會另外送出 wt-retry：同一次斷線常連賽程、出賽、搭檔等附屬資料一起失敗，讀它們的 effect 把 useRetryTick()
+    // 放進相依清單就會一起補讀（讀到過的有記憶體快取，不會多花讀取次數）
+    // 讀取失敗（和「沒有資料」分開說）＋重試。err：Error 物件或代碼字串；onRetry：重讀的函式，或 true＝讀取處已用 useRetryTick()；children：補充說明（例如畫面上剩下的是什麼）
+    window.useRetryTick = () => {
+        const [n, setN] = React.useState(0);
+        React.useEffect(() => {
+            const f = () => setN(x => x + 1);
+            window.addEventListener('wt-retry', f);
+            return () => window.removeEventListener('wt-retry', f);
+        }, []);
+        return n;
+    };
+    const LoadFail = ({ what = '資料', err, onRetry, children }) => {
+        const code = err && typeof err === 'object' ? (err.code || err.message || '') : String(err || '');
+        return (
+            <Note tone="warn">
+                <span role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span>{code === 'permission-denied' ? `${what}讀取被拒（安全規則）` : `${what}讀取失敗，可能是連線中斷`}{children}</span>
+                    {onRetry && <button type="button" onClick={() => { if (onRetry !== true) onRetry(); window.dispatchEvent(new Event('wt-retry')); }} className="min-h-[24px] rounded-full border border-amber-400/50 px-3 py-1 text-xs text-amber-200 hover:bg-amber-400/10">重試</button>}
+                </span>
+            </Note>
+        );
+    };
+
     // 篩選膠囊（期間篩選列等）與同風格下拉
     const Chip = ({ active, onClick, children, title }) => (
         <button type="button" aria-pressed={!!active} onClick={onClick} title={title}
@@ -852,5 +878,5 @@ window.UI = (function () {
         }
     }
 
-    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, MoreBtn, Face, FaceStack, FaceTiles, headshotUrl, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
+    return { splitTitle, pctColor, cellNum, Delta, PctBar, StatCell, Ledger, ledgerCols, DataTable, MoreBtn, Face, FaceStack, FaceTiles, headshotUrl, Seg, SIDE_OPTIONS, ApproxMark, APPROX_NOTE, TabBar, useTabKeys, Section, Locked, Note, LoadFail, Chip, selectClass, ExpandRow, ErrorBoundary, copyText, toast, citeLine, doCopy, CopyBtn, Info, exportCSV, exportPNG, ExportMenu, scrollHint };
 })();

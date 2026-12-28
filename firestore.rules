@@ -1,17 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // 只有兩個每日快照可以範圍查詢（read＝get＋list）；其餘只能指名一份讀（get），不能整個集合列出來。
+    // 前端要對別的集合用 getDocs 時，先在這裡放寬並發佈（tests/js/static.test.js 會檢查兩邊一致）
     match /wolves_team_stats/{date}      { allow read: if true; allow write: if false; }
     match /wolves_player_stats/{date}    { allow read: if true; allow write: if false; }
-    match /wolves_team_history/{docId}   { allow read: if true; allow write: if false; }
-    match /wolves_player_history/{docId} { allow read: if true; allow write: if false; }
-    match /wolves_shotcharts/{docId}     { allow read: if true; allow write: if false; }
-    match /wolves_player_games/{date}    { allow read: if true; allow write: if false; }
-    match /wolves_team_games/{date}      { allow read: if true; allow write: if false; }
-    match /wolves_games_index/{docId}    { allow read: if true; allow write: if false; }
-    match /wolves_games_bundle/{docId}   { allow read: if true; allow write: if false; }
-    match /wolves_pgames_bundle/{docId}  { allow read: if true; allow write: if false; }
-    match /wolves_salary/{docId}         { allow read: if true; allow write: if false; }
-    match /wolves_blueprints/{docId}     { allow read: if true; allow write: if false; }
+    match /wolves_team_history/{docId}   { allow get: if true;  allow write: if false; }
+    match /wolves_player_history/{docId} { allow get: if true;  allow write: if false; }
+    match /wolves_shotcharts/{docId}     { allow get: if true;  allow write: if false; }
+    match /wolves_player_games/{date}    { allow get: if true;  allow write: if false; }
+    match /wolves_team_games/{date}      { allow get: if true;  allow write: if false; }
+    match /wolves_games_index/{docId}    { allow get: if true;  allow write: if false; }
+    match /wolves_games_bundle/{docId}   { allow get: if true;  allow write: if false; }
+    match /wolves_pgames_bundle/{docId}  { allow get: if true;  allow write: if false; }
+    match /wolves_salary/{docId}         { allow get: if true;  allow write: if false; }
+    match /wolves_blueprints/{docId}     { allow get: if true;  allow write: if false; }
   }
 }

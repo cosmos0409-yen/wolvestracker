@@ -108,6 +108,7 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
     const [off, setOff] = useState([]);          // 使用者關掉的賽季
     const [data, setData] = useState({});        // { season: games[] }
     const [loading, setLoading] = useState(true);
+    const [loadErr, setLoadErr] = useState(null), [attempt, setAttempt] = useState(0);
     const chartRef = useRef(null);
 
     const seasons = useMemo(() => [...new Set([window.CURRENT_SEASON, ...(window.HISTORY_SEASONS || [])])].sort().reverse(), []);
@@ -116,12 +117,13 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
     useEffect(() => {
         if (!window.loadSeasonGames || (!isTeam && !playerId)) { setData({}); setLoading(false); return; }
         let cancelled = false;
-        setLoading(true);
+        setLoading(true); setLoadErr(null);
         Promise.all(seasons.map(s => window.loadSeasonGames(s, type, viewMode, isTeam ? null : playerId)
             .then(({ games }) => [s, (games || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1))])))
-            .then(pairs => { if (!cancelled) { setData(Object.fromEntries(pairs)); setLoading(false); } });
+            .then(pairs => { if (!cancelled) { setData(Object.fromEntries(pairs)); setLoading(false); } })
+            .catch(e => { if (!cancelled) { setData({}); setLoadErr(e); setLoading(false); } });   // 少一季的圖會誤導，整張不畫
         return () => { cancelled = true; };
-    }, [type, viewMode, playerId]);
+    }, [type, viewMode, playerId, attempt]);
 
     // 指標選單：沿用 defs（Playtype／On-Off 沒有逐場資料，不列）
     const GROUPS = [
@@ -204,7 +206,7 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
                     const has = (data[s] || []).length > 0, on = has && !off.includes(s);
                     return (
                         <button key={s} type="button" disabled={!has} aria-pressed={on}
-                            title={has ? `${data[s].length} 場` : '這一季沒有逐場資料（尚未回補）'}
+                            title={has ? `${data[s].length} 場` : loadErr ? '讀取失敗' : '這一季沒有逐場資料（尚未回補）'}
                             onClick={() => setOff(o => o.includes(s) ? o.filter(x => x !== s) : (shown.length > 1 ? [...o, s] : o))}
                             className={`inline-flex min-h-[24px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${!has ? 'border-white/10 text-slate-600 cursor-not-allowed' : on ? 'bg-white/[0.04] text-slate-100' : 'border-white/15 text-slate-500'}`}
                             style={on ? { borderColor: colorOf(s) } : undefined}>
@@ -215,6 +217,7 @@ const SeasonPaceChart = ({ viewMode, playerId, playerName, seasonType }) => {
                 })}
             </div>
             {loading ? <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入各季逐場資料中…</div>
+                : loadErr ? <UI.LoadFail what="各季逐場資料" err={loadErr} onRetry={() => setAttempt(n => n + 1)} />
                 : !shown.length ? <UI.Note>{isTeam ? '' : `${playerName} `}這個賽別沒有任何一季的逐場資料</UI.Note>
                 : (
                     <div ref={chartRef}>

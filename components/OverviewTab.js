@@ -37,7 +37,7 @@ window.teamAdvancedDefs = [
 ];
 window.identityKeys = (isTeam) => (isTeam ? ['PTS', 'REB', 'AST', 'PLUS_MINUS'] : ['PTS', 'REB', 'AST', 'FG_PCT']);
 
-const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null, itgPlayerDoc = null, onPeriodChange = null, onGame = null }) => {
+const OverviewTab = ({ viewMode, selectedPlayer, games, gamesErr = null, untilDate, base, snapshotClutch, snapshotOnoff, lineups, lineupsHref, gamesIndex, seasonLabel, onoffNA = null, viewSide = 'offensive', radarSlot = null, stats = [], playerId = null, advanced = null, period = null, periodCtx = {}, playerAdvanced = null, teamGames = null, itgSeason = null, itgType = 'regular', partnersHref = null, itgPlayerDoc = null, onPeriodChange = null, onGame = null }) => {
     // 這一季有沒有 Inside the Game 球員數據（2025-26 起）：歷史快照會替每個人塞 playerId，要看真的數值欄
     const itgAvailable = !!itgPlayerDoc && Object.values(itgPlayerDoc.gravity || {}).some(v => v && typeof v.AVGGRAVITYSCORE === 'number');
     const GA = window.GameAgg;
@@ -66,7 +66,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
     const summary = isRecent ? SUMMARY : SUMMARY.filter(s => !IN_IDENTITY.includes(s.key));
     // 引用：全季寫「季平均」；篩選中不寫說明，由 citeLine 統一補「期間（N 場）」
     const rangeNote = isRecent ? undefined : '季平均';
-    const loadingAvg = games === null && !baseAgg;
+    const loadingAvg = games === null && !baseAgg && !gamesErr;
     // 近期異動：近 5／10 場時比那幾場；其他期間比「篩選出的場次」（太少場不比）
     const hlSubset = isRecent && !['last5', 'last10'].includes(period.kind) && !condWaiting ? res.games : null;
     const hlN = isRecent && period.kind === 'last10' ? 10 : 5;
@@ -159,7 +159,7 @@ const OverviewTab = ({ viewMode, selectedPlayer, games, untilDate, base, snapsho
                     <UI.Note>這個期間沒有比賽</UI.Note>
                 ) : !agg ? (
                     <div className={`py-6 text-center text-sm text-slate-500 ${loadingAvg ? 'animate-pulse' : ''}`}>
-                        {loadingAvg ? '載入季平均中…' : '此賽季尚無季平均資料'}
+                        {loadingAvg ? '載入季平均中…' : gamesErr ? '逐場資料讀取失敗，暫時算不出季平均' : '此賽季尚無季平均資料'}
                     </div>
                 ) : (<>
                     {isRecent && !['last5', 'last10'].includes(period.kind) && window.smallSampleNote(agg.GP, '這個期間') && <div className="mb-3"><UI.Note tone="warn">{window.smallSampleNote(agg.GP, '這個期間')}</UI.Note></div>}

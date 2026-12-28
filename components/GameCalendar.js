@@ -5,7 +5,7 @@
 // 未開打場次（App 從賽前預覽文件併進來，future: true、kickoff「台北隔日 09:30」，只有當季）：虛框＋灰字，點了進單場頁預覽模式
 // props：games（[{date, matchup, wl, type, future?, kickoff?}]，由舊到新）、season（顯示用）、activeDate（目前單場頁日期，有則高亮並預設翻到該月）、
 //        inGame（單場頁中，按鈕呈選中樣式）、onPick(date)、onFull（有給才在底部顯示「完整賽程 →」，只有當季）
-const GameCalendar = ({ games, season, activeDate, inGame, onPick, onFull, navStyle = false }) => {
+const GameCalendar = ({ games, season, activeDate, inGame, onPick, onFull, navStyle = false, err = null, onRetry }) => {
     const { useState, useEffect, useRef, useMemo } = React;
     const [open, setOpen] = useState(false);
     const [month, setMonth] = useState(null);   // 'YYYY-MM'；null＝依 activeDate／最新一場
@@ -158,10 +158,10 @@ const GameCalendar = ({ games, season, activeDate, inGame, onPick, onFull, navSt
 
     return (
         <>
-            <button ref={btnRef} type="button" onClick={() => setOpen(o => !o)} disabled={noGames}
+            <button ref={btnRef} type="button" onClick={() => (noGames ? onRetry() : setOpen(o => !o))} disabled={noGames && !(err && onRetry)}
                 aria-haspopup="dialog" aria-expanded={open}
-                title={noGames ? `${season || '此賽季'} 沒有單場資料（單場資料從 2022-23 起）` : `${season} 賽程：點日期看該場 Box Score`}
-                className={`${navStyle ? 'flex flex-col items-center justify-center whitespace-nowrap border text-[13px] leading-tight max-lg:min-h-[44px] max-lg:rounded-[10px] max-lg:px-1 lg:flex-row lg:shrink-0 lg:rounded-full lg:px-3.5 lg:py-1.5' : 'shrink-0 rounded-full border px-3.5 py-1.5 text-[13px]'} ${inGame || open ? 'border-[#12A150] bg-[#12A150]/10 text-slate-50' : !noGames ? 'border-white/15 text-slate-300 lg:text-slate-400 hover:text-slate-100 hover:border-white/30' : 'border-white/10 text-slate-600 cursor-not-allowed'}`}>
+                title={noGames && err ? '賽程讀取失敗，點一下重試' : noGames ? `${season || '此賽季'} 沒有單場資料（單場資料從 2022-23 起）` : `${season} 賽程：點日期看該場 Box Score`}
+                className={`${navStyle ? 'flex flex-col items-center justify-center whitespace-nowrap border text-[13px] leading-tight max-lg:min-h-[44px] max-lg:rounded-[10px] max-lg:px-1 lg:flex-row lg:shrink-0 lg:rounded-full lg:px-3.5 lg:py-1.5' : 'shrink-0 rounded-full border px-3.5 py-1.5 text-[13px]'} ${inGame || open ? 'border-[#12A150] bg-[#12A150]/10 text-slate-50' : !noGames || (err && onRetry) ? 'border-white/15 text-slate-300 lg:text-slate-400 hover:text-slate-100 hover:border-white/30' : 'border-white/10 text-slate-600 cursor-not-allowed'}`}>
                 賽程
                 {latest && <span className={`font-mono text-slate-500 ${navStyle ? 'text-[10px] lg:ml-1.5 lg:text-[11px]' : 'ml-1.5 text-[11px]'}`}>{(inGame && activeDate ? activeDate : latest.date).slice(5).replace('-', '/')}<span className={navStyle ? 'max-xl:hidden' : ''}> {oppOf((inGame && byDate[activeDate] ? byDate[activeDate] : latest).matchup)}</span></span>}
             </button>

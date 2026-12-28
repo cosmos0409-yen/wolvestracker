@@ -693,6 +693,7 @@ const CapValue = ({ doc, s }) => {
     const UI = window.UI, C = window.CapCalc;
     const [data, setData] = React.useState(undefined);   // undefined=載入中, null=沒有數據
     const [err, setErr] = React.useState(null);
+    const [attempt, setAttempt] = React.useState(0);
     const [metric, setMetric] = React.useState('min');
     const ref = React.useRef(null);
     const p = C.payroll(doc, s);
@@ -707,7 +708,7 @@ const CapValue = ({ doc, s }) => {
                 if (!cancelled) { setErr(String(e.code || e.message || e)); setData(null); }
             });
         return () => { cancelled = true; };
-    }, [s, pids.join(',')]);
+    }, [s, pids.join(','), attempt]);
 
     const m = CAP_METRICS.find(x => x.key === metric);
     const salTotal = p.std.reduce((a, c) => a + c.salary, 0);
@@ -745,7 +746,7 @@ const CapValue = ({ doc, s }) => {
             {data === undefined ? (
                 <div className="py-10 text-center text-sm text-slate-500 animate-pulse">載入表現數據…</div>
             ) : err ? (
-                <UI.Note tone="warn">表現數據讀取失敗：<code className="text-amber-100">{err}</code>。請稍後重新整理。</UI.Note>
+                <UI.LoadFail what="表現數據" err={err} onRetry={() => setAttempt(n => n + 1)} />
             ) : !rows.length ? (
                 <UI.Note>{s === window.CURRENT_SEASON ? '本季還沒有例行賽數據，開季後隔天的每日抓取完成就會出現。' : `${s} 沒有可用的例行賽季末數據。`}</UI.Note>
             ) : (

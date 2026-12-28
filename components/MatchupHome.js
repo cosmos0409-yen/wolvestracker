@@ -53,11 +53,12 @@
     const NextGames = ({ onOpen }) => {
         const UI = window.UI;
         const [games, setGames] = React.useState([]);
+        const tick = window.useRetryTick();
         React.useEffect(() => {
             let off = false;
             window.loadPreview(window.CURRENT_SEASON).then(v => { if (!off) setGames(window.Matchup.upcoming(v, window.etToday()).slice(0, 4)); });
             return () => { off = true; };
-        }, []);
+        }, [tick]);
         if (!games.length) return null;
         return (
             <UI.Section title="接下來的對手" accent="green" sub="點隊名看本季對照與交手紀錄。">
@@ -279,16 +280,17 @@
         const [pid, setPid] = useState(players[0] ? String(players[0].id) : null);
         const [key, setKey] = useState('PTS');
         const [games, setGames] = useState(null);
+        const [err, setErr] = useState(null), [attempt, setAttempt] = useState(0);
         useEffect(() => { if (!pid && players[0]) setPid(String(players[0].id)); }, [players.length]);
         useEffect(() => {
             if (!pid) return;
             let off = false;
-            setGames(null);
+            setGames(null); setErr(null);
             M.loadWindowGames(seasons, type, pid)
                 .then(gs => { if (!off) setGames(gs); })
-                .catch(e => { console.error('matchup player games', e); if (!off) setGames([]); });
+                .catch(e => { console.error('matchup player games', e); if (!off) setErr(e); });
             return () => { off = true; };
-        }, [pid, seasons.join(','), type]);
+        }, [pid, seasons.join(','), type, attempt]);
         const groups = M.groupDefs('PLAYER');
         const all = useMemo(() => (games ? M.flatMetrics(groups).filter(m => M.baseline(games, m.key)) : []), [games]);
         const m = all.find(x => x.key === key) || all[0];
@@ -339,7 +341,8 @@
                         </select>
                     </>)}
                 </>}>
-                {games === null ? <div className="py-8 text-center text-sm text-slate-500 animate-pulse">載入 {name} 的逐場資料…</div>
+                {err ? <UI.LoadFail what={`${name} 的逐場資料`} err={err} onRetry={() => setAttempt(n => n + 1)} />
+                    : games === null ? <div className="py-8 text-center text-sm text-slate-500 animate-pulse">載入 {name} 的逐場資料…</div>
                     : !games.length || !lists ? <UI.Note>{name} 在這個範圍沒有替灰狼出賽的逐場資料。</UI.Note>
                     : (<>
                         <p className="mb-3 text-[12px] text-slate-400">{name} 範圍內 {games.length} 場，{window.metricLabel(m)}平均 <span className="font-mono text-slate-200">{fmt(lists.base.value)}</span></p>
@@ -381,7 +384,7 @@
         const R = window.MATCHUP_RULES;
         const { useState, useEffect, useMemo } = React;
         const [data, setData] = useState(null);
-        const [err, setErr] = useState(null);
+        const [err, setErr] = useState(null), [attempt, setAttempt] = useState(0);
 
         useEffect(() => {
             let off = false;
@@ -393,11 +396,11 @@
                     if (!off) setData({ win, games });
                 } catch (e) {
                     console.error('matchup load', e);
-                    if (!off) setErr(e.message || String(e));
+                    if (!off) setErr(e);
                 }
             })();
             return () => { off = true; };
-        }, [range, type]);
+        }, [range, type, attempt]);
 
         const derived = useMemo(() => {
             if (!data || !data.games.length) return null;
@@ -421,7 +424,7 @@
 
                 <NextGames onOpen={onOpenTeam} />
 
-                {err ? <UI.Note tone="warn">讀取失敗：{err}</UI.Note>
+                {err ? <UI.LoadFail what="逐場資料" err={err} onRetry={() => setAttempt(n => n + 1)} />
                     : !data ? <div className="py-16 text-center text-sm text-slate-500 animate-pulse">載入逐場資料…</div>
                     : !derived ? <UI.Note>這個範圍沒有比賽資料{type === 'playoffs' ? '（季後賽可能還沒開打）' : ''}。</UI.Note>
                     : (<>

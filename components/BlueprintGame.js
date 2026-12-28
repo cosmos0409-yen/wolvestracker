@@ -15,6 +15,7 @@
 
     const useBlueprint = (date) => {
         const [st, setSt] = useState({ date: null, v: undefined });
+        const tick = window.useRetryTick();
         useEffect(() => {
             let off = false;
             if (!date || !window.loadBlueprint) { setSt({ date, v: null }); return; }
@@ -22,7 +23,7 @@
             window.loadBlueprint(date).then(v => { if (!off) setSt({ date, v: v || null }); })
                 .catch(e => { console.error('blueprint load fail', e); if (!off) setSt({ date, v: null }); });
             return () => { off = true; };
-        }, [date]);
+        }, [date, tick]);
         return st.date === date ? st.v : undefined;
     };
 
@@ -238,13 +239,13 @@
     // 整季值：ITG 小文件（loadItgLite）的 seasonVals（{PlayerID: {g 引力, l 勝負影響值}}；單場頁不讀每日快照）
     const useItgVals = (season, type) => {
         const [st, setSt] = useState({ key: null, v: null });
-        const key = `${season}_${type}`;
+        const key = `${season}_${type}`, tick = window.useRetryTick();
         useEffect(() => {
             let off = false;
             if (!season || !window.loadItgLite) return;
             window.loadItgLite(season, type).then(v => { if (!off) setSt({ key, v: (v && v.seasonVals) || null }); }).catch(() => {});
             return () => { off = true; };
-        }, [key]);
+        }, [key, tick]);
         return st.key === key ? st.v : null;
     };
     const GameSpotlight = ({ date, season, type }) => {

@@ -17,8 +17,15 @@ const SRC = path.join(ROOT, '_local', 'fonts-src');
 const OUT = path.join(ROOT, 'dist', 'fonts');
 const MANIFEST = path.join(OUT, 'manifest.json');
 const LOCK = JSON.parse(fs.readFileSync(path.join(ROOT, 'styles', 'fonts.json'), 'utf8'));
-const DB = 'https://firestore.googleapis.com/v1/projects/wolves-traker/databases/(default)/documents/';
-const DATA_LISTS = ['wolves_salary', 'wolves_games_index'];
+const DB = 'projects/wolves-traker/databases/(default)/documents';
+// 會出現中文的資料文件。安全規則不准列出整個集合（firestore.rules），所以指名讀：賽季 × 種類，不存在的會略過。
+// wolves_games_index 新增一種文件（新的字尾）時要加進 INDEX_KINDS，否則新字會用備援字型顯示
+const INDEX_KINDS = ['pavg', 'preview', 'teams', ...['regular', 'playoffs', 'playin'].flatMap(t => [t, ...['lineups', 'avail', 'itg', 'itglite', 'pt'].map(k => `${t}_${k}`)])];
+const dataDocs = () => {
+    const out = ['wolves_salary/main'];
+    for (let y = 2022; y <= new Date().getFullYear(); y++) INDEX_KINDS.forEach(k => out.push(`wolves_games_index/${y}-${String((y + 1) % 100).padStart(2, '0')}_${k}`));
+    return out;
+};
 
 const sha = (b, algo = 'sha256') => crypto.createHash(algo).update(b).digest('hex');
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => String.fromCodePoint(a + i)).join('');
@@ -42,12 +49,11 @@ const uiChars = () => uniq(fs.readFileSync(path.join(ROOT, 'dist', 'components-b
 
 async function dataChars(prev) {
     try {
-        const texts = await Promise.all(DATA_LISTS.map(async (name) => {
-            const r = await fetch(`${DB}${name}?pageSize=100`, { signal: AbortSignal.timeout(10000) });
-            if (!r.ok) throw new Error(`${name} HTTP ${r.status}`);
-            return [...(await r.text()).matchAll(/"stringValue": ("(?:[^"\\]|\\.)*")/g)].map(m => JSON.parse(m[1])).join('');
-        }));
-        return uniq(prev + texts.join(''));   // 只增不減：資料改寫後舊字留著也不佔多少
+        const r = await fetch(`https://firestore.googleapis.com/v1/${DB}:batchGet`, { method: 'POST',
+            body: JSON.stringify({ documents: dataDocs().map(p => `${DB}/${p}`) }), signal: AbortSignal.timeout(10000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const text = [...(await r.text()).matchAll(/"stringValue": ("(?:[^"\\]|\\.)*")/g)].map(m => JSON.parse(m[1])).join('');
+        return uniq(prev + text);   // 只增不減：資料改寫後舊字留著也不佔多少
     } catch (e) {
         console.log(`[提醒] 讀不到線上資料的用字（${e.message}），沿用上次清單`);
         return prev;

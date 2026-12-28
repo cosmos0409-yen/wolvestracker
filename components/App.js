@@ -97,7 +97,7 @@ const App = () => {
     const scheduleSeason = gameDate
         ? window.seasonForDate(new Date(gameDate + 'T17:00:00Z'))
         : (isHistoryMode ? (curOpt || {}).season : window.CURRENT_SEASON);
-    const { gamesIndex, scheduleGames, previewDoc, futureGames, calendarGames } = window.useScheduleData({
+    const { gamesIndex, scheduleGames, previewDoc, futureGames, calendarGames, scheduleErr, retrySchedule } = window.useScheduleData({
         isCloud, scheduleSeason, seasonTypeView, needGamesIndex: mainActive && !isHistoryMode && activeTab === 'overview',
     });
 
@@ -173,7 +173,7 @@ const App = () => {
     const periodNeeds0 = window.Period ? window.Period.needs(period, isTeamView) : { team: false, pids: [] };
     const periodNeeds = (!isTeamView && activeTab === 'overview' && window.Period && window.Period.isActive(period))
         ? { ...periodNeeds0, team: true } : periodNeeds0;
-    const { seasonGames, condTeam, condPlayers } = window.useSeasonGames({
+    const { seasonGames, condTeam, condPlayers, gamesErr, retryGames } = window.useSeasonGames({
         isCloud, season: splitsBundle[0], type: splitsBundle[1], viewMode, pid: currentPlayerId, needs: periodNeeds,
         waitPid: pendingOf(playerSeq) || (!selectedPlayer && !!playerSeq[playerIdx]), enabled: mainActive });
 
@@ -417,13 +417,15 @@ const App = () => {
         ? [isHistoryMode ? (curOpt?.season || '') : window.CURRENT_SEASON, isHistoryMode ? (curOpt?.type || 'regular') : seasonTypeView] : null;
     const ptId = ptKey ? ptKey.join('_') : '';
     const [ptDoc, setPtDoc] = useState({ id: '', blocks: undefined });
+    const [ptErr, setPtErr] = useState(null), retryTick = window.useRetryTick();
     useEffect(() => {
         if (!ptKey || ptDoc.id === ptId) return;
         let live = true;
-        window.loadPtBlocks(...ptKey).catch(e => { console.warn('playtype blocks load failed', e); return null; })
-            .then(blocks => { if (live) setPtDoc({ id: ptId, blocks }); });
+        setPtErr(null);
+        window.loadPtBlocks(...ptKey).then(blocks => { if (live) setPtDoc({ id: ptId, blocks }); })
+            .catch(e => { console.warn('playtype blocks load failed', e); if (live) setPtErr(e); });
         return () => { live = false; };
-    }, [ptId]);
+    }, [ptId, retryTick]);
     useEffect(() => {
         if (!locate) return;
         if (activeTab !== locate.tab) { setLocate(null); return; }   // 還沒找到就換了章節 → 不找了
@@ -623,6 +625,9 @@ const App = () => {
     const periodLabel = periodOn ? (periodRes || window.Period.apply([], period, periodCtx)).label : '全季';
     // 條件資料還沒到齊或沒填完（各章節顯示等待，不可先顯示全季數字）
     const periodWaiting = !!(periodOn && (!periodRes || (periodRes.cond !== undefined && !(periodRes.cond && periodRes.cond.ready))));
+    // 逐場讀取失敗：Splits 與篩選中的章節沒有逐場就算不出來 → 整塊換成「讀取失敗，重試」（不可顯示沒篩選的數字）；
+    // 總覽沒篩選時快照還能用 → 只在上方提示
+    const gamesBlocked = !!gamesErr && (activeTab === 'splits' || (periodWaiting && !!(TABS.find(t => t.key === activeTab) || {}).period));
     const periodDates = periodOn && periodRes && !periodWaiting ? new Set(periodRes.games.map(g => g.date)) : null;
     // 防守章節：逐場加總（GameAgg.aggregate）＋逐場能還原的防守欄位（GameAgg.defenseExtras：防守效率、籃板率、對手分區、全隊最近防守者），
     // 箭頭＝vs 全季；全季同 Splits（不套「數據截至」）。extras 是 null 的欄位不蓋掉 aggregate 的值
@@ -726,7 +731,7 @@ const App = () => {
                 onStatusClick={handleStatusClick}
                 onHome={() => { if (route.ownPage) leaveGame(); else window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 onSearch={() => setPaletteOpen(true)}
-                schedule={calendarGames} scheduleSeason={scheduleSeason} onPickGame={(d) => openGame(d)} inGame={!!gameDate || homePending} gameDate={gameDate}
+                schedule={calendarGames} scheduleSeason={scheduleSeason} scheduleErr={scheduleErr} onRetrySchedule={retrySchedule} onPickGame={(d) => openGame(d)} inGame={!!gameDate || homePending} gameDate={gameDate}
                 playoffsAvailable={isHistoryMode || !teamHistory.length || teamHistory.some(d => d.seasonType === '季後賽')}
                 inCap={capView} onCap={openCap} inVs={!!vs} onVs={() => openVs()}
                 inSched={!!sched} onFullSchedule={canSchedule ? openSchedule : null}
@@ -862,8 +867,13 @@ const App = () => {
                                 </p>
                             </>)}
                         </div>
-                    ) : showSkeleton ? <SkeletonBlock /> : (
+                    ) : showSkeleton ? <SkeletonBlock /> : gamesBlocked ? (
+                        <window.UI.LoadFail what="逐場資料" err={gamesErr} onRetry={retryGames}>{periodOn ? `，無法套用期間「${periodLabel}」` : ''}</window.UI.LoadFail>
+                    ) : (
                     <div className="min-w-0 space-y-6" data-tab={activeTab}>
+                        {gamesErr && activeTab === 'overview' && (
+                            <window.UI.LoadFail what="逐場資料" err={gamesErr} onRetry={retryGames}>，部分區塊無法計算</window.UI.LoadFail>
+                        )}
                         {/* 篩選中、但這個章節跟不上期間：說清楚是整季數據（篩選保留，回到其他章節繼續生效） */}
                         {periodOn && !noCurrentSnapshots && !(TABS.find(t => t.key === activeTab) || {}).period && (
                             <window.UI.Note>本章節為整季數據，期間篩選（{periodLabel}）不適用；篩選條件保留，回到其他章節繼續生效。</window.UI.Note>
@@ -873,7 +883,7 @@ const App = () => {
                         {activeTab === 'overview' && window.OverviewTab && (
                             <window.OverviewTab
                                 viewMode={viewMode} selectedPlayer={selectedPlayer}
-                                games={seasonGames} untilDate={untilDateForAvg}
+                                games={seasonGames} gamesErr={gamesErr} untilDate={untilDateForAvg}
                                 base={currentBase}
                                 snapshotClutch={currentClutch} snapshotOnoff={currentOnoff}
                                 lineups={currentLineups} lineupsHref={window.UrlState.lineupsHref({ n: 5, season: isHistoryMode ? (curOpt?.season || '') : '', type: viewType })}
@@ -988,7 +998,8 @@ const App = () => {
 
                         {/* Playtype（Synergy 式表格／卡片，受攻守切換控制） */}
                         {activeTab === 'playtype' && ptPeriodOn && (
-                            periodWaiting || ptBlocks === undefined
+                            ptErr && ptBlocks === undefined ? <window.UI.LoadFail what="這段期間的 Playtype" err={ptErr} onRetry />
+                                : periodWaiting || ptBlocks === undefined
                                 ? <window.UI.Note>{periodWaiting ? '期間條件還沒選完，或資料載入中' : '載入這段期間的 Playtype…'}</window.UI.Note>
                                 : <window.PlaytypePeriodSection blocks={ptBlocks} dates={periodDates} stats={currentStats} side={viewSide} onOpen={setSelectedCard}
                                     label={periodLabel} cite={periodRes.cite} rec={periodRec} />

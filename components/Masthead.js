@@ -10,7 +10,7 @@ const Masthead = ({
     yearOptions, viewYear, onYearChange, isHistoryMode, historyLoading,
     viewType, onTypeChange,
     issueSeason, status, onStatusClick, onHome, onSearch,
-    schedule, scheduleSeason, onPickGame, inGame, gameDate, inCap, onCap, inVs, onVs, inSched, onFullSchedule, inLineups, onLineups, inCompare, onCompare, playoffsAvailable = true,
+    schedule, scheduleSeason, scheduleErr = null, onRetrySchedule, onPickGame, inGame, gameDate, inCap, onCap, inVs, onVs, inSched, onFullSchedule, inLineups, onLineups, inCompare, onCompare, playoffsAvailable = true,
 }) => {
     const UI = window.UI;
     const ownPage = inCap || inGame || inVs || inSched || inLineups || inCompare;   // 獨立整頁：不顯示主畫面的賽季／賽別
@@ -71,7 +71,7 @@ const Masthead = ({
                 {/* 頁面入口：手機一排四格（等寬、不換行），lg 以上靠右的膠囊＋分隔線＋搜尋 */}
                 <nav aria-label="頁面" className="grid grid-cols-4 gap-1.5 max-lg:w-full lg:ml-auto lg:flex lg:items-center lg:gap-2">
                     {/* 賽程月曆：整季比賽畫在月曆上，點日期開該場單場頁 */}
-                    {window.GameCalendar && <window.GameCalendar games={schedule} season={scheduleSeason} navStyle
+                    {window.GameCalendar && <window.GameCalendar games={schedule} season={scheduleSeason} err={scheduleErr} onRetry={onRetrySchedule} navStyle
                         activeDate={inGame ? gameDate : null} inGame={inGame || inSched} onPick={onPickGame} onFull={onFullSchedule} />}
                     <button type="button" onClick={onVs} aria-pressed={!!inVs} title="灰狼對各隊的表現：勁敵、順手、棘手，與交手前瞻"
                         className={navCls(inVs)}>對戰</button>
