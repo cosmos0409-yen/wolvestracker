@@ -253,7 +253,9 @@ wolvestracker/
 - 資料夾 `.venv`（Python 3.14，2026-02 建立）沒有任何程式在用，也沒有 `curl_cffi`，不要拿來跑
 
 ### 自動化測試（2026-11-19 起）
-- 執行：`python scripts/run_tests.py`（用專用環境 `.venv312`；`--py` 只跑後端與契約、`--js` 只跑前端）。全部 0 個 NBA／Firestore request，約 25 秒
+- 執行：`python scripts/run_tests.py`（用專用環境 `.venv312`；`--py` 只跑後端與契約、`--js` 只跑前端）。全部 0 個 NBA／Firestore request，通常 10 秒上下（電腦忙的時候會到 30～50 秒）
+- 為什麼快（2026-12-28）：①`firebase_admin` 只在 `nc.init_firebase()` 裡載入，**不可搬回檔案開頭**；②抓取流程的 10 個假資料情境開頭就同時跑（`test_fetch_flow.py` 的 `SCENARIOS`，最多 5 個一起；新情境要加進去）；③後端與前端同時跑，前端輸出等後端跑完才印
+- 暫存資料夾 `wolves_test_*`／`wolves_fake_*` 跑完自動刪除；若又開始累積，多半是 `fake_nba.py` 結束前沒先離開該資料夾（Windows 刪不掉目前所在的資料夾）
 - 零新依賴：後端 Python 標準庫 `unittest`、前端 Node 內建 `node:test`
 - **前端測的是打包檔**：`tests/js/load_bundle.js` 在 Node 沙盒載入 `dist/components-bundle.js`（React／ReactDOM／document 換空殼、localStorage 換假的，可設 `quotaChars` 模擬存滿），所有 `window.*` 純邏輯都能直接呼叫。改了 `components/*.js` 要先 `bundle.py`；`bundle.py` 打包完自動跑前端測試（失敗只印警告、不擋打包，`--no-test` 略過）
 - 後端 `tests/py/`：

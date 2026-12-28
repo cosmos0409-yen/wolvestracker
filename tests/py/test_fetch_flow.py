@@ -3,29 +3,53 @@
 寫入哪些文件、文件結構、request 清單、旁路呼叫（組合、單場擷取、賽前預覽、狀態檔）"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 from _common import ROOT
 import nba_common as nc
 
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_nba.py")
-_cache = {}
+# 每個情境各開一個 Python（要換掉 nba_common 的函式，不能共用程序），彼此不相干 → 開頭就同時跑，測試再各自取結果。
+# 新情境加進這裡才會先跑；漏了也只是輪到它時才跑，結果一樣
+SCENARIOS = ["daily", "force", "games_only", "playin_main", "pending", "itg_fail",
+             "hist_regular", "hist_playoffs", "hist_itg", "hist_itg_2425"]
+_pool = ThreadPoolExecutor(max_workers=max(2, min(5, (os.cpu_count() or 2) // 2)))   # 留一半核心，不拖慢電腦
+_jobs = {}
 
 
-def run(scenario):
-    if scenario not in _cache:
-        out = os.path.join(tempfile.mkdtemp(prefix="wolves_test_"), "out.json")
+def _execute(scenario):
+    tmp = tempfile.mkdtemp(prefix="wolves_test_")
+    try:
+        out = os.path.join(tmp, "out.json")
         r = subprocess.run([sys.executable, FAKE, scenario, out], capture_output=True, text=True, encoding="utf-8",
                            env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONWARNINGS": "ignore"})
         if r.returncode != 0 or not os.path.exists(out):
             raise AssertionError(f"{scenario} 執行失敗：{r.stderr[-2000:]}")
         with open(out, encoding="utf-8") as f:
-            _cache[scenario] = json.load(f)
-    return _cache[scenario]
+            return json.load(f)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def run(scenario):
+    if scenario not in _jobs:
+        _jobs[scenario] = _pool.submit(_execute, scenario)
+    return _jobs[scenario].result()   # 執行失敗的錯誤在這裡丟出，算在用到它的那項測試
+
+
+def setUpModule():
+    for s in SCENARIOS:
+        _jobs.setdefault(s, _pool.submit(_execute, s))
+
+
+def tearDownModule():
+    _pool.shutdown(cancel_futures=True)
 
 
 def side(d, label):

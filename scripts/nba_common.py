@@ -17,8 +17,6 @@ import os
 import random
 import re
 import time
-import firebase_admin
-from firebase_admin import credentials, firestore
 from datetime import datetime, timedelta, timezone
 
 try:  # Windows 沒有系統時區資料庫，要裝 tzdata 套件（requirements.txt）
@@ -864,6 +862,9 @@ def get_roster_season():
 # ==========================================
 def init_firebase():
     """使用環境變數 FIREBASE_SERVICE_ACCOUNT 或本地 firebase-key.json 初始化"""
+    # 用到才載入：這包很大（約 1 秒、一堆 DLL），測試與只算數字的腳本用不到
+    import firebase_admin
+    from firebase_admin import credentials, firestore
     firebase_cred_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
     if firebase_cred_json:
         cred = credentials.Certificate(json.loads(firebase_cred_json))

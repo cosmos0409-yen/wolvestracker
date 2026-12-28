@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -26,13 +27,14 @@ def run_py():
 
 
 def run_js():
+    """回傳 (結束碼, 輸出)：和後端測試同時跑，輸出先收著、等後端跑完再印，兩邊才不會混在一起"""
     node = shutil.which("node")
     if not node:
-        print("找不到 Node.js，略過前端測試")
-        return 1
-    print("=== 前端測試（tests/js，node:test）===", flush=True)
+        return 1, "找不到 Node.js，略過前端測試\n"
     files = sorted(os.path.join("tests", "js", f) for f in os.listdir(os.path.join(ROOT, "tests", "js")) if f.endswith(".test.js"))
-    return subprocess.run([node, "--test", *files], cwd=ROOT).returncode
+    r = subprocess.run([node, "--test", *files], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True, encoding="utf-8", errors="replace")
+    return r.returncode, r.stdout
 
 
 def main():
@@ -46,10 +48,14 @@ def main():
     args = ap.parse_args()
     both = not args.py and not args.js
     rc = 0
-    if args.py or both:
-        rc |= run_py()
-    if args.js or both:
-        rc |= run_js()
+    with ThreadPoolExecutor(1) as pool:
+        js = pool.submit(run_js) if args.js or both else None
+        if args.py or both:
+            rc |= run_py()
+        if js:
+            js_rc, out = js.result()
+            print("=== 前端測試（tests/js，node:test）===", out, sep="\n", flush=True)
+            rc |= js_rc
     print("\n✅ 全部通過" if rc == 0 else "\n❌ 有測試失敗（見上方）")
     sys.exit(1 if rc else 0)
 

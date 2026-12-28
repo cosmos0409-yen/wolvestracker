@@ -9,18 +9,21 @@
 所有本地輸出（local_test_data.json、backfill 驗證檔）一律寫在暫存資料夾，不碰專案目錄（2026-11-19 曾覆蓋掉真的驗證檔）。
 情境：daily｜itg_fail（Inside the Game 有兩支沒抓到）｜games_only｜force｜playin_main｜pending｜hist_regular｜hist_playoffs｜
       hist_itg（2025-26 --only-itg）｜hist_itg_2425（2024-25 只有擋拆）"""
+import atexit
 import contextlib
 import hashlib
 import inspect
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 
 scenario, out_path = sys.argv[1], sys.argv[2]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 work = tempfile.mkdtemp(prefix="wolves_fake_")
+atexit.register(lambda: (os.chdir(ROOT), shutil.rmtree(work, ignore_errors=True)))   # 先離開才刪得掉（Windows 不能刪目前所在的資料夾）
 os.environ["WOLVES_LOCAL_DIR"] = work
 os.chdir(work)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
